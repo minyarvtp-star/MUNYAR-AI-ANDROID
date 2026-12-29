@@ -1,48 +1,30 @@
 # MUNYAR AI for Android
 
-A native Android foundation for a voice-first, multi-provider AI agent.
+Native Android AI-agent project built with Kotlin and Jetpack Compose.
 
-## Current status
+## Product direction
 
-This repository contains the initial Android app shell, modular Kotlin architecture, model-routing contract, task-state model, security boundary, and automated CI workflow. It is a foundation build, not yet a complete phone-control assistant.
+End users do not enter provider API keys or select AI vendors. The Android app talks to the MUNYAR AI gateway, which owns provider selection, credentials, quotas, abuse controls, and model routing on the server side.
 
-## Requirements
+## Android
 
-- Android Studio with Android SDK 35
-- JDK 17
-- Gradle 8.9
+- Minimum Android: 8.0 (API 26)
+- Target SDK: 35
+- Kotlin + Jetpack Compose
+- HTTPS-only gateway communication
+- No provider credentials embedded in the APK
 
-## Build and test
+## Backend requirement
 
-From the repository root:
+The app expects the MUNYAR AI gateway at `https://munyar-ai-api.onrender.com` with a `POST /v1/chat` endpoint. The gateway must be deployed and configured with operator-managed provider credentials before live AI requests can succeed. Those credentials must never be shipped in the APK or requested from end users.
+
+## Android permissions
+
+Microphone, screen capture, and accessibility automation are separate opt-in capabilities. Android requires explicit runtime/system consent for these features. The app must request permissions in context and must not attempt to bypass OS controls.
+
+## Build and tests
 
 ```bash
 gradle testDebugUnitTest
 gradle assembleDebug
 ```
-
-The GitHub Actions workflow installs the Android SDK, runs unit tests, builds the debug APK, and uploads the APK as a workflow artifact when successful.
-
-## Modules
-
-- `app`: Android application and Jetpack Compose interface
-- `core/agent`: task state and orchestration data types
-- `core/ai`: model capability and quota-aware routing
-- `core/security`: secret-storage interface; secure implementation still required
-- `core/android-control`: permission-aware device-action contracts
-
-## Security and Android permissions
-
-- Never commit provider API keys or signing credentials.
-- The production secret store must use Android Keystore-backed encryption.
-- Screen capture must use Android MediaProjection and its explicit user-consent flow.
-- Accessibility automation must be opt-in, clearly disclosed, and limited to user-authorized actions.
-- Background execution must respect Android foreground-service and battery restrictions.
-
-## Next implementation milestones
-
-1. Implement provider adapters and user-managed API-key storage.
-2. Add explicit voice input/output and conversation state.
-3. Add MediaProjection capture and on-device OCR with clear session indicators.
-4. Implement the AccessibilityService with confirmation gates for sensitive actions.
-5. Add integration, lifecycle, permission, and security tests.

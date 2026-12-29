@@ -4,210 +4,138 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import ai.munyar.core.ai.GeminiProvider
-import ai.munyar.core.ai.OpenAiCompatibleProvider
-import ai.munyar.core.security.AndroidSecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
-private enum class ProviderChoice(val title: String, val id: String, val model: String) {
-    GEMINI("Gemini", "gemini", "gemini-2.0-flash"),
-    GROQ("Groq", "groq", "llama-3.3-70b-versatile"),
-    OPENROUTER("OpenRouter", "openrouter", "openai/gpt-4o-mini")
-}
+private val httpClient = OkHttpClient.Builder()
+    .callTimeout(90, TimeUnit.SECONDS)
+    .build()
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MunyarHome(AndroidSecretStore(applicationContext)) }
+        setContent { MunyarAiApp() }
     }
 }
 
 @Composable
-private fun MunyarHome(secretStore: AndroidSecretStore) {
-    val scope = rememberCoroutineScope()
-    var provider by remember { mutableStateOf(ProviderChoice.GEMINI) }
-    var apiKey by remember { mutableStateOf("") }
+private fun MunyarAiApp() {
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("أضف مفتاح API الخاص بك للبدء.") }
+    var status by remember { mutableStateOf("مساعدك الذكي جاهز. اكتب ما تريد وسأتولى الباقي.") }
     var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold { innerPadding ->
+        Scaffold { insets ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(innerPadding)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Column(
-                    modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            modifier = Modifier.size(46.dp), shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("M", style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text("MUNYAR AI", style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold)
-                            Text("مساعدك الذكي على أندرويد",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                Column(Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Text("MUNYAR AI", style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold)
+                    Text("وكيلك الذكي على أندرويد",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Card(colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )) {
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("ابدأ محادثة", style = MaterialTheme.typography.titleLarge)
+                            Text("كل شيء من مكان واحد", style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text("اختر مزوّد الذكاء الاصطناعي وأدخل مفتاحك الشخصي. يُحفظ المفتاح مشفّراً على جهازك.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("لا تحتاج إلى مفاتيح API أو اختيار مزوّد. يتولى MUNYAR AI اختيار خدمة الذكاء الاصطناعي المناسبة تلقائياً.")
                         }
                     }
-                    Text("مزود الخدمة", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProviderChoice.entries.forEach { choice ->
-                            if (provider == choice) {
-                                Button(onClick = { provider = choice; answer = "" }) { Text(choice.title) }
-                            } else {
-                                OutlinedButton(onClick = { provider = choice; answer = "" }) { Text(choice.title) }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = apiKey, onValueChange = { apiKey = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("مفتاح API — ${provider.title}") },
-                        placeholder = { Text("أدخل المفتاح هنا") },
-                        visualTransformation = PasswordVisualTransformation(), singleLine = true
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            if (apiKey.isBlank()) status = "أدخل مفتاح API أولاً."
-                            else try {
-                                secretStore.put(provider.id, apiKey.toCharArray())
-                                apiKey = ""
-                                status = "تم حفظ المفتاح مشفّراً على هذا الجهاز."
-                            } catch (error: Exception) {
-                                status = "تعذّر حفظ المفتاح: ${error.message ?: "خطأ غير معروف"}"
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("حفظ المفتاح بأمان") }
                     OutlinedTextField(
                         value = prompt, onValueChange = { prompt = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("بماذا أساعدك؟") },
+                        label = { Text("كيف أستطيع مساعدتك؟") },
                         placeholder = { Text("اكتب طلبك باللغة العربية أو أي لغة...") },
-                        minLines = 4, maxLines = 8
+                        minLines = 4, maxLines = 10
                     )
                     Button(
                         onClick = {
-                            if (prompt.isBlank()) status = "اكتب طلباً أولاً."
-                            else if (!busy) {
-                                busy = true
-                                answer = ""
-                                status = "جارٍ الاتصال بمزوّد الذكاء الاصطناعي..."
-                                scope.launch {
-                                    try {
-                                        val selected = provider
-                                        val userPrompt = prompt.trim()
-                                        val result = withContext(Dispatchers.IO) {
-                                            val key = secretStore.get(selected.id)
-                                                ?: throw IllegalStateException("لم يتم حفظ مفتاح لهذا المزوّد.")
-                                            try {
-                                                val client = when (selected) {
-                                                    ProviderChoice.GEMINI -> GeminiProvider(selected.model)
-                                                    ProviderChoice.GROQ -> OpenAiCompatibleProvider(
-                                                        selected.id, "https://api.groq.com/openai/v1", selected.model)
-                                                    ProviderChoice.OPENROUTER -> OpenAiCompatibleProvider(
-                                                        selected.id, "https://openrouter.ai/api/v1", selected.model)
-                                                }
-                                                client.generate(userPrompt, key)
-                                            } finally { key.fill('\u0000') }
-                                        }
-                                        answer = result
-                                        status = "اكتملت الاستجابة."
-                                    } catch (error: Exception) {
-                                        status = error.message ?: "حدث خطأ أثناء الاتصال."
-                                    } finally { busy = false }
-                                }
+                            if (prompt.isBlank() || busy) return@Button
+                            busy = true
+                            answer = ""
+                            status = "جارٍ إرسال المهمة إلى MUNYAR AI..."
+                            val requestPrompt = prompt.trim()
+                            scope.launch {
+                                try {
+                                    answer = withContext(Dispatchers.IO) {
+                                        requestAssistant(requestPrompt)
+                                    }
+                                    status = "اكتملت الاستجابة."
+                                } catch (e: Exception) {
+                                    status = e.message ?: "تعذر إكمال الطلب حالياً."
+                                } finally { busy = false }
                             }
                         },
-                        enabled = !busy, modifier = Modifier.fillMaxWidth()
+                        enabled = !busy && prompt.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (busy) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.size(10.dp))
-                            Text("جارٍ التفكير...")
-                        } else Text("إرسال الطلب")
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp),
+                            strokeWidth = 2.dp)
+                        else Text("ابدأ التنفيذ")
                     }
                     Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                     if (answer.isNotBlank()) {
-                        Card {
+                        Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
-                                Text("إجابة MUNYAR AI", style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold)
+                                Text("MUNYAR AI", fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(8.dp))
                                 Text(answer, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }
-                    Text(
-                        "هذه النسخة تدعم المحادثة النصية عبر مفاتيحك الشخصية. التحكم بالهاتف والصوت ومشاركة الشاشة ستُضاف كتدفقات مستقلة تتطلب موافقات أندرويد.",
+                    Text("عند تفعيل ميزات الصوت ومشاركة الشاشة والتحكم، سيطلب التطبيق أذونات أندرويد اللازمة وقت الحاجة فقط.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(12.dp))
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
+    }
+}
+
+private fun requestAssistant(prompt: String): String {
+    val baseUrl = BuildConfig.MUNYAR_API_BASE_URL.trimEnd('/')
+    require(baseUrl.startsWith("https://")) { "عنوان خدمة MUNYAR AI غير مضبوط." }
+    val payload = JSONObject().put("message", prompt)
+    val request = Request.Builder()
+        .url("$baseUrl/v1/chat")
+        .header("Accept", "application/json")
+        .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+        .build()
+    httpClient.newCall(request).execute().use { response ->
+        val body = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            val message = runCatching { JSONObject(body).optString("error") }.getOrNull()
+            throw IllegalStateException(message?.takeIf { it.isNotBlank() }
+                ?: "خدمة MUNYAR AI غير متاحة حالياً (HTTP ${response.code}).")
+        }
+        return JSONObject(body).optString("reply")
+            .takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("وصل رد فارغ من الخادم.")
     }
 }

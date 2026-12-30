@@ -93,10 +93,12 @@ class LocalModelStore(private val context: Context) {
     /** Returns the model only after its exact size and SHA-256 have been verified. */
     fun installedModel(): File? = if (verifyModel().valid) modelFile else null
 
-    fun forgetDownload(id: Long) {
+    fun forgetDownload(id: Long, removeDownloadRecord: Boolean = false) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_DOWNLOAD_ID).apply()
-        if (id > 0L) runCatching { downloadManager.remove(id) }
+        // Removing a successful DownloadManager record also deletes its destination file.
+        // Keep that record/file when the model passed verification and is about to load.
+        if (removeDownloadRecord && id > 0L) runCatching { downloadManager.remove(id) }
     }
 
     fun removeInvalidModel() {

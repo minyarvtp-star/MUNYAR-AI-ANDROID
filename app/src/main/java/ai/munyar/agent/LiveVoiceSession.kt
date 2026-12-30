@@ -158,7 +158,8 @@ class LiveVoiceSession(
                         if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
                     }
                 }
-                val ok = actions.isNotEmpty()
+                val ok = goal.isNotBlank() && rawSteps != null &&
+                    rawSteps.length() in 1..8 && actions.size == rawSteps.length()
                 if (ok) onTaskPlan(goal, actions)
                 val response = JSONObject()
                     .put("ok", ok)

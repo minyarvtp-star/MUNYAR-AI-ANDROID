@@ -75,7 +75,10 @@ class LocalModelStore(private val context: Context) {
 
     fun startDownload(): Long {
         installedModel()?.let { return -1L }
-        if (modelFile.exists() && modelFile.length() != EXPECTED_BYTES) modelFile.delete()
+        if (context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) == null) {
+            throw IllegalStateException("تعذر الوصول إلى مساحة تخزين التطبيق لتنزيل النموذج.")
+        }
+        if (modelFile.exists()) modelFile.delete()
         val request = DownloadManager.Request(Uri.parse(MODEL_URL))
             .setTitle("MUNYAR AI — تنزيل نموذج الذكاء الاصطناعي")
             .setDescription("تنزيل نموذج Qwen المحلي. الحجم 1.6 جيجابايت.")

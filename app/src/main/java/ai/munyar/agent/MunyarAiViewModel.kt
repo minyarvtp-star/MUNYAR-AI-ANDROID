@@ -1,0 +1,69 @@
+package ai.munyar.agent
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ChatMessage(
+    val id: Long,
+    val text: String,
+    val fromAssistant: Boolean
+)
+
+data class MunyarAiUiState(
+    val draft: String = "",
+    val messages: List<ChatMessage> = emptyList(),
+    val status: String = "مساعدك الذكي جاهز. اكتب طلبك للبدء.",
+    val isSending: Boolean = false
+)
+
+class MunyarAiViewModel : ViewModel() {
+    private val gateway = GatewayClient(BuildConfig.MUNYAR_API_BASE_URL)
+    private val mutableState = MutableStateFlow(MunyarAiUiState())
+    val uiState: StateFlow<MunyarAiUiState> = mutableState.asStateFlow()
+
+    fun updateDraft(value: String) {
+        mutableState.update { it.copy(draft = value) }
+    }
+
+    fun sendMessage() {
+        val prompt = mutableState.value.draft.trim()
+        if (prompt.isBlank() || mutableState.value.isSending) return
+
+        val userMessage = ChatMessage(System.currentTimeMillis(), prompt, false)
+        mutableState.update {
+            it.copy(
+                draft = "",
+                messages = it.messages + userMessage,
+                status = "جارٍ إرسال طلبك إلى Gemini 4 Hydrogen...",
+                isSending = true
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) { gateway.sendMessage(prompt) }
+                mutableState.update {
+                    it.copy(
+                        messages = it.messages + ChatMessage(System.currentTimeMillis(), reply, true),
+                        status = "اكتملت الاستجابة من Gemini.",
+                        isSending = false
+                    )
+                }
+            } catch (error: Exception) {
+                mutableState.update {
+                    it.copy(
+                        status = error.message ?: "تعذر إكمال الطلب. حاول مرة أخرى.",
+                        isSending = false
+                    )
+                }
+            }
+        }
+    }
+}

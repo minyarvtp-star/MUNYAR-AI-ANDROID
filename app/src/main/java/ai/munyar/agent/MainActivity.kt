@@ -110,7 +110,7 @@ class MainActivity:ComponentActivity(){
        val prompt=draft.trim();messages.add(ChatLine(text=prompt,user=true));draft="";busy=true
        scope.launch{
         try {
-        val teaching=listOf("علّمني","تعلم","احفظ","تذكّر","معلومة:","learn:","remember:").any{prompt.startsWith(it,true)}
+        val teaching=LearnedQaEngine.isTeachingCommand(prompt)
         if(teaching){val r=brain.process(prompt);messages.add(ChatLine(text=r.text,decision=r.decision))}
         else {
          val local=brain.answer(prompt)

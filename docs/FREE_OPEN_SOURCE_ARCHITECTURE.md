@@ -15,9 +15,9 @@ Status: migration plan and implementation contract. This document does not claim
 ## Open-source components to evaluate and reuse
 
 1. **JetBrains Koog (Apache-2.0)** — preferred Kotlin/JVM agent orchestration candidate. Use it for typed tool registration, agent workflows, planning, retries, and tracing after checking the exact Android/JVM compatibility of the selected release. Do not add a Koog dependency until the repository's Kotlin toolchain meets that release's documented minimum.
-2. **OpenHands Software Agent SDK (MIT)** — reference implementation for software-engineering agent workflows, task tracking, workspaces, and tool boundaries. It is not an Android library and its execution server must not be deployed on a resource-limited free web service without a sandbox and resource budget.
+2. **Cloudflare ai-utils (Apache-2.0)** — integrated in the Worker for bounded embedded function calling, argument handling, and recursive tool execution. **OpenHands Software Agent SDK (MIT)** remains a reference for a later isolated coding workspace; it is not an Android library and its execution server must not be deployed on a resource-limited free web service without a sandbox and resource budget.
 3. **Hugging Face TRL + PEFT (open source)** — optional future LoRA/QLoRA fine-tuning path. Fine-tuning an existing open-weight model is realistic to explore; pretraining a competitive general-purpose model from scratch is not realistic on free compute.
-4. **Model adapter** — first hosted inference adapter may target Cloudflare Workers AI using its AI binding, because inference can be called from Worker code without putting an AI provider key in the Android app. This is an optional deployment target, not a hard dependency.
+4. **Model adapter** — first hosted inference adapter may target Cloudflare Workers AI using its AI binding, because inference can be called from Worker code without putting an AI provider key in the Android app. This is the selected first deployment target, but the Android client remains provider-agnostic.
 
 ## Proposed runtime topology
 

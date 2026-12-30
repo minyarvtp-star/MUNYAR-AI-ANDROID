@@ -166,7 +166,7 @@ class MainActivity:ComponentActivity(){
   val target=(messages.size-1)+heroOffset+(if(busy) 1 else 0)
   if(listState.layoutInfo.totalItemsCount>target) listState.animateScrollToItem(target)
  }
- LazyColumn(state=listState,modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
+ LazyColumn(state=listState,modifier=modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
   if(messages.size==1)item{Column(Modifier.fillMaxWidth().padding(top=28.dp,bottom=16.dp),horizontalAlignment=Alignment.CenterHorizontally){Brand(78);Spacer(Modifier.height(15.dp));Text("كيف أقدر أساعدك اليوم؟",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("اسأل، استكشف، أو علّمني معرفة جديدة.",color=Muted,fontSize=13.sp);Spacer(Modifier.height(17.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){QuickCard(Icons.Default.Science,"استكشف العلوم","مفاهيم وحقائق",Modifier.weight(1f));QuickCard(Icons.Default.Language,"اكتشف العالم","مصادر مفتوحة",Modifier.weight(1f))}}}
   items(messages,key={it.id}){m->
    if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}

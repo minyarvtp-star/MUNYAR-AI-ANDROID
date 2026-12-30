@@ -5,10 +5,10 @@ This Worker uses the Cloudflare Workers AI binding and does not place model cred
 ## Endpoints
 - GET /health — readiness and model metadata.
 - POST /v1/chat — compatible with the current Android chat payload.
-- POST /v1/agent/plan — returns a validated plan with pending steps; it does not execute actions.
+- POST /v1/agent/plan — returns a validated plan with pending steps; it does not execute actions.\n- Chat can invoke a small allowlist of safe tools: calculator, word counter, and Wikipedia search.
 
 ## Model
-Default: @cf/zai-org/glm-4.7-flash. Recheck Free-plan availability before deployment; never switch to a paid-only model.
+Default: @cf/google/gemma-4-26b-a4b-it. Recheck Free-plan availability before deployment; never switch to a paid-only model.
 
 ## Deployment
 1. Sign in to a Cloudflare account on the Free plan.
@@ -23,4 +23,4 @@ A Cloudflare account connection is required to publish. Committing these files d
 Workers AI documents a finite daily free Neuron allocation. This is not unlimited inference. The Worker never enables paid billing or upgrades automatically; when the provider quota is exhausted, requests must stop until it resets. Recheck current model availability and pricing before release.
 
 ## Agent safety
-The planner returns pending steps only. It does not run arbitrary generated code or commands. Tool execution, Android permissions, per-user identity, durable quota enforcement, and approval records must be implemented before autonomous actions are advertised.
+The planner returns pending steps only. Chat tool calling is restricted to calculator, word counter, and Wikipedia search with validated arguments and a bounded number of tool turns. It does not run arbitrary generated code or commands. Tool execution, Android permissions, per-user identity, durable quota enforcement, and approval records must be implemented before autonomous actions are advertised.

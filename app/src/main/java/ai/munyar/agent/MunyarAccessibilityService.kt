@@ -40,7 +40,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (target.length < 2 || isRiskyActionLabel(target)) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root)) return false
+            if (!isAllowedRoot(root) || containsSensitiveContent(root, 0)) return false
             val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
             try {
                 val candidates = matches.filter { candidate ->
@@ -69,7 +69,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (value.isBlank()) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root)) return false
+            if (!isAllowedRoot(root) || containsSensitiveContent(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword ||
@@ -88,7 +88,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root)) return false
+            if (!isAllowedRoot(root) || containsSensitiveContent(root, 0)) return false
             val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             scrollFirstAvailable(root, action, 0)

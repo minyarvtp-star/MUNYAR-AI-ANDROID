@@ -28,7 +28,7 @@ class LocalAiEngine {
             engine = createdEngine
             conversation = createdConversation
         } catch (error: Throwable) {
-            createdEngine.close()
+            runCatching { if (createdEngine.isInitialized()) createdEngine.close() }
             throw error
         }
     }

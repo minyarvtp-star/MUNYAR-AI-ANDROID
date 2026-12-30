@@ -40,7 +40,9 @@ private fun classifyInteraction(raw:String):InteractionKind {
  if(searchSignals.any{q.contains(it)}) return InteractionKind.SEARCH
  val followUpSignals=listOf("ليش","لماذا","كيف يعني","شو قصدك","وضح","فهمني","وبعدين","وبعدها","عنجد")
  if(q.trim().trimEnd('؟','?','!','.') in followUpSignals) return InteractionKind.CHAT
- val questionSignals=listOf("؟","?","ما هو","ما هي","من هو","من هي","متى","أين","وين","ليش","لماذا","كيف","كم","هل ","شو يعني","ما معنى","what ","who ","when ","where ","why ","how ")
+ val conversationalSignals=listOf("شو رايك","ما رأيك","بتحب","بتكره","كيفك","كيف حالك","شو اخبارك","ممكن نحكي","احكيلي","نكتة","زهقان","زعلان","مضايق")
+ if(conversationalSignals.any{q.contains(it)}) return InteractionKind.CHAT
+ val questionSignals=listOf("ما هو","ما هي","من هو","من هي","متى","أين","وين","ليش","لماذا","كيف","كم","هل ","شو يعني","ما معنى","what ","who ","when ","where ","why ","how ")
  if(questionSignals.any{q.contains(it)}) return InteractionKind.QUESTION
  return InteractionKind.CHAT
 }

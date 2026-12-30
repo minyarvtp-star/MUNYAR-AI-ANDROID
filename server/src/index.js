@@ -124,15 +124,18 @@ const SHARED_BRAIN_URL = process.env.BRAIN_SUPABASE_URL || "https://xmjeojacpqul
 const SHARED_BRAIN_KEY = process.env.BRAIN_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_YJihlliuQFqx-H-dTsXxWg_J9eHkHZm";
 
 function normalizeSharedQuestion(value) {
-  return String(value || "").toLocaleLowerCase("ar")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[؟?!.,،؛:()[\]{}"']/g, " ")
-    .replace(/\s+/g, " ").trim();
+  const stopWords = new Set(["شو", "ما", "ماذا", "من", "هو", "هي", "هل", "كيف", "متى", "وين", "أين", "يعني", "ممكن", "لو", "سمحت", "عن"]);
+  return String(value || "").toLowerCase().normalize("NFD")
+    .replace(/\p{Mn}+/gu, "")
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ").trim()
+    .split(" ").filter(word => word && !stopWords.has(word)).join(" ");
 }
 
 function hasSensitiveSharedContent(question, answer) {
   const value = `${question} ${answer}`.toLocaleLowerCase("ar");
-  return /(password|api[ _-]?key|secret|كلمة المرور|رمز التحقق|رقم البطاقة|مفتاح api|كلمة السر)/i.test(value);
+  return /(password|api[ _-]?key|secret|كلمة المرور|رمز التحقق|رقم البطاقة|بطاقة الائتمان|مفتاح api|كلمة السر)/i.test(value);
 }
 
 async function runLiveBrainTool(call) {

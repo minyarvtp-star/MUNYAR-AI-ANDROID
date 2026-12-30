@@ -211,7 +211,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "المخرج النشط: مكبر الهاتف."
                     AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "المخرج النشط: سماعة الأذن."
                     AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET -> "المخرج النشط: سماعة Bluetooth."
-                    else -> "مخرج الصوت الحالي: \${device?.productName ?: "يحدده Android"}."
+                    else -> "مخرج الصوت الحالي: ${device?.productName ?: "يحدده Android"}."
                 }
             } else {
                 @Suppress("DEPRECATION")

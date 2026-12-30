@@ -28,6 +28,8 @@ class PhoneActionExecutor(context: Context) {
         "tap_visible_text" -> accessibilityResult(if (MunyarAccessibilityService.click(args.optString("text"))) "تم النقر على العنصر الظاهر." else null)
         "type_into_focused_field" -> accessibilityResult(if (MunyarAccessibilityService.type(args.optString("text"))) "تم إدخال النص في الحقل المحدد." else null)
         "scroll_visible_screen" -> accessibilityResult(if (MunyarAccessibilityService.scroll(args.optBoolean("forward", true))) "تم تمرير الشاشة." else null)
+        "press_back" -> accessibilityResult(if (MunyarAccessibilityService.pressBack()) "تم الرجوع إلى الشاشة السابقة." else null)
+        "go_home" -> accessibilityResult(if (MunyarAccessibilityService.goHome()) "تم الرجوع إلى الشاشة الرئيسية." else null)
         else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")
     }
 

@@ -110,7 +110,14 @@ class MunyarBrain(context:Context) {
         val t=input.trim(); val l=t.lowercase(Locale.ROOT)
         val teaching=LearnedQaEngine.parseTeaching(t)
         if(teaching!=null) {
+            val qaText=(teaching.first+" "+teaching.second).lowercase(Locale.ROOT)
+            val sensitive=listOf("كلمة المرور","password","api key","مفتاح api","رقم البطاقة","رمز التحقق","بطاقة الائتمان")
+            if(sensitive.any { qaText.contains(it) }) {
+                db.log(MemoryDecision.REVIEW,"[تعليم محجوب لأسباب الخصوصية]","سؤال أو جواب يحتوي بيانات حساسة محتملة")
+                return BrainReply("لم أحفظ هذا السؤال والجواب لأنهما قد يحتويان بيانات حساسة. لا ترسل كلمات مرور أو مفاتيح وصول أو بيانات دفع.",MemoryDecision.REVIEW)
+            }
             val normalized=LearnedQaEngine.normalize(teaching.first)
+            if(normalized.length<3) return BrainReply("صياغة السؤال قصيرة جداً؛ أضف كلمات تميّزه قبل الحفظ.",MemoryDecision.REVIEW)
             val added=db.saveQa(teaching.first,normalized,teaching.second)
             db.log(MemoryDecision.LEARN,"[تعليم سؤال وجواب]",if(added) "تم حفظ سؤال وجواب في الذاكرة الشخصية" else "السؤال محفوظ مسبقاً")
             return BrainReply(if(added) "تعلمت السؤال وإجابته، وحفظتهما في ذاكرتك الشخصية. جرّب سؤالي بصياغة مختلفة." else "هذا السؤال موجود عندي مسبقاً في ذاكرتك الشخصية.",MemoryDecision.LEARN)

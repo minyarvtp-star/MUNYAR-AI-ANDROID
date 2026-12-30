@@ -4,138 +4,213 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
-
-private val httpClient = OkHttpClient.Builder()
-    .callTimeout(90, TimeUnit.SECONDS)
-    .build()
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MunyarAiApp() }
+        setContent {
+            val vm: MunyarAiViewModel = viewModel()
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            MunyarAiScreen(state = state, onDraftChange = vm::updateDraft, onSend = vm::sendMessage)
+        }
     }
 }
 
 @Composable
-private fun MunyarAiApp() {
-    var prompt by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("مساعدك الذكي جاهز. اكتب ما تريد وسأتولى الباقي.") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold { insets ->
-            Column(
-                Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Column(Modifier.widthIn(max = 680.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text("MUNYAR AI", style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold)
-                    Text("وكيلك الذكي على أندرويد",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Card(colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("كل شيء من مكان واحد", style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Text("لا تحتاج إلى مفاتيح API أو اختيار مزوّد. يتولى MUNYAR AI اختيار خدمة الذكاء الاصطناعي المناسبة تلقائياً.")
-                        }
-                    }
-                    OutlinedTextField(
-                        value = prompt, onValueChange = { prompt = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("كيف أستطيع مساعدتك؟") },
-                        placeholder = { Text("اكتب طلبك باللغة العربية أو أي لغة...") },
-                        minLines = 4, maxLines = 10
-                    )
-                    Button(
-                        onClick = {
-                            if (prompt.isBlank() || busy) return@Button
-                            busy = true
-                            answer = ""
-                            status = "جارٍ إرسال المهمة إلى MUNYAR AI..."
-                            val requestPrompt = prompt.trim()
-                            scope.launch {
-                                try {
-                                    answer = withContext(Dispatchers.IO) {
-                                        requestAssistant(requestPrompt)
-                                    }
-                                    status = "اكتملت الاستجابة."
-                                } catch (e: Exception) {
-                                    status = e.message ?: "تعذر إكمال الطلب حالياً."
-                                } finally { busy = false }
-                            }
-                        },
-                        enabled = !busy && prompt.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
+private fun MunyarAiScreen(
+    state: MunyarAiUiState,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit
+) {
+    val colors = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF7C9CFF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF53D6C8),
+        background = androidx.compose.ui.graphics.Color(0xFF080D18),
+        surface = androidx.compose.ui.graphics.Color(0xFF111A2A),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF19263B)
+    )
+    MaterialTheme(colorScheme = colors) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                    Column(
+                        Modifier.fillMaxWidth().navigationBarsPadding()
+                            .imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (busy) CircularProgressIndicator(Modifier.size(18.dp),
-                            strokeWidth = 2.dp)
-                        else Text("ابدأ التنفيذ")
-                    }
-                    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
-                    if (answer.isNotBlank()) {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("MUNYAR AI", fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(8.dp))
-                                Text(answer, style = MaterialTheme.typography.bodyLarge)
+                        OutlinedTextField(
+                            value = state.draft,
+                            onValueChange = onDraftChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !state.isSending,
+                            placeholder = { Text("اكتب ما تريد من MUNYAR AI...") },
+                            minLines = 1,
+                            maxLines = 5,
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        Button(
+                            onClick = onSend,
+                            enabled = !state.isSending && state.draft.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            if (state.isSending) {
+                                CircularProgressIndicator(
+                                    Modifier.size(19.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text("جارٍ التفكير...")
+                            } else {
+                                Text("إرسال إلى MUNYAR AI", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    Text("عند تفعيل ميزات الصوت ومشاركة الشاشة والتحكم، سيطلب التطبيق أذونات أندرويد اللازمة وقت الحاجة فقط.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        ) { insets ->
+            Column(
+                Modifier.fillMaxSize().padding(insets),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("M", color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("MUNYAR AI", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold)
+                        Text("مساعدك الذكي على أندرويد",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Text("HYDROGEN", Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Card(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("ذكاء واحد. إمكانيات أوسع.", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                        Text(
+                            "لا مفاتيح API ولا اختيار مزوّد. يتولى الخادم الآمن الاتصال بـ Gemini وإدارة الطلبات.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(7.dp).background(
+                        if (state.isSending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                        CircleShape
+                    ))
+                    Spacer(Modifier.width(8.dp))
+                    Text(state.status, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                if (state.messages.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                            .padding(horizontal = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("مرحباً بك في MUNYAR AI",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(10.dp))
+                        Text("اكتب سؤالك أو المهمة التي تريد المساعدة فيها، وسيجيبك Gemini 4 Hydrogen.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center)
+                    }
+                } else {
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(state.messages, key = { it.id }) { message ->
+                            MessageBubble(message)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private fun requestAssistant(prompt: String): String {
-    val baseUrl = BuildConfig.MUNYAR_API_BASE_URL.trimEnd('/')
-    require(baseUrl.startsWith("https://")) { "عنوان خدمة MUNYAR AI غير مضبوط." }
-    val payload = JSONObject().put("message", prompt)
-    val request = Request.Builder()
-        .url("$baseUrl/v1/chat")
-        .header("Accept", "application/json")
-        .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-        .build()
-    httpClient.newCall(request).execute().use { response ->
-        val body = response.body?.string().orEmpty()
-        if (!response.isSuccessful) {
-            val message = runCatching { JSONObject(body).optString("error") }.getOrNull()
-            throw IllegalStateException(message?.takeIf { it.isNotBlank() }
-                ?: "خدمة MUNYAR AI غير متاحة حالياً (HTTP ${response.code}).")
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End
+    ) {
+        Card(
+            Modifier.fillMaxWidth(0.92f),
+            shape = RoundedCornerShape(
+                topStart = 20.dp, topEnd = 20.dp,
+                bottomEnd = if (message.fromAssistant) 20.dp else 5.dp,
+                bottomStart = if (message.fromAssistant) 5.dp else 20.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = if (message.fromAssistant)
+                    MaterialTheme.colorScheme.surfaceVariant
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            )
+        ) {
+            Column(Modifier.padding(15.dp)) {
+                Text(
+                    if (message.fromAssistant) "MUNYAR AI" else "أنت",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (message.fromAssistant) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(message.text, style = MaterialTheme.typography.bodyLarge)
+            }
         }
-        return JSONObject(body).optString("reply")
-            .takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("وصل رد فارغ من الخادم.")
     }
 }

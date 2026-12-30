@@ -1,6 +1,9 @@
 package ai.munyar.agent
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -8,113 +11,241 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
-/** Selects a real Android communication output and reports the active route. */
+/**
+ * Owns Android communication routing for the lifetime of one voice session.
+ * Bluetooth is treated as a duplex SCO/HFP or BLE communication route, never
+ * as A2DP-only media output. A route is reported active only after confirmation.
+ */
 class AudioRouteController(context: Context, private val onRouteChanged: (String) -> Unit) {
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private val previousMode = audioManager.mode
+    @Suppress("DEPRECATION")
     private val previousSpeaker = audioManager.isSpeakerphoneOn
-    private var closed = false
+
+    @Volatile private var closed = false
+    private var expectedDeviceId: Int? = null
+    private var routeCheck: Runnable? = null
+    private var scoTimeout: Runnable? = null
+    private var scoReceiverRegistered = false
 
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            refresh()
+            verifyPendingBluetooth()
+        }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            refresh()
+            verifyPendingBluetooth()
+        }
+    }
+
+    private val scoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED || closed) return
+            val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)
+            when (state) {
+                AudioManager.SCO_AUDIO_STATE_CONNECTED -> {
+                    scoTimeout?.let(main::removeCallbacks)
+                    scoTimeout = null
+                    publish("تم تأكيد اتصال سماعة Bluetooth الصوتية.")
+                    refresh()
+                }
+                AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> {
+                    if (scoTimeout == null) publish("انقطع مسار Bluetooth الصوتي؛ تحقق من السماعة.")
+                }
+            }
+        }
     }
 
     init {
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            audioManager.registerAudioDeviceCallback(deviceCallback, main)
-        }
+        audioManager.registerAudioDeviceCallback(deviceCallback, main)
     }
 
-    fun selectSpeaker(): Boolean = selectType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, true)
-    fun selectEarpiece(): Boolean = selectType(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, false)
+    fun selectSpeaker(): Boolean = selectBuiltIn(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, true)
+    fun selectEarpiece(): Boolean = selectBuiltIn(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, false)
 
-    fun selectBluetooth(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val device = audioManager.availableCommunicationDevices.firstOrNull {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-            } ?: return false
-            val selected = audioManager.setCommunicationDevice(device)
-            refresh()
-            return selected
-        }
-        @Suppress("DEPRECATION")
-        return runCatching {
-            audioManager.isSpeakerphoneOn = false
-            audioManager.startBluetoothSco()
-            audioManager.isBluetoothScoOn = true
-            refresh()
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun selectType(type: Int, speaker: Boolean): Boolean {
+    private fun selectBuiltIn(type: Int, speaker: Boolean): Boolean {
+        if (closed) return false
+        cancelPendingBluetooth()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val device = audioManager.availableCommunicationDevices.firstOrNull { it.type == type }
             if (device == null) {
-                publish("المخرج المطلوب غير متاح حالياً")
+                publish("مخرج الصوت المطلوب غير متاح حالياً.")
                 return false
             }
-            val selected = audioManager.setCommunicationDevice(device)
-            refresh()
-            return selected
+            val accepted = runCatching { audioManager.setCommunicationDevice(device) }.getOrDefault(false)
+            if (!accepted) {
+                publish("رفض Android تغيير مخرج الصوت.")
+                return false
+            }
+            verifyCommunicationDevice(device.id, "المخرج النشط: " + if (speaker) "مكبر الهاتف" else "سماعة الأذن", 0)
+            return true
         }
         @Suppress("DEPRECATION")
-        val selected = runCatching { audioManager.isSpeakerphoneOn = speaker }.isSuccess
-        refresh()
-        return selected
+        val accepted = runCatching {
+            audioManager.isBluetoothScoOn = false
+            audioManager.stopBluetoothSco()
+            audioManager.isSpeakerphoneOn = speaker
+        }.isSuccess
+        if (accepted) publish(if (speaker) "المخرج النشط: مكبر الهاتف." else "المخرج النشط: سماعة الأذن.")
+        return accepted
     }
 
-    fun hasBluetoothRoute(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        audioManager.availableCommunicationDevices.any {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+    fun selectBluetooth(): Boolean {
+        if (closed) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val device = audioManager.availableCommunicationDevices.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+            if (device == null) {
+                publish("لم يعرض Android سماعة Bluetooth متوافقة مع المحادثات الصوتية. تأكد من توصيلها.")
+                return false
+            }
+            val accepted = runCatching { audioManager.setCommunicationDevice(device) }.getOrDefault(false)
+            if (!accepted) {
+                publish("رفض Android تفعيل مسار سماعة Bluetooth.")
+                return false
+            }
+            expectedDeviceId = device.id
+            publish("جارٍ تفعيل مسار Bluetooth والتحقق منه...")
+            verifyCommunicationDevice(device.id, "المخرج النشط: سماعة Bluetooth (صوت وميكروفون).", 0)
+            return true
         }
-    } else {
-        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+
+        val hasScoDevice = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
         }
+        if (!hasScoDevice) {
+            publish("لم يعثر Android على مسار Bluetooth للمكالمات. اتصال A2DP وحده لا يكفي للميكروفون.")
+            return false
+        }
+        return runCatching {
+            registerScoReceiver()
+            @Suppress("DEPRECATION")
+            run {
+                audioManager.isSpeakerphoneOn = false
+                audioManager.startBluetoothSco()
+                audioManager.isBluetoothScoOn = true
+            }
+            scoTimeout?.let(main::removeCallbacks)
+            val timeout = Runnable {
+                scoTimeout = null
+                @Suppress("DEPRECATION")
+                runCatching { audioManager.stopBluetoothSco(); audioManager.isBluetoothScoOn = false }
+                publish("لم يؤكد Android اتصال Bluetooth الصوتي خلال المهلة. أعد توصيل السماعة وحاول مجدداً.")
+            }
+            scoTimeout = timeout
+            main.postDelayed(timeout, 7_000)
+            publish("جارٍ الاتصال بسماعة Bluetooth...")
+            true
+        }.getOrElse {
+            unregisterScoReceiver()
+            publish("تعذر بدء اتصال Bluetooth الصوتي على هذا الهاتف.")
+            false
+        }
+    }
+
+    private fun registerScoReceiver() {
+        if (scoReceiverRegistered) return
+        val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            appContext.registerReceiver(scoReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            appContext.registerReceiver(scoReceiver, filter)
+        }
+        scoReceiverRegistered = true
+    }
+
+    private fun unregisterScoReceiver() {
+        if (!scoReceiverRegistered) return
+        runCatching { appContext.unregisterReceiver(scoReceiver) }
+        scoReceiverRegistered = false
+    }
+
+    private fun verifyPendingBluetooth() {
+        val id = expectedDeviceId ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            verifyCommunicationDevice(id, "المخرج النشط: سماعة Bluetooth (صوت وميكروفون).", 0)
+        }
+    }
+
+    private fun verifyCommunicationDevice(deviceId: Int, successLabel: String, attempt: Int) {
+        routeCheck?.let(main::removeCallbacks)
+        val check = Runnable {
+            if (closed) return@Runnable
+            val activeId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.communicationDevice?.id else null
+            if (activeId == deviceId) {
+                expectedDeviceId = null
+                publish(successLabel)
+            } else if (attempt >= 39) {
+                expectedDeviceId = null
+                publish("قبل Android طلب تغيير المخرج لكنه لم يؤكد تفعيله. سيبقى المسار السابق نشطاً.")
+            } else {
+                verifyCommunicationDevice(deviceId, successLabel, attempt + 1)
+            }
+        }
+        routeCheck = check
+        main.postDelayed(check, 150)
+    }
+
+    private fun cancelPendingBluetooth() {
+        expectedDeviceId = null
+        routeCheck?.let(main::removeCallbacks)
+        routeCheck = null
+        scoTimeout?.let(main::removeCallbacks)
+        scoTimeout = null
+        unregisterScoReceiver()
     }
 
     fun refresh() {
-        // Android may apply route changes asynchronously; inspect the selected
-        // communication device after the platform has had time to switch.
-        main.postDelayed({
-            if (closed) return@postDelayed
+        if (closed) return
+        main.post {
+            if (closed) return@post
             val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val device = audioManager.communicationDevice
                 when (device?.type) {
-                    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "المخرج النشط: مكبر الهاتف"
-                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "المخرج النشط: سماعة الأذن"
-                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET -> "المخرج النشط: Bluetooth"
-                    else -> "المخرج النشط: ${device?.productName ?: "يحدده Android"}"
+                    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "المخرج النشط: مكبر الهاتف."
+                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "المخرج النشط: سماعة الأذن."
+                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET -> "المخرج النشط: سماعة Bluetooth."
+                    else -> "مخرج الصوت الحالي: \${device?.productName ?: "يحدده Android"}."
                 }
             } else {
                 @Suppress("DEPRECATION")
-                if (audioManager.isSpeakerphoneOn) "المخرج النشط: مكبر الهاتف (توافق قديم)"
-                else "المخرج النشط: سماعة الأذن أو جهاز الاتصال المحدد من Android"
+                when {
+                    audioManager.isBluetoothScoOn -> "المخرج النشط: Bluetooth."
+                    audioManager.isSpeakerphoneOn -> "المخرج النشط: مكبر الهاتف."
+                    else -> "المخرج النشط: سماعة الأذن أو جهاز الاتصال."
+                }
             }
             onRouteChanged(label)
-        }, 250)
+        }
     }
 
-    private fun publish(label: String) = main.post { if (!closed) onRouteChanged(label) }
+    private fun publish(message: String) {
+        main.post { if (!closed) onRouteChanged(message) }
+    }
 
     fun close() {
         if (closed) return
         closed = true
+        routeCheck?.let(main::removeCallbacks)
+        scoTimeout?.let(main::removeCallbacks)
+        unregisterScoReceiver()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { audioManager.clearCommunicationDevice() }
         } else {
             @Suppress("DEPRECATION")
-            runCatching { audioManager.stopBluetoothSco(); audioManager.isBluetoothScoOn = false }
-            @Suppress("DEPRECATION")
-            runCatching { audioManager.isSpeakerphoneOn = previousSpeaker }
+            runCatching {
+                audioManager.stopBluetoothSco()
+                audioManager.isBluetoothScoOn = false
+                audioManager.isSpeakerphoneOn = previousSpeaker
+            }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
-        }
+        runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
         audioManager.mode = previousMode
     }
 }

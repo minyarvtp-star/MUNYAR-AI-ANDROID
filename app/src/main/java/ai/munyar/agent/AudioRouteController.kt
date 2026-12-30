@@ -77,20 +77,25 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
     }
 
     fun refresh() {
-        val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val device = audioManager.communicationDevice
-            when (device?.type) {
-                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "المخرج النشط: مكبر الهاتف"
-                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "المخرج النشط: سماعة الأذن"
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET -> "المخرج النشط: Bluetooth"
-                else -> "المخرج النشط: ${device?.productName ?: "يحدده Android"}"
+        // Android may apply route changes asynchronously; inspect the selected
+        // communication device after the platform has had time to switch.
+        main.postDelayed({
+            if (closed) return@postDelayed
+            val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val device = audioManager.communicationDevice
+                when (device?.type) {
+                    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "المخرج النشط: مكبر الهاتف"
+                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "المخرج النشط: سماعة الأذن"
+                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET -> "المخرج النشط: Bluetooth"
+                    else -> "المخرج النشط: ${device?.productName ?: "يحدده Android"}"
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                if (audioManager.isSpeakerphoneOn) "المخرج النشط: مكبر الهاتف (توافق قديم)"
+                else "المخرج النشط: سماعة الأذن أو جهاز الاتصال المحدد من Android"
             }
-        } else {
-            @Suppress("DEPRECATION")
-            if (audioManager.isSpeakerphoneOn) "المخرج النشط: مكبر الهاتف (توافق قديم)"
-            else "المخرج النشط: سماعة الأذن أو جهاز الاتصال المحدد من Android"
-        }
-        publish(label)
+            onRouteChanged(label)
+        }, 250)
     }
 
     private fun publish(label: String) = main.post { if (!closed) onRouteChanged(label) }

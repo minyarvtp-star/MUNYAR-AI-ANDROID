@@ -61,6 +61,7 @@ private fun MunyarVoiceApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
+    var inputLevel by remember { mutableFloatStateOf(0f) }
     var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
 
     fun beginVoice() {
@@ -74,7 +75,8 @@ private fun MunyarVoiceApp() {
             onError = { error ->
                 voiceStatus = error
                 voiceActive = false
-            }
+            },
+            onAudioLevel = { inputLevel = it }
         )
         voiceSession = session
         voiceActive = true
@@ -94,6 +96,7 @@ private fun MunyarVoiceApp() {
             voiceSession?.stop()
             voiceSession = null
             voiceActive = false
+            inputLevel = 0f
             voiceStatus = "انتهت الجلسة الصوتية"
         } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -121,12 +124,12 @@ private fun MunyarVoiceApp() {
             onSurface = Color.White
         )
     ) {
-        VoiceOnlyHome(active = voiceActive, status = voiceStatus) { toggleVoice() }
+        VoiceOnlyHome(active = voiceActive, status = voiceStatus, inputLevel = inputLevel) { toggleVoice() }
     }
 }
 
 @Composable
-private fun VoiceOnlyHome(active: Boolean, status: String, onToggle: () -> Unit) {
+private fun VoiceOnlyHome(active: Boolean, status: String, inputLevel: Float, onToggle: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -165,7 +168,7 @@ private fun VoiceOnlyHome(active: Boolean, status: String, onToggle: () -> Unit)
             }
 
             Spacer(Modifier.height(18.dp))
-            VoiceOrb(active)
+            VoiceOrb(active, inputLevel)
             Spacer(Modifier.height(18.dp))
 
             Text(
@@ -251,15 +254,15 @@ private fun BrandHeader(active: Boolean) {
 }
 
 @Composable
-private fun VoiceOrb(active: Boolean) {
+private fun VoiceOrb(active: Boolean, inputLevel: Float) {
     val transition = rememberInfiniteTransition(label = "munyar-orb")
     val pulse by transition.animateFloat(
-        initialValue = 0.96f, targetValue = if (active) 1.08f else 1.025f,
+        initialValue = 0.96f, targetValue = if (active) 1.08f + inputLevel * 0.07f else 1.025f,
         animationSpec = infiniteRepeatable(tween(if (active) 850 else 1900), RepeatMode.Reverse),
         label = "orb-pulse"
     )
     val ringAlpha by transition.animateFloat(
-        initialValue = 0.24f, targetValue = if (active) 0.72f else 0.38f,
+        initialValue = 0.24f, targetValue = if (active) (0.48f + inputLevel * 0.38f).coerceAtMost(0.9f) else 0.38f,
         animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "ring-alpha"
     )
 

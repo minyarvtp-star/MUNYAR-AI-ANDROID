@@ -242,8 +242,22 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
 
     let clientAudioFrames = 0;
     let modelAudioChunks = 0;
+    let setupCompleted = false;
+    let setupTimer = null;
+    client.on("close", (code, reason) => {
+      const safeReason = reason?.toString?.() || "";
+      console.info("live_client_closed", "code", code, "reason", /^[a-zA-Z0-9_.:-]{0,80}$/.test(safeReason) ? (safeReason || "none") : "other",
+        "setup", setupCompleted, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+    });
     upstream.on("open", () => {
       console.info("live_upstream_open", "model", model);
+      const timeoutMs = Math.max(100, Math.min(30_000, Number(process.env.LIVE_SETUP_TIMEOUT_MS) || 15_000));
+      setupTimer = setTimeout(() => {
+        if (setupCompleted || client.readyState !== WebSocket.OPEN) return;
+        console.error("live_setup_timeout", "model", model, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+        client.close(1011, "provider_setup_timeout");
+        if (upstream.readyState === WebSocket.OPEN) upstream.close();
+      }, timeoutMs);
       upstream.send(JSON.stringify({
         setup: {
           model: `models/${model}`,
@@ -386,7 +400,12 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       const text = data.toString();
       let message;
       try { message = JSON.parse(text); } catch { client.send(text, { binary: false }); return; }
-      if (message?.setupComplete) console.info("live_setup_complete");
+      if (message?.setupComplete) {
+        setupCompleted = true;
+        if (setupTimer) clearTimeout(setupTimer);
+        setupTimer = null;
+        console.info("live_setup_complete", "model", model);
+      }
       if (message?.error) console.error("live_provider_setup_error", String(message.error.code || "unknown"));
       const modelParts = message?.serverContent?.modelTurn?.parts;
       if (Array.isArray(modelParts)) {
@@ -422,8 +441,13 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       console.error("live_provider_socket_error", error?.code || error?.name || "unknown");
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_unavailable");
     });
-    upstream.on("close", code => {
-      console.info("live_provider_socket_closed", "code", code, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+    upstream.on("close", (code, reason) => {
+      if (setupTimer) clearTimeout(setupTimer);
+      setupTimer = null;
+      const safeReason = reason?.toString?.() || "";
+      console.info("live_provider_socket_closed", "code", code,
+        "reason", /^[a-zA-Z0-9_.:-]{0,80}$/.test(safeReason) ? (safeReason || "none") : "other",
+        "setup", setupCompleted, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_closed");
     });
     client.on("close", () => {

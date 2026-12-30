@@ -64,6 +64,7 @@ private fun MunyarVoiceApp() {
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
     var assistantVolume by remember { mutableFloatStateOf(0.85f) }
+    var interruptionMode by remember { mutableStateOf("balanced") }
     var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
 
     fun beginVoice() {
@@ -78,7 +79,8 @@ private fun MunyarVoiceApp() {
                 voiceStatus = error
                 voiceActive = false
             },
-            onAudioLevel = { inputLevel = it }
+            onAudioLevel = { inputLevel = it },
+            interruptionMode = interruptionMode
         )
         session.setSpeakerEnabled(speakerEnabled)
         session.setAssistantVolume(assistantVolume)
@@ -134,6 +136,8 @@ private fun MunyarVoiceApp() {
             inputLevel = inputLevel,
             speakerEnabled = speakerEnabled,
             assistantVolume = assistantVolume,
+            interruptionMode = interruptionMode,
+            onInterruptionModeChange = { mode -> interruptionMode = mode },
             onAssistantVolumeChange = { value ->
                 assistantVolume = value
                 voiceSession?.setAssistantVolume(value)
@@ -155,6 +159,8 @@ private fun VoiceOnlyHome(
     inputLevel: Float,
     speakerEnabled: Boolean,
     assistantVolume: Float,
+    interruptionMode: String,
+    onInterruptionModeChange: (String) -> Unit,
     onAssistantVolumeChange: (Float) -> Unit,
     onBluetoothClick: () -> Unit,
     onSpeakerToggle: (Boolean) -> Unit,
@@ -268,6 +274,30 @@ private fun VoiceOnlyHome(
                 )
                 Text("يمكنك أيضاً ضبط مستوى صوت المكالمات من أزرار الهاتف أثناء التشغيل.", color = SoftText, fontSize = 10.sp)
             }
+            Spacer(Modifier.height(10.dp))
+            Text("حساسية المقاطعة", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                listOf("quiet" to "هادئ", "balanced" to "متوازن", "fast" to "سريع").forEach { (mode, label) ->
+                    Button(
+                        onClick = { onInterruptionModeChange(mode) },
+                        enabled = !active,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (interruptionMode == mode) Aqua else CardDark,
+                            contentColor = if (interruptionMode == mode) Void else Ice,
+                            disabledContainerColor = if (interruptionMode == mode) Aqua else CardDark,
+                            disabledContentColor = if (interruptionMode == mode) Void else SoftText
+                        )
+                    ) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Text("يتغير الوضع عند بدء الجلسة التالية.", color = SoftText, fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp))
             Spacer(Modifier.height(18.dp))
 
             Button(

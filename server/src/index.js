@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import WebSocket, { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 10000);
 const MAX_BODY_BYTES = 32 * 1024;
@@ -117,9 +118,116 @@ async function askGemini(input) {
   return reply;
 }
 
+
+function attachLiveVoice(server, allowRequest) {
+  const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const maxSessions = Math.max(1, Math.min(8, Number(process.env.GEMINI_LIVE_MAX_SESSIONS || 3)));
+  let activeSessions = 0;
+
+  server.on("upgrade", (req, socket, head) => {
+    const pathname = new URL(req.url || "/", "http://localhost").pathname;
+    if (pathname !== "/v1/live") {
+      socket.destroy();
+      return;
+    }
+    if (!process.env.GEMINI_API_KEY?.trim()) {
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    if (!allowRequest(req)) {
+      socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    if (activeSessions >= maxSessions) {
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    liveServer.handleUpgrade(req, socket, head, client => {
+      activeSessions += 1;
+      liveServer.emit("connection", client, req);
+    });
+  });
+
+  liveServer.on("connection", client => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    const model = process.env.GEMINI_LIVE_MODEL || "gemini-live-2.5-flash-native-audio";
+    const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
+    const upstreamUrl = new URL("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
+    upstreamUrl.searchParams.set("key", apiKey);
+    const upstream = new WebSocket(upstreamUrl.toString(), { maxPayload: 1024 * 1024 });
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      activeSessions = Math.max(0, activeSessions - 1);
+    };
+    client.once("close", release);
+    upstream.once("close", release);
+
+    upstream.on("open", () => {
+      upstream.send(JSON.stringify({
+        setup: {
+          model: `models/${model}`,
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
+              languageCode: "ar-EG"
+            }
+          },
+          systemInstruction: {
+            parts: [{
+              text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. إذا لم تعرف إجابة فقل ذلك بوضوح. لا تختلق حقائق أو تدّعِ أنك بحثت في قاعدة المعرفة المشتركة إذا لم يحدث ذلك. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية."
+            }]
+          },
+          realtimeInputConfig: {
+            automaticActivityDetection: { disabled: false }
+          }
+        }
+      }));
+    });
+
+    client.on("message", (raw, isBinary) => {
+      if (isBinary || upstream.readyState !== WebSocket.OPEN) return;
+      let message;
+      try { message = JSON.parse(raw.toString()); } catch { client.close(1003, "invalid_message"); return; }
+      const audio = message?.realtimeInput?.audio;
+      const hasOnlyAudio = message && Object.keys(message).length === 1 &&
+        message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&
+        audio && Object.keys(audio).every(key => key === "mimeType" || key === "data");
+      if (!hasOnlyAudio || audio.mimeType !== "audio/pcm;rate=16000" ||
+          typeof audio.data !== "string" || audio.data.length > 12_000 ||
+          !/^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
+        client.close(1008, "invalid_audio_frame");
+        return;
+      }
+      upstream.send(raw.toString());
+    });
+
+    upstream.on("message", data => {
+      if (client.readyState === WebSocket.OPEN) client.send(data);
+    });
+    upstream.on("error", () => {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_unavailable");
+    });
+    upstream.on("close", () => {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_closed");
+    });
+    client.on("close", () => {
+      if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
+    });
+    client.on("error", () => {
+      if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
+    });
+  });
+}
+
 export function createGatewayServer() {
   const allowRequest = createRateLimiter();
-  return createHttpServer(async (req, res) => {
+  const server = createHttpServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") {
       return send(res, 200, {
@@ -209,6 +317,8 @@ export function createGatewayServer() {
       return send(res, 502, { error: "تعذر الوصول إلى Gemini حالياً. حاول مجدداً." });
     }
   });
+  attachLiveVoice(server, allowRequest);
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

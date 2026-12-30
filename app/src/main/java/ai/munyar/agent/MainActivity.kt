@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,13 +58,20 @@ class MainActivity:ComponentActivity(){
  val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()};val context=androidx.compose.ui.platform.LocalContext.current
  var page by remember{mutableIntStateOf(0)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)};var refresh by remember{mutableIntStateOf(0)}
  val facts=remember(refresh){brain.facts()};val counts=remember(refresh){brain.counts()};val total=remember(refresh){brain.count()}
- val messages=remember{mutableStateListOf(ChatLine(text="أهلاً بك في MUNYAR BRAIN. أبحث في ذاكرتي أولاً، ثم في قاعدة المعرفة المشتركة والمصادر المفتوحة عند الحاجة. كل معلومة جديدة تمر عبر بوابة التصفية قبل اعتمادها."))}
+ val chatPrefs=remember{context.getSharedPreferences("munyar_chat",android.content.Context.MODE_PRIVATE)}
+ var conversationId by remember{mutableStateOf(chatPrefs.getString("active_conversation_id",null)?:UUID.randomUUID().toString().also{chatPrefs.edit().putString("active_conversation_id",it).apply()})}
+ val messages=remember(conversationId){mutableStateListOf<ChatLine>().apply{
+  val saved=brain.chatMessages(conversationId)
+  if(saved.isNotEmpty()) addAll(saved.map{ChatLine(id=it.id,text=it.text,user=it.role=="user")})
+  else add(ChatLine(text="أهلاً بك في MUNYAR BRAIN. أبحث في ذاكرتي أولاً، ثم في قاعدة المعرفة المشتركة والمصادر المفتوحة عند الحاجة. كل معلومة جديدة تمر عبر بوابة التصفية قبل اعتمادها."))
+ }}
+ LaunchedEffect(messages.size,conversationId){messages.lastOrNull()?.let{brain.saveChatMessage(it.id,conversationId,if(it.user)"user" else "assistant",it.text)}}
  MaterialTheme(colorScheme=darkColorScheme(primary=Blue,secondary=Teal,background=Night,surface=Panel,surfaceVariant=Panel2)){
   ModalNavigationDrawer(drawerState=drawer,drawerContent={
    ModalDrawerSheet(drawerContainerColor=Panel,modifier=Modifier.widthIn(max=320.dp)){
     Column(Modifier.fillMaxSize().padding(16.dp)){
      Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=14.dp)){Brand(52);Spacer(Modifier.width(12.dp));Column{Text("MUNYAR BRAIN",fontWeight=FontWeight.ExtraBold,fontSize=18.sp);Text("العقل المعرفي المستقل",color=Teal,fontSize=11.sp)}}
-     Button(onClick={messages.clear();messages.add(ChatLine(text="محادثة جديدة. ما الذي تريد استكشافه؟"));page=0;scope.launch{drawer.close()}},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("محادثة جديدة")}
+     Button(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply();page=0;scope.launch{drawer.close()}},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("محادثة جديدة")}
      Text("مساحة العمل",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=20.dp,bottom=7.dp))
      NavItem("المحادثة",Icons.Default.Chat,page==0){page=0;scope.launch{drawer.close()}}
      NavItem("الذاكرة المعرفية",Icons.Default.Storage,page==1){page=1;scope.launch{drawer.close()}}
@@ -80,7 +88,7 @@ class MainActivity:ComponentActivity(){
     CenterAlignedTopAppBar(
      title={Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(page==0)"MUNYAR BRAIN" else listOf("","الذاكرة المعرفية","بوابة التصفية","الخريطة الذهنية","هوية العقل")[page],fontSize=17.sp,fontWeight=FontWeight.Bold);Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).background(if(web)Teal else Muted,CircleShape));Spacer(Modifier.width(5.dp));Text(if(web)"متصل بالمعرفة" else "الذاكرة المحلية",fontSize=10.sp,color=Muted)}}},
      navigationIcon={IconButton(onClick={scope.launch{drawer.open()}}){Icon(Icons.Default.Menu,"القائمة")}},
-     actions={IconButton(onClick={web=!web}){Icon(if(web)Icons.Default.Public else Icons.Default.CloudOff,"تبديل الإنترنت",tint=if(web)Teal else Muted)};IconButton(onClick={messages.clear().also{page=0}}){Icon(Icons.Default.EditNote,"محادثة جديدة")}},
+     actions={IconButton(onClick={web=!web}){Icon(if(web)Icons.Default.Public else Icons.Default.CloudOff,"تبديل الإنترنت",tint=if(web)Teal else Muted)};IconButton(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply();page=0}){Icon(Icons.Default.EditNote,"محادثة جديدة")}},
      colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=Night,titleContentColor=Color.White,navigationIconContentColor=Color.White,actionIconContentColor=Color.White)
     )
    },bottomBar={
@@ -147,7 +155,13 @@ class MainActivity:ComponentActivity(){
 @Composable private fun NavItem(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,selected:Boolean,onClick:()->Unit){NavigationDrawerItem(label={Text(label,fontSize=14.sp)},selected=selected,onClick=onClick,icon={Icon(icon,null)},modifier=Modifier.padding(vertical=3.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Panel2,selectedTextColor=Color.White,selectedIconColor=Blue,unselectedTextColor=Muted,unselectedIconColor=Muted))}
 @Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier,onLearn:(OnlineKnowledge)->Unit){
  val uri=LocalUriHandler.current
- LazyColumn(modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
+ val listState=rememberLazyListState()
+ LaunchedEffect(messages.size,busy){
+  val heroOffset=if(messages.size==1) 1 else 0
+  val target=(messages.size-1)+heroOffset+(if(busy) 1 else 0)
+  if(listState.layoutInfo.totalItemsCount>target) listState.animateScrollToItem(target)
+ }
+ LazyColumn(state=listState,modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
   if(messages.size==1)item{Column(Modifier.fillMaxWidth().padding(top=28.dp,bottom=16.dp),horizontalAlignment=Alignment.CenterHorizontally){Brand(78);Spacer(Modifier.height(15.dp));Text("كيف أقدر أساعدك اليوم؟",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("اسأل، استكشف، أو علّمني معرفة جديدة.",color=Muted,fontSize=13.sp);Spacer(Modifier.height(17.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){QuickCard(Icons.Default.Science,"استكشف العلوم","مفاهيم وحقائق",Modifier.weight(1f));QuickCard(Icons.Default.Language,"اكتشف العالم","مصادر مفتوحة",Modifier.weight(1f))}}}
   items(messages,key={it.id}){m->
    if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}

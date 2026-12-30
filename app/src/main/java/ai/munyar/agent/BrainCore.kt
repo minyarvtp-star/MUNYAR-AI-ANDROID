@@ -61,7 +61,7 @@ class MunyarBrain(context:Context) {
         val safeSummary=summary.trim().take(1000)
         val lower=(safeTitle+" "+safeSummary).lowercase(Locale.ROOT)
         if(safeTitle.length<2 || safeSummary.length<20 || listOf("كلمة المرور","password","api key","مفتاح api","رقم البطاقة","رمز التحقق").any { lower.contains(it) }) {
-            db.log(MemoryDecision.REVIEW, safeTitle, "محتوى خارجي يحتاج مراجعة أو يحتوي بيانات حساسة")
+            db.log(MemoryDecision.REVIEW, "[محتوى خارجي محجوب]", "محتوى خارجي يحتاج مراجعة أو يحتوي بيانات حساسة")
             return false
         }
         val added=db.save(safeTitle,"ملخص من مصدر مفتوح",safeSummary,"$publisher | $license | $sourceUrl")
@@ -78,7 +78,9 @@ class MunyarBrain(context:Context) {
             else -> MemoryDecision.REVIEW
         }
         if(decision!=MemoryDecision.LEARN) {
-            db.log(decision,t,if(decision==MemoryDecision.IGNORE) "محتوى مسيء أو مزعج" else "محتوى حساس أو غير واضح يحتاج مراجعة")
+            // Never persist rejected user text: it may contain credentials or other private data.
+            val safeLogLabel = if (decision == MemoryDecision.IGNORE) "[محتوى متجاهَل]" else "[محتوى محجوب لأسباب الخصوصية]"
+            db.log(decision, safeLogLabel, if(decision==MemoryDecision.IGNORE) "محتوى مسيء أو مزعج" else "محتوى حساس أو غير واضح يحتاج مراجعة")
             return BrainReply(if(decision==MemoryDecision.IGNORE) "تم تجاهل المحتوى ولم أضفه إلى الذاكرة." else "وضعت المحتوى في المراجعة ولم أعتمده كحقيقة. لا تحفظ الذاكرة كلمات المرور أو مفاتيح الوصول أو رموز التحقق.",decision)
         }
         var fact=t

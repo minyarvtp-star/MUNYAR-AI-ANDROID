@@ -56,6 +56,8 @@ private val SoftText = Color(0xFF9AAAC2)
 private val CardDark = Color(0xFF111D31)
 
 class MainActivity : ComponentActivity() {
+    companion object { const val EXTRA_START_VOICE = "start_voice_from_bubble" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -183,6 +185,14 @@ private fun MunyarVoiceApp() {
                 ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
             }
             if (missing.isEmpty()) beginVoice() else permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val activity = context as? MainActivity
+        if (activity?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false) == true) {
+            activity.intent.removeExtra(MainActivity.EXTRA_START_VOICE)
+            toggleVoice()
         }
     }
 

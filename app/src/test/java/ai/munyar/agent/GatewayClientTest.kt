@@ -25,4 +25,16 @@ class GatewayClientTest {
             GatewayClient.decodeGatewayResponse("""{"reply":""}""", 200, true)
         }
     }
+
+    @Test fun rejectsMalformedSuccessfulPayload() {
+        assertThrows(GatewayException::class.java) {
+            GatewayClient.decodeGatewayResponse("not-json", 200, true)
+        }
+    }
+
+    @Test fun rejectsNonTextReply() {
+        assertThrows(GatewayException::class.java) {
+            GatewayClient.decodeGatewayResponse("""{"reply":{"text":"hello"}}""", 200, true)
+        }
+    }
 }

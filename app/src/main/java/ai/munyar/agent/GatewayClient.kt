@@ -4,6 +4,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.google.gson.JsonParser
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -50,12 +51,18 @@ class GatewayClient(
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
         internal fun decodeGatewayResponse(body: String, statusCode: Int, successful: Boolean): String {
-            val json = runCatching { JSONObject(body) }.getOrNull()
+            val json = runCatching { JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject }.getOrNull()
             if (!successful) {
-                val message = json?.optString("error")?.takeIf { it.isNotBlank() }
+                val message = json?.get("error")
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                    ?.asString
+                    ?.takeIf { it.isNotBlank() }
                 throw GatewayException(statusCode, message ?: "تعذر الاتصال بخدمة MUNYAR AI.")
             }
-            return json?.optString("reply")?.takeIf { it.isNotBlank() }
+            return json?.get("reply")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString
+                ?.takeIf { it.isNotBlank() }
                 ?: throw GatewayException(statusCode, "وصل رد غير مكتمل من خادم MUNYAR AI.")
         }
     }

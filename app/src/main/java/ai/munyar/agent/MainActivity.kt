@@ -1,6 +1,12 @@
 package ai.munyar.agent
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.result.contract.ActivityResultContracts
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,14 +29,34 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
+    private var textToSpeech: TextToSpeech? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        textToSpeech = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                textToSpeech?.language = Locale("ar")
+            }
+        }
         setContent {
             val vm: MunyarAiViewModel = viewModel()
             val state by vm.uiState.collectAsStateWithLifecycle()
-            MunyarAiScreen(state = state, onDraftChange = vm::updateDraft, onSend = vm::sendMessage, onNewChat = vm::newChat)
+            MunyarAiScreen(
+                state = state,
+                onDraftChange = vm::updateDraft,
+                onSend = vm::sendMessage,
+                onNewChat = vm::newChat,
+                onSpeak = { text -> textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "munyar-ai-response") }
+            )
         }
+    }
+
+    override fun onDestroy() {
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
+        super.onDestroy()
     }
 }
 
@@ -39,8 +65,20 @@ private fun MunyarAiScreen(
     state: MunyarAiUiState,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    onSpeak: (String) -> Unit
 ) {
+    val speechLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spokenText = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spokenText.isNullOrEmpty()) onDraftChange(spokenText)
+        }
+    }
     val colors = darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF7C9CFF),
         secondary = androidx.compose.ui.graphics.Color(0xFF53D6C8),
@@ -70,10 +108,28 @@ private fun MunyarAiScreen(
                             maxLines = 5,
                             shape = RoundedCornerShape(20.dp)
                         )
-                        Button(
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث الآن إلى MUNYAR AI")
+                                    }
+                                    runCatching { speechLauncher.launch(intent) }
+                                },
+                                enabled = !state.isSending,
+                                modifier = Modifier.weight(1f).height(50.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("🎙 تحدث") }
+                            Button(
                             onClick = onSend,
                             enabled = !state.isSending && state.draft.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            modifier = Modifier.weight(1.5f).height(50.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             if (state.isSending) {
@@ -86,6 +142,7 @@ private fun MunyarAiScreen(
                                 Text("جارٍ التفكير...")
                             } else {
                                 Text("إرسال إلى MUNYAR AI", fontWeight = FontWeight.Bold)
+                            }
                             }
                         }
                     }
@@ -180,7 +237,7 @@ private fun MunyarAiScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(state.messages, key = { it.id }) { message ->
-                            MessageBubble(message)
+                            MessageBubble(message, onSpeak)
                         }
                     }
                 }
@@ -215,7 +272,7 @@ private fun MunyarAiScreen(
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, onSpeak: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End
@@ -243,6 +300,11 @@ private fun MessageBubble(message: ChatMessage) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(message.text, style = MaterialTheme.typography.bodyLarge)
+                if (message.fromAssistant) {
+                    TextButton(onClick = { onSpeak(message.text) }) {
+                        Text("استمع إلى الرد")
+                    }
+                }
             }
         }
     }

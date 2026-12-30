@@ -67,6 +67,17 @@ class LiveVoiceSession(
     @Volatile private var assistantVolume = 0.85f
     private var outputRmsEnvelope = 0.12
 
+    /** Send one user-consented screen frame as transient Gemini Live visual context. */
+    fun sendScreenFrame(jpeg: ByteArray): Boolean {
+        if (!running.get() || !ready || jpeg.isEmpty() || jpeg.size > 340_000) return false
+        val encoded = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+        val payload = JSONObject().put(
+            "realtimeInput",
+            JSONObject().put("video", JSONObject().put("mimeType", "image/jpeg").put("data", encoded))
+        )
+        return socket?.send(payload.toString()) == true
+    }
+
     fun setSpeakerEnabled(enabled: Boolean) {
         speakerEnabled = enabled
         val selected = if (enabled) routeController.selectSpeaker() else routeController.selectEarpiece()

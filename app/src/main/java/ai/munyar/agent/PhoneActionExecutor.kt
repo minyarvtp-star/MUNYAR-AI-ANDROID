@@ -12,6 +12,8 @@ import org.json.JSONObject
  * Executes a deliberately small, auditable set of phone actions.
  * It never clicks arbitrary UI, reads screen contents, sends messages, or changes account data.
  */
+data class PlannedPhoneAction(val name: String, val args: JSONObject, val label: String)
+
 class PhoneActionExecutor(context: Context) {
     private val appContext = context.applicationContext
 

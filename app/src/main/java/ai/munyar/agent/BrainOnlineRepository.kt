@@ -64,6 +64,46 @@ class BrainOnlineRepository {
         } catch (_: Exception) { emptyList() }
     }
 
+    suspend fun submitSharedQa(question: String, answer: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val normalized = LearnedQaEngine.normalize(question)
+            if (normalized.length < 3 || LearnedQaEngine.containsSensitiveData(question, answer)) return@withContext false
+            val body = JSONObject()
+                .put("question", question.trim())
+                .put("normalized_question", normalized)
+                .put("answer", answer.trim())
+                .put("status", "pending")
+            val request = Request.Builder()
+                .url("${BuildConfig.BRAIN_SUPABASE_URL}/rest/v1/brain_shared_qa")
+                .addHeader("apikey", BuildConfig.BRAIN_SUPABASE_PUBLISHABLE_KEY)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=ignore-duplicates,return=minimal")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(request).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun sharedAnswer(query: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject()
+                .put("search_text", LearnedQaEngine.normalize(query))
+                .put("result_limit", 5)
+            val request = Request.Builder()
+                .url("${BuildConfig.BRAIN_SUPABASE_URL}/rest/v1/rpc/brain_shared_qa_search")
+                .addHeader("apikey", BuildConfig.BRAIN_SUPABASE_PUBLISHABLE_KEY)
+                .addHeader("Content-Type", "application/json")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val rows = JSONArray(response.body?.string().orEmpty())
+                if (rows.length() == 0) return@withContext null
+                rows.getJSONObject(0).optString("answer").takeIf { it.isNotBlank() }
+            }
+        } catch (_: Exception) { null }
+    }
+
     private fun searchWikipedia(query: String): List<OnlineKnowledge> {
         return try {
             val lang = if (query.any { it.code in 0x0600..0x06FF }) "ar" else "en"

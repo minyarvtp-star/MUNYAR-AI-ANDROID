@@ -71,7 +71,7 @@ async function executeSafeTool(name, rawArgs) {
     const wikiHost = /[\u0600-\u06FF]/u.test(query) ? "https://ar.wikipedia.org/w/api.php" : "https://en.wikipedia.org/w/api.php";
     const url = new URL(wikiHost);
     url.search = new URLSearchParams({ action: "opensearch", search: query, limit: "5", namespace: "0", format: "json" }).toString();
-    const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { headers: { "accept": "application/json", "user-agent": "MUNYAR-AI/0.1 (Wikipedia lookup)" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("wikipedia_unavailable");
     const data = await response.json();
     return { query, results: (Array.isArray(data?.[1]) ? data[1] : []).slice(0, 5).map((title, i) => ({ title, summary: data?.[2]?.[i] || "", url: data?.[3]?.[i] || "" })) };
@@ -100,6 +100,15 @@ async function chat(request, env) {
   if (!result.response) throw Object.assign(new Error("empty_model_response"), { status: 502 });
   return json({ reply: result.response, model: MODEL, mode: "agent", toolsAvailable: ["calculator", "count_words", "search_wikipedia"] });
 }
+async function enforceRateLimit(request, env, weight) {
+  if (!env.MUNYAR_RATE_LIMITER || typeof env.MUNYAR_RATE_LIMITER.limit !== "function") {
+    throw Object.assign(new Error("rate_limiter_missing"), { status: 503 });
+  }
+  const address = request.headers.get("cf-connecting-ip") || "unknown-client";
+  const { success } = await env.MUNYAR_RATE_LIMITER.limit({ key: address, delta: weight });
+  if (!success) throw Object.assign(new Error("rate_limited"), { status: 429 });
+}
+
 function validatePlan(raw) {
   const start = raw.indexOf("{"), end = raw.lastIndexOf("}"); if (start < 0 || end <= start) throw new Error("invalid_json");
   const data = JSON.parse(raw.slice(start, end + 1));
@@ -133,7 +142,7 @@ export default { async fetch(request, env) {
   } catch (error) {
     const status = Number.isInteger(error?.status) ? error.status : /quota|limit|neuron/i.test(String(error?.message || "")) ? 429 : 502;
     if (status >= 500) console.error("munyar_request_failed", error?.message || "unknown");
-    const msg = status === 400 ? "صيغة الطلب غير صحيحة." : status === 413 ? "حجم الطلب أكبر من الحد المسموح." : status === 415 ? "يجب إرسال الطلب بصيغة JSON." : status === 429 ? "تم استهلاك الحصة المجانية الحالية. حاول بعد تجددها." : status === 503 && error?.message === "ai_binding_missing" ? "خدمة النموذج غير مهيأة بعد." : status === 502 && error?.message === "invalid_model_plan" ? "لم يتمكن النموذج من إنشاء خطة صالحة. حاول مجدداً." : status === 502 ? "تعذر الوصول إلى نموذج MUNYAR AI حالياً. حاول مجدداً." : "تعذر معالجة الطلب.";
+    const msg = status === 400 ? "صيغة الطلب غير صحيحة." : status === 413 ? "حجم الطلب أكبر من الحد المسموح." : status === 415 ? "يجب إرسال الطلب بصيغة JSON." : status === 429 && error?.message === "rate_limited" ? "تم تجاوز عدد الطلبات المسموح مؤقتاً. انتظر قليلاً ثم حاول مجدداً." : status === 429 ? "تم استهلاك الحصة المجانية الحالية. حاول بعد تجددها." : status === 503 && error?.message === "rate_limiter_missing" ? "حماية الطلبات غير مهيأة بعد." : status === 503 && error?.message === "ai_binding_missing" ? "خدمة النموذج غير مهيأة بعد." : status === 502 && error?.message === "invalid_model_plan" ? "لم يتمكن النموذج من إنشاء خطة صالحة. حاول مجدداً." : status === 502 ? "تعذر الوصول إلى نموذج MUNYAR AI حالياً. حاول مجدداً." : "تعذر معالجة الطلب.";
     return json({ error: msg }, status, allow);
   }
 } };

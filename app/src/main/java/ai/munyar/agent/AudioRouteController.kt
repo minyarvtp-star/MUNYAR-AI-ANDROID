@@ -42,6 +42,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
         }
         @Suppress("DEPRECATION")
         return runCatching {
+            audioManager.isSpeakerphoneOn = false
             audioManager.startBluetoothSco()
             audioManager.isBluetoothScoOn = true
             refresh()

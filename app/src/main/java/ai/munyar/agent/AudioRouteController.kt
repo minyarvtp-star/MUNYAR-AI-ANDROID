@@ -49,6 +49,8 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                 AudioManager.SCO_AUDIO_STATE_CONNECTED -> {
                     scoTimeout?.let(main::removeCallbacks)
                     scoTimeout = null
+                    @Suppress("DEPRECATION")
+                    runCatching { audioManager.isBluetoothScoOn = true }
                     publish("تم تأكيد اتصال سماعة Bluetooth الصوتية.")
                     refresh()
                 }
@@ -58,6 +60,8 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                 AudioManager.SCO_AUDIO_STATE_ERROR -> {
                     scoTimeout?.let(main::removeCallbacks)
                     scoTimeout = null
+                    @Suppress("DEPRECATION")
+                    runCatching { audioManager.stopBluetoothSco(); audioManager.isBluetoothScoOn = false }
                     publish("تعذر إنشاء قناة Bluetooth للمكالمات على هذا الجهاز.")
                 }
             }
@@ -129,7 +133,6 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
             run {
                 audioManager.isSpeakerphoneOn = false
                 audioManager.startBluetoothSco()
-                audioManager.isBluetoothScoOn = true
             }
             scoTimeout?.let(main::removeCallbacks)
             val timeout = Runnable {

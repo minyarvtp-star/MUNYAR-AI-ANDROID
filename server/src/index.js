@@ -348,7 +348,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "set_alarm",
-                description: "Open the Android clock app with an alarm time prefilled when the user explicitly asks to set an alarm. The user confirms saving in the clock app.",
+                description: "Send an Android alarm intent with the requested time when the user explicitly asks to set an alarm.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -361,7 +361,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "set_timer",
-                description: "Open the Android clock app with a timer prefilled when the user explicitly asks. The user confirms starting it.",
+                description: "Start an Android timer for the requested duration when the user explicitly asks.",
                 parameters: {
                   type: "OBJECT",
                   properties: {

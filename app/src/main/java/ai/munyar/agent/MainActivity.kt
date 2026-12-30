@@ -135,6 +135,12 @@ private fun MunyarAiScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(state.modelStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        if (state.isLoadingModel) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text("جارٍ تهيئة النموذج محلياً...", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         if (state.isDownloading) {
                             LinearProgressIndicator(
                                 progress = state.downloadProgress / 100f,
@@ -142,7 +148,7 @@ private fun MunyarAiScreen(
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
-                        if (!state.modelInstalled && !state.isDownloading) {
+                        if (!state.modelInstalled && !state.isDownloading && !state.isLoadingModel) {
                             Button(onClick = onDownloadModel, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                                 Text("تنزيل نموذج الذكاء الاصطناعي")
                             }

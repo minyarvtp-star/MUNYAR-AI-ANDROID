@@ -186,7 +186,7 @@ async function runLiveBrainTool(call) {
 }
 
 function attachLiveVoice(server, allowRequest, upstreamFactory) {
-  const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const liveServer = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   const maxSessions = Math.max(1, Math.min(8, Number(process.env.GEMINI_LIVE_MAX_SESSIONS || 3)));
   let activeSessions = 0;
 
@@ -241,13 +241,14 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
     upstream.once("close", release);
 
     let clientAudioFrames = 0;
+    let clientVideoFrames = 0;
     let modelAudioChunks = 0;
     let setupCompleted = false;
     let setupTimer = null;
     client.on("close", (code, reason) => {
       const safeReason = reason?.toString?.() || "";
       console.info("live_client_closed", "code", code, "reason", /^[a-zA-Z0-9_.:-]{0,80}$/.test(safeReason) ? (safeReason || "none") : "other",
-        "setup", setupCompleted, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+        "setup", setupCompleted, "input_frames", clientAudioFrames, "video_frames", clientVideoFrames, "audio_chunks", modelAudioChunks);
     });
     upstream.on("open", () => {
       console.info("live_upstream_open", "model", model);
@@ -269,7 +270,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. يمكنك فتح أي تطبيق مثبت يظهر في قائمة تطبيقات الهاتف، والبحث في الويب، وفحص واجهة التطبيق الحالي، والنقر على عنصر ظاهر غير حساس، والكتابة في حقل آمن، والتمرير، والرجوع، والعودة للشاشة الرئيسية، وفتح الإعدادات، وضبط منبه أو مؤقت، وفتح لوحة الاتصال أو الخرائط. إذا طلب عدة خطوات، أنشئ خطة عبر prepare_phone_task فقط، واجعلها من الإجراءات المسموحة، ولا تنفذ أي خطوة قبل موافقة المستخدم من واجهة التطبيق. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، وعند طلب التحكم بأي تطبيق مثبت، استخدم prepare_phone_task فقط. ابدأ بفحص الشاشة، ثم نفّذ خطوة آمنة واحدة في كل خطة؛ بعد موافقة المستخدم الأولى، تابع الخطوات الآمنة تلقائياً مع إعادة فحص الشاشة والتحقق من النتيجة. توقف واطلب تأكيداً مستقلاً قبل إرسال رسالة أو نشر أو شراء أو حذف أو اتصال أو أي إجراء لا يمكن التراجع عنه. لا تنقر أو تكتب في حقول كلمات المرور أو رموز التحقق أو الدفع أو البيانات المالية. لا تنفذ إرسال رسالة أو نشر محتوى أو شراء أو تغيير حساب. لا تطلب إجراءات غير مدعومة ولا تدّعِ نجاح خطوة لم تؤكدها نتيجة الجهاز." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. يمكنك فتح أي تطبيق مثبت يظهر في قائمة تطبيقات الهاتف، والبحث في الويب، وفحص واجهة التطبيق الحالي، والنقر على عنصر ظاهر غير حساس، والكتابة في حقل آمن، والتمرير، والرجوع، والعودة للشاشة الرئيسية، وفتح الإعدادات، وضبط منبه أو مؤقت، وفتح لوحة الاتصال أو الخرائط. إذا فعّل المستخدم مشاركة الشاشة صراحةً، فقد تصلك إطارات JPEG مباشرة من هاتفه؛ استخدمها لفهم موضع العناصر وحالة التطبيق، ولا تفترض أن الشاشة مرئية إن لم تصلك إطارات. لا تطلب أو ترسل صور الشاشة خارج جلسة المشاركة التي وافق عليها المستخدم. إذا طلب عدة خطوات، أنشئ خطة عبر prepare_phone_task فقط، واجعلها من الإجراءات المسموحة، ولا تنفذ أي خطوة قبل موافقة المستخدم من واجهة التطبيق. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، وعند طلب التحكم بأي تطبيق مثبت، استخدم prepare_phone_task فقط. ابدأ بفحص الشاشة، ثم نفّذ خطوة آمنة واحدة في كل خطة؛ بعد موافقة المستخدم الأولى، تابع الخطوات الآمنة تلقائياً مع إعادة فحص الشاشة والتحقق من النتيجة. توقف واطلب تأكيداً مستقلاً قبل إرسال رسالة أو نشر أو شراء أو حذف أو اتصال أو أي إجراء لا يمكن التراجع عنه. لا تنقر أو تكتب في حقول كلمات المرور أو رموز التحقق أو الدفع أو البيانات المالية. لا تنفذ إرسال رسالة أو نشر محتوى أو شراء أو تغيير حساب. لا تطلب إجراءات غير مدعومة ولا تدّعِ نجاح خطوة لم تؤكدها نتيجة الجهاز." }]
           },
           tools: [{
             functionDeclarations: [
@@ -421,6 +422,18 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
           /^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
         clientAudioFrames += 1;
         if (clientAudioFrames === 1) console.info("live_first_input_audio_frame");
+        upstream.send(raw.toString());
+        return;
+      }
+
+      const video = message?.realtimeInput?.video;
+      const hasOnlyVideo = message && Object.keys(message).length === 1 &&
+        message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&
+        video && Object.keys(video).every(key => key === "mimeType" || key === "data");
+      if (hasOnlyVideo && video.mimeType === "image/jpeg" &&
+          typeof video.data === "string" && video.data.length >= 4 &&
+          video.data.length <= 460_000 && /^[A-Za-z0-9+/]*={0,2}$/.test(video.data)) {
+        clientVideoFrames += 1;
         upstream.send(raw.toString());
         return;
       }

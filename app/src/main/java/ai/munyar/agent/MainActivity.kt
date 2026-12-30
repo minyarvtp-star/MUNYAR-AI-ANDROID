@@ -76,7 +76,7 @@ class MainActivity:ComponentActivity(){
       Spacer(Modifier.weight(1f));Text("تصفية قبل الحفظ",fontSize=10.sp,color=Muted)
      }
      Row(verticalAlignment=Alignment.Bottom,modifier=Modifier.clip(RoundedCornerShape(25.dp)).background(Panel).padding(5.dp)){
-      IconButton(onClick={draft="علّمني: "}){Icon(Icons.Default.Add,color=Muted)}
+      IconButton(onClick={draft="علّمني: "}){Icon(Icons.Default.Add,null,tint=Muted)}
       OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("اسأل أو علّم MUNYAR...",fontSize=13.sp,color=Muted)},maxLines=5,shape=RoundedCornerShape(22.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Color.Transparent,unfocusedBorderColor=Color.Transparent,focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedTextColor=Color.White,unfocusedTextColor=Color.White,cursorColor=Blue))
       IconButton(enabled=draft.isNotBlank()&&!busy,onClick={
        val prompt=draft.trim();messages.add(ChatLine(text=prompt,user=true));draft="";busy=true

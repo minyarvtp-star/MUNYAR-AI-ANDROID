@@ -211,6 +211,8 @@ class LiveVoiceSession(
                                     actionArgs.put("text", step.optString("text"))
                                     "إدخال نص في الحقل المحدد".take(100)
                                 }
+                                "press_back" -> "الرجوع إلى الشاشة السابقة"
+                                "go_home" -> "العودة إلى الشاشة الرئيسية"
                                 "scroll_visible_screen" -> {
                                     actionArgs.put("forward", step.optBoolean("forward", true))
                                     if (step.optBoolean("forward", true)) "تمرير الشاشة إلى الأسفل" else "تمرير الشاشة إلى الأعلى"

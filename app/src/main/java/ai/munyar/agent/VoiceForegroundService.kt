@@ -118,14 +118,14 @@ class VoiceForegroundService : Service() {
                 sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
                 if (action.name == "inspect_visible_screen" && result.optBoolean("ok")) {
                     // Inspection is a decision boundary: send the ephemeral result to the
-                    // live model, then wait for a fresh user-approved plan before acting again.
+                    // live model, which proposes the next single safe step in the already-approved task.
                     session?.sendFollowUpText(
                         "نتيجة فحص الشاشة الحالية (محتوى مؤقت لا تحفظه): " +
                             result.optString("message").take(1000) +
-                            ". حلّل النتيجة واقترح خطوة واحدة تالية فقط عبر خطة جديدة تنتظر موافقة المستخدم. " +
-                            "لا تنفذ أي نقرة أو كتابة تلقائياً."
+                            ". حلّل النتيجة واقترح خطوة آمنة واحدة تالية عبر prepare_phone_task. " +
+                            "المستخدم وافق مسبقاً على المهمة؛ تابع الخطوات الآمنة تلقائياً، وتوقف فقط لطلب تأكيد مستقل عند إجراء حساس أو غير قابل للتراجع."
                     )
-                    sendEvent(EVENT_STATUS, "تم فحص الشاشة؛ أنتظر توجيهك للخطوة التالية.")
+                    sendEvent(EVENT_STATUS, "تم فحص الشاشة؛ يجري تحديد الخطوة الآمنة التالية.")
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }

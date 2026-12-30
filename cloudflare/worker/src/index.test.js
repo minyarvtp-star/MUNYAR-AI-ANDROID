@@ -33,13 +33,38 @@ test("chat accepts the Android multi-turn contract and returns model text", asyn
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.match(body.reply, /MUNYAR AI/);
-  assert.equal(seen.input.length, 4);
-  assert.match(seen.input[0].content, /You are MUNYAR AI/);
-  assert.equal(seen.input.at(-1).content, "من أنت؟");
+  assert.equal(seen.input.messages.length, 4);
+  assert.match(seen.input.messages[0].content, /You are MUNYAR AI/);
+  assert.equal(seen.input.messages.at(-1).content, "من أنت؟");
   assert.equal(seen.input.tools.length, 3);
 });
 
-test("planner validates model output and marks every step pending for approval", async () => {
+
+test("agent executes only a registered calculator tool and returns the model's final answer", async () => {
+  const calls = [];
+  const env = envWithAI(async (model, input) => {
+    calls.push(input);
+    if (calls.length === 1) return { choices: [{ message: {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "call-1", type: "function", function: { name: "calculator", arguments: JSON.stringify({ operation: "add", a: 19, b: 23 }) } }]
+    } }] };
+    return { choices: [{ message: { role: "assistant", content: "الناتج هو 42." } }] };
+  });
+  const response = await worker.fetch(new Request("https://example.test/v1/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "احسب 19 + 23" })
+  }), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.reply, "الناتج هو 42.");
+  assert.equal(calls.length, 2);
+  const toolMessage = calls[1].messages.find(message => message.role === "tool");
+  assert.ok(toolMessage);
+  assert.match(toolMessage.content, /42/);
+});
+\ntest("planner validates model output and marks every step pending for approval", async () => {
   const env = envWithAI(async () => ({
     response: JSON.stringify({ goal: "تنظيم مشروع", steps: [
       { title: "فهم المتطلبات", description: "جمع المتطلبات وتحديد القيود." },

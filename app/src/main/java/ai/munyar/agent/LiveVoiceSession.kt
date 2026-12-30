@@ -206,7 +206,7 @@ class LiveVoiceSession(
         ready = false
         val current = socket
         socket = null
-        if (current != null && current.queueSize() >= 0) current.close(1000, "session_stopped")
+        current?.close(1000, "session_stopped")
         releaseAudio()
     }
 

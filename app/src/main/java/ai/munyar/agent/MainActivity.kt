@@ -62,6 +62,7 @@ private fun MunyarVoiceApp() {
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
     var inputLevel by remember { mutableFloatStateOf(0f) }
+    var speakerEnabled by remember { mutableStateOf(true) }
     var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
 
     fun beginVoice() {
@@ -78,6 +79,7 @@ private fun MunyarVoiceApp() {
             },
             onAudioLevel = { inputLevel = it }
         )
+        session.setSpeakerEnabled(speakerEnabled)
         voiceSession = session
         voiceActive = true
         voiceStatus = "جارٍ فتح قناة الصوت الآمن..."
@@ -124,12 +126,29 @@ private fun MunyarVoiceApp() {
             onSurface = Color.White
         )
     ) {
-        VoiceOnlyHome(active = voiceActive, status = voiceStatus, inputLevel = inputLevel) { toggleVoice() }
+        VoiceOnlyHome(
+            active = voiceActive,
+            status = voiceStatus,
+            inputLevel = inputLevel,
+            speakerEnabled = speakerEnabled,
+            onSpeakerToggle = { enabled ->
+                speakerEnabled = enabled
+                voiceSession?.setSpeakerEnabled(enabled)
+            },
+            onToggle = { toggleVoice() }
+        )
     }
 }
 
 @Composable
-private fun VoiceOnlyHome(active: Boolean, status: String, inputLevel: Float, onToggle: () -> Unit) {
+private fun VoiceOnlyHome(
+    active: Boolean,
+    status: String,
+    inputLevel: Float,
+    speakerEnabled: Boolean,
+    onSpeakerToggle: (Boolean) -> Unit,
+    onToggle: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -188,7 +207,37 @@ private fun VoiceOnlyHome(active: Boolean, status: String, inputLevel: Float, on
                 status, color = if (active) Aqua else SoftText, fontSize = 12.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 320.dp)
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { onSpeakerToggle(true) },
+                    enabled = !speakerEnabled,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (speakerEnabled) Aqua else CardDark,
+                        contentColor = if (speakerEnabled) Void else Color.White,
+                        disabledContainerColor = Aqua,
+                        disabledContentColor = Void
+                    )
+                ) { Text("مكبر الصوت", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { onSpeakerToggle(false) },
+                    enabled = speakerEnabled,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (!speakerEnabled) Aqua else CardDark,
+                        contentColor = if (!speakerEnabled) Void else Color.White,
+                        disabledContainerColor = Aqua,
+                        disabledContentColor = Void
+                    )
+                ) { Text("سماعة المكالمات", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(18.dp))
 
             Button(
                 onClick = onToggle,

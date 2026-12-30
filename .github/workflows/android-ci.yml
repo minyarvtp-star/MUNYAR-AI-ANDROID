@@ -2,7 +2,7 @@ name: Android Debug APK CI
 
 on:
   push:
-    branches: [main, feat/munyar-brain-foundation]
+    branches: [main, feat/munyar-brain-foundation, 'feat/**']
   pull_request:
     branches: [main]
   workflow_dispatch:

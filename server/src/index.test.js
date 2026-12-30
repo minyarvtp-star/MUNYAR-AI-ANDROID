@@ -125,3 +125,57 @@ test("Gemini quota errors are returned as HTTP 429", async t => {
   assert.equal(response.status, 429);
   assert.match(body.error, /حصة Gemini/);
 });
+
+test("missing Gemini key returns a clear configuration error", async t => {
+  setEnv(t, { GEMINI_API_KEY: null });
+  const base = await withServer(t);
+  const response = await nativeFetch(`${base}/v1/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "مرحبا" })
+  });
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.match(body.error, /غير مهيأة/);
+});
+
+test("Gemini authentication errors are mapped without exposing upstream data", async t => {
+  setEnv(t, { GEMINI_API_KEY: "unit-test-key" });
+  const base = await withServer(t);
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
+      return new Response("private upstream details", { status: 403 });
+    }
+    return nativeFetch(url, options);
+  };
+  t.after(() => { globalThis.fetch = nativeFetch; });
+  const response = await nativeFetch(`${base}/v1/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "مرحبا" })
+  });
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.match(body.error, /مفتاح Gemini/);
+  assert.equal(JSON.stringify(body).includes("private upstream details"), false);
+});
+
+test("Gemini timeouts return a distinct gateway timeout", async t => {
+  setEnv(t, { GEMINI_API_KEY: "unit-test-key" });
+  const base = await withServer(t);
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
+      const error = new Error("timeout");
+      error.name = "TimeoutError";
+      throw error;
+    }
+    return nativeFetch(url, options);
+  };
+  t.after(() => { globalThis.fetch = nativeFetch; });
+  const response = await nativeFetch(`${base}/v1/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "مرحبا" })
+  });
+  assert.equal(response.status, 504);
+});

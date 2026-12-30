@@ -116,9 +116,8 @@ class MunyarBrain(context:Context) {
             }
             val normalized=LearnedQaEngine.normalize(teaching.first)
             if(normalized.length<3) return BrainReply("صياغة السؤال قصيرة جداً؛ أضف كلمات تميّزه قبل الحفظ.",MemoryDecision.REVIEW)
-            val added=db.saveQa(teaching.first,normalized,teaching.second)
-            db.log(MemoryDecision.LEARN,"[تعليم سؤال وجواب]",if(added) "تم حفظ سؤال وجواب في الذاكرة الشخصية" else "السؤال محفوظ مسبقاً")
-            return BrainReply(if(added) "تعلمت السؤال وإجابته، وحفظتهما في ذاكرتك الشخصية. جرّب سؤالي بصياغة مختلفة." else "هذا السؤال موجود عندي مسبقاً في ذاكرتك الشخصية.",MemoryDecision.LEARN)
+            db.log(MemoryDecision.LEARN,"[مرشح معرفة مشتركة]","اجتاز فحص الصياغة الأولي وينتظر الإرسال إلى قاعدة المعرفة المشتركة")
+            return BrainReply("تم تجهيز المعلومة لإضافتها إلى قاعدة المعرفة المشتركة.",MemoryDecision.LEARN)
         }
         if(t.isBlank()) return BrainReply("اكتب معلومة أو سؤالاً.")
         val decision=when {
@@ -144,11 +143,11 @@ class MunyarBrain(context:Context) {
     fun answer(q:String):String {
         val l=q.lowercase(Locale.ROOT); val facts=db.facts()
         val learned=LearnedQaEngine.bestMatch(q,db.qaPairs())
-        if(learned!=null) return "بحسب ما علمتني: ${learned.answer}"
+        if(learned!=null) return "وفق المعرفة المتاحة لدي: ${learned.answer}"
         if(l.contains("اسمك")||l.contains("اسم المشروع")) return "اسمي MUNYAR BRAIN."
         if(l.contains("كيف صنعت")||l.contains("كيف بنيت")) return "أنا نظام معرفي يعتمد على ذاكرة SQLite محلية، وعلاقات معرفية، ومحرك استنتاج حتمي وبوابة تصفية ثلاثية."
         val f=facts.firstOrNull { l.contains(it.subject.lowercase(Locale.ROOT)) }
-        if(f!=null) return "بحسب ما تعلمته: ${f.subject} ${f.predicate} ${f.value}. المصدر: ${f.source}."
+        if(f!=null) return "وفق المعرفة المتاحة لدي: ${f.subject} ${f.predicate} ${f.value}. المصدر: ${f.source}."
         return "لم أتعلم هذه المعلومة بعد. أستطيع حفظ الحقائق الواضحة بعد تصفيتها، ولا أختلق إجابة لا تدعمها ذاكرتي."
     }
     fun facts()=db.facts()

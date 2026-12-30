@@ -247,16 +247,7 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
   });
   assert.equal(setupFrame.isBinary, false, "setupComplete must reach Android as a text frame");
 
-  client.send(JSON.stringify({
-    realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: "AQIDBA==" } }
-  }));
-  const forwarded = await Promise.race([
-    audioForwarded,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("microphone audio was not forwarded")), 5_000))
-  ]);
-  assert.equal(forwarded.realtimeInput.audio.mimeType, "audio/pcm;rate=16000");
-
-  const responseFrame = await new Promise((resolve, reject) => {
+  const responseFramePromise = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("timed out waiting for model response")), 5_000);
     client.on("message", (data, isBinary) => {
       const message = JSON.parse(data.toString());
@@ -267,6 +258,16 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     });
     client.once("error", reject);
   });
+
+  client.send(JSON.stringify({
+    realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: "AQIDBA==" } }
+  }));
+  const forwarded = await Promise.race([
+    audioForwarded,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("microphone audio was not forwarded")), 5_000))
+  ]);
+  assert.equal(forwarded.realtimeInput.audio.mimeType, "audio/pcm;rate=16000");
+  const responseFrame = await responseFramePromise;
   assert.equal(responseFrame.isBinary, false, "model audio response must reach Android as a text frame");
   assert.equal(responseFrame.message.serverContent.modelTurn.parts[0].inlineData.mimeType, "audio/pcm;rate=24000");
 });

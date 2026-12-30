@@ -71,7 +71,7 @@ class MainActivity:ComponentActivity(){
  fun beginVoice() {
   if (voiceActive) return
   val session = LiveVoiceSession(context,
-   onStatus = { voiceStatus = it; if (it == "المحادثة الصوتية متوقفة.") voiceActive = false },
+   onStatus = { voiceStatus = it; if (it.contains("انتهت") || it.contains("متوقفة")) voiceActive = false },
    onError = { voiceStatus = it; voiceActive = false }
   )
   voiceSession = session

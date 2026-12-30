@@ -23,5 +23,9 @@ class LocalModelConfigTest {
     fun modelSha256IsAValidExpectedDigest() {
         assertEquals(64, LocalModelStore.EXPECTED_SHA256.length)
         assertTrue(LocalModelStore.EXPECTED_SHA256.matches(Regex("[0-9a-f]{64}")))
+        assertEquals(
+            "2ac49902133f729199bbd23ad6714df32b20585c786f2546d2293cc371f35278",
+            LocalModelStore.EXPECTED_SHA256
+        )
     }
 }

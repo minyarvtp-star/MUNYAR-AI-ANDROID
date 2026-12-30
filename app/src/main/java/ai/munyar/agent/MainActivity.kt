@@ -183,7 +183,6 @@ class MainActivity:ComponentActivity(){
        }
       },modifier=Modifier.size(43.dp).clip(CircleShape).background(if(draft.isNotBlank()&&!busy)Blue else Panel2)){Icon(Icons.Default.ArrowUpward,null,tint=if(draft.isNotBlank()&&!busy)Night else Muted)}
      }
-     Text("تنويه: المعرفة قد تتضمن مساهمات مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة أو استخدام غير مناسب ناتج عنها.",modifier=Modifier.fillMaxWidth().padding(top=5.dp),fontSize=10.sp,color=Muted,textAlign=TextAlign.Center)
     }
    }){pad->
     when(page){
@@ -248,6 +247,8 @@ class MainActivity:ComponentActivity(){
   }
   Spacer(Modifier.height(18.dp))
   Text("الصوت يُرسل مباشرة إلى محرك المحادثة الحية ولا يُنشأ تفريغ نصي داخل التطبيق.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=16.sp)
+  Spacer(Modifier.height(8.dp))
+  Text("تنويه: قد تتضمن المعرفة مساهمات من مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة ناتجة عنها.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=15.sp)
  }
 }
 

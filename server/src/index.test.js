@@ -43,7 +43,7 @@ test("health reports configured Gemini model without exposing credentials", asyn
   assert.equal(JSON.stringify(body).includes("test-secret"), false);
 });
 
-test("chat calls Gemini Interactions statelessly and extracts model output", async t => {
+test("chat sends a stateless multi-turn Interactions request", async t => {
   setEnv(t, {
     GEMINI_API_KEY: "unit-test-key",
     GEMINI_MODEL: "gemini-4-hydrogen",
@@ -66,7 +66,11 @@ test("chat calls Gemini Interactions statelessly and extracts model output", asy
   const response = await nativeFetch(`${base}/v1/chat`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message: "مرحبا" })
+    body: JSON.stringify({ messages: [
+      { role: "user", content: "مرحبا" },
+      { role: "assistant", content: "أهلاً بك." },
+      { role: "user", content: "كيف حالك؟" }
+    ] })
   });
   const body = await response.json();
   assert.equal(response.status, 200);
@@ -75,7 +79,10 @@ test("chat calls Gemini Interactions statelessly and extracts model output", asy
   assert.equal(upstreamRequest.options.headers["x-goog-api-key"], "unit-test-key");
   const payload = JSON.parse(upstreamRequest.options.body);
   assert.equal(payload.model, "gemini-4-hydrogen");
-  assert.equal(payload.input, "مرحبا");
+  assert.equal(payload.input.length, 3);
+  assert.equal(payload.input[0].type, "user_input");
+  assert.equal(payload.input[1].type, "model_output");
+  assert.equal(payload.input[2].content[0].text, "كيف حالك؟");
   assert.equal(payload.store, false);
 });
 

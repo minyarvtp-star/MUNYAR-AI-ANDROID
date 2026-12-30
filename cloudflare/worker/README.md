@@ -5,7 +5,8 @@ This Worker uses the Cloudflare Workers AI binding and does not place model cred
 ## Endpoints
 - GET /health — readiness and model metadata.
 - POST /v1/chat — compatible with the current Android chat payload.
-- POST /v1/agent/plan — returns a validated plan with pending steps; it does not execute actions.\n- Chat can invoke a small allowlist of safe tools: calculator, word counter, and Wikipedia search.
+- POST /v1/agent/plan — returns a validated plan with pending steps; it does not execute actions.
+- Chat can invoke a small allowlist of safe tools: calculator, word counter, and Wikipedia search.
 
 ## Model
 Default: @cf/google/gemma-4-26b-a4b-it. Recheck Free-plan availability before deployment; never switch to a paid-only model.

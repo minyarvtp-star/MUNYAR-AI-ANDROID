@@ -25,7 +25,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "لا توجد شاشة تطبيق قابلة للفحص حالياً."
         return try {
             val pkg = root.packageName?.toString().orEmpty()
-            if (!isAllowedRoot(root)) return "هذه الشاشة تابعة للنظام أو شاشة حساسة؛ تم حظر فحصها."
+            if (!isAllowedRoot(root) || containsSensitiveContent(root, 0)) return "هذه الشاشة تحتوي على بيانات حساسة أو تابعة للنظام؛ تم حظر فحصها."
             val out = ArrayList<String>(60)
             collect(root, out, 0)
             buildString {
@@ -93,6 +93,23 @@ class MunyarAccessibilityService : AccessibilityService() {
                 else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             scrollFirstAvailable(root, action, 0)
         } finally { root.recycle() }
+    }
+
+    private fun containsSensitiveContent(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 14 || !node.isVisibleToUser) return false
+        if (node.isPassword || (node.isEditable && !hasSafeFieldMetadata(node))) return true
+        val text = listOfNotNull(node.viewIdResourceName, node.hintText?.toString(),
+            node.contentDescription?.toString(), node.text?.toString()).joinToString(" ").lowercase()
+        val sensitive = listOf("password", "passwd", "passcode", "otp", "one-time", "verification",
+            "security code", "pin", "رمز التحقق", "رمز التأكيد", "كلمة المرور", "كلمه المرور",
+            "الرقم السري", "cvv", "cvc", "iban", "card number", "رقم البطاقة", "الرقم الوطني")
+        if (sensitive.any { text.contains(it) }) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = try { containsSensitiveContent(child, depth + 1) } finally { child.recycle() }
+            if (found) return true
+        }
+        return false
     }
 
     private fun hasSafeFieldMetadata(node: AccessibilityNodeInfo): Boolean {

@@ -219,7 +219,7 @@ function attachLiveVoice(server, allowRequest) {
 
   liveServer.on("connection", client => {
     const apiKey = process.env.GEMINI_API_KEY;
-    const model = process.env.GEMINI_LIVE_MODEL || "gemini-live-2.5-flash-native-audio";
+    const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
     const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
     const upstreamUrl = new URL("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
     upstreamUrl.searchParams.set("key", apiKey);
@@ -342,7 +342,7 @@ export function createGatewayServer() {
         provider: "gemini",
         model: process.env.GEMINI_MODEL || "gemini-4-hydrogen",
         liveVoiceConfigured: Boolean(process.env.GEMINI_API_KEY),
-        liveVoiceModel: process.env.GEMINI_LIVE_MODEL || "gemini-live-2.5-flash-native-audio"
+        liveVoiceModel: process.env.GEMINI_LIVE_MODEL || "gemini-4-live"
       });
     }
     if (req.method !== "POST" || url.pathname !== "/v1/chat") {

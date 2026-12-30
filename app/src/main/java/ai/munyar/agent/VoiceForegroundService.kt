@@ -78,7 +78,11 @@ class VoiceForegroundService : Service() {
         )
         session = created
         created.setAssistantVolume(volume)
-        if (bluetooth) created.setBluetoothRoute() else created.setSpeakerEnabled(speaker)
+        if (bluetooth) {
+            if (!created.setBluetoothRoute()) created.setSpeakerEnabled(speaker)
+        } else {
+            created.setSpeakerEnabled(speaker)
+        }
         created.connect()
     }
 

@@ -151,6 +151,9 @@ private fun MunyarVoiceApp() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            grants[Manifest.permission.BLUETOOTH_CONNECT] != true
+        ) bluetoothEnabled = false
         if (grants[Manifest.permission.RECORD_AUDIO] == true) beginVoice()
         else voiceStatus = "الميكروفون مطلوب للمحادثة الصوتية. يمكنك تفعيله من إعدادات التطبيق."
     }
@@ -185,6 +188,9 @@ private fun MunyarVoiceApp() {
         } else {
             val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
+            if (bluetoothEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                permissions += Manifest.permission.BLUETOOTH_CONNECT
+            }
             val missing = permissions.filter {
                 ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
             }

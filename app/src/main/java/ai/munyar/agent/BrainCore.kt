@@ -110,9 +110,7 @@ class MunyarBrain(context:Context) {
         val t=input.trim(); val l=t.lowercase(Locale.ROOT)
         val teaching=LearnedQaEngine.parseTeaching(t)
         if(teaching!=null) {
-            val qaText=(teaching.first+" "+teaching.second).lowercase(Locale.ROOT)
-            val sensitive=listOf("كلمة المرور","password","api key","مفتاح api","رقم البطاقة","رمز التحقق","بطاقة الائتمان")
-            if(sensitive.any { qaText.contains(it) }) {
+            if(LearnedQaEngine.containsSensitiveData(teaching.first,teaching.second)) {
                 db.log(MemoryDecision.REVIEW,"[تعليم محجوب لأسباب الخصوصية]","سؤال أو جواب يحتوي بيانات حساسة محتملة")
                 return BrainReply("لم أحفظ هذا السؤال والجواب لأنهما قد يحتويان بيانات حساسة. لا ترسل كلمات مرور أو مفاتيح وصول أو بيانات دفع.",MemoryDecision.REVIEW)
             }

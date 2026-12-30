@@ -1,0 +1,26 @@
+# MUNYAR AI — Free Workers AI gateway
+
+This Worker uses the Cloudflare Workers AI binding and does not place model credentials in the Android app.
+
+## Endpoints
+- GET /health — readiness and model metadata.
+- POST /v1/chat — compatible with the current Android chat payload.
+- POST /v1/agent/plan — returns a validated plan with pending steps; it does not execute actions.
+
+## Model
+Default: @cf/zai-org/glm-4.7-flash. Recheck Free-plan availability before deployment; never switch to a paid-only model.
+
+## Deployment
+1. Sign in to a Cloudflare account on the Free plan.
+2. From this directory run npx wrangler login, then npx wrangler deploy.
+3. Verify the Worker remains on Free and no paid billing is enabled.
+4. Set ALLOWED_ORIGINS only to the actual browser app origins if needed.
+5. Test health, chat, malformed input, and quota exhaustion.
+
+A Cloudflare account connection is required to publish. Committing these files does not deploy the Worker.
+
+## Free-tier policy
+Workers AI documents a finite daily free Neuron allocation. This is not unlimited inference. The Worker never enables paid billing or upgrades automatically; when the provider quota is exhausted, requests must stop until it resets. Recheck current model availability and pricing before release.
+
+## Agent safety
+The planner returns pending steps only. It does not run arbitrary generated code or commands. Tool execution, Android permissions, per-user identity, durable quota enforcement, and approval records must be implemented before autonomous actions are advertised.

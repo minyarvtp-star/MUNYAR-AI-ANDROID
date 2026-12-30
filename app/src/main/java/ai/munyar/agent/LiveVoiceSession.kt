@@ -156,7 +156,7 @@ class LiveVoiceSession(
                 .build()
 
             val record = AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(audioFormatIn)
                 .setBufferSizeInBytes(maxOf(inputMin * 2, 6_400))
                 .build()
@@ -212,7 +212,7 @@ class LiveVoiceSession(
         val samples = ShortArray(1_600) // 100 ms at 16 kHz
         var firstFrameSent = false
         while (running.get() && ready) {
-            val count = record.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
+            val count = record.read(samples, 0, samples.size, AudioRecord.READ_NON_BLOCKING)
             if (count < 0) {
                 val reason = when (count) {
                     AudioRecord.ERROR_INVALID_OPERATION -> "تعذر تشغيل تسجيل الميكروفون (INVALID_OPERATION)."

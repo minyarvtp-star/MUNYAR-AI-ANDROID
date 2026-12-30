@@ -168,7 +168,7 @@ class LiveVoiceSession(
                     val goal = args.optString("goal").trim().take(240)
                     val rawSteps = args.optJSONArray("steps")
                     val actions = mutableListOf<PlannedPhoneAction>()
-                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() == 1) {
                         for (stepIndex in 0 until rawSteps.length()) {
                             val step = rawSteps.optJSONObject(stepIndex) ?: continue
                             val actionName = step.optString("action")
@@ -223,13 +223,13 @@ class LiveVoiceSession(
                         }
                     }
                     val ok = goal.isNotBlank() && rawSteps != null &&
-                        rawSteps.length() in 1..8 && actions.size == rawSteps.length()
+                        rawSteps.length() == 1 && actions.size == rawSteps.length()
                     if (ok) onTaskPlan(goal, actions)
                     val response = JSONObject()
                         .put("ok", ok)
                         .put("needs_user_confirmation", ok)
                         .put("steps", actions.size)
-                        .put("message", if (ok) "خطة جاهزة وتنتظر موافقة المستخدم." else "تعذر إنشاء خطة آمنة.")
+                        .put("message", if (ok) "خطوة واحدة جاهزة للمراجعة أو التنفيذ ضمن المهمة المعتمدة." else "تعذر إنشاء خطة آمنة.")
                     responses.put(JSONObject().put("id", callId)
                         .put("name", callName).put("response", response))
                     postStatus(if (ok) "جهزت خطة من ${actions.size} خطوات. راجعها ثم وافق." else "تعذر إعداد خطة صالحة.")

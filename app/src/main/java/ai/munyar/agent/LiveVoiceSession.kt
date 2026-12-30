@@ -223,74 +223,21 @@ class LiveVoiceSession(
                     socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
                 }
                 return
-            }
-            val executor = PhoneActionExecutor(appContext)
-            for (index in 0 until toolCalls.length()) {
-                val call = toolCalls.optJSONObject(index) ?: continue
-                val id = call.optString("id")
-                val name = call.optString("name")
-                val args = call.optJSONObject("args") ?: JSONObject()
-                if (name == "prepare_phone_task") {
-                    val goal = args.optString("goal").trim().take(240)
-                    val rawSteps = args.optJSONArray("steps")
-                    val actions = mutableListOf<PlannedPhoneAction>()
-                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
-                        for (stepIndex in 0 until rawSteps.length()) {
-                            val step = rawSteps.optJSONObject(stepIndex) ?: continue
-                            val actionName = step.optString("action")
-                            val actionArgs = JSONObject()
-                            val label = when (actionName) {
-                                "open_phone_app" -> {
-                                    actionArgs.put("app_name", step.optString("app_name"))
-                                    "فتح ${step.optString("app_name")}".take(100)
-                                }
-                                "search_web" -> {
-                                    actionArgs.put("query", step.optString("query"))
-                                    "البحث عن ${step.optString("query")}".take(100)
-                                }
-                                "open_device_settings" -> "فتح إعدادات الهاتف"
-                                "set_alarm" -> {
-                                    actionArgs.put("hour", step.optInt("hour", -1))
-                                    actionArgs.put("minute", step.optInt("minute", -1))
-                                    actionArgs.put("label", step.optString("label"))
-                                    "ضبط منبه الساعة ${step.optInt("hour", -1)}:${step.optInt("minute", -1)}"
-                                }
-                                "set_timer" -> {
-                                    actionArgs.put("duration_seconds", step.optInt("duration_seconds", -1))
-                                    actionArgs.put("label", step.optString("label"))
-                                    "ضبط مؤقت لمدة ${step.optInt("duration_seconds", -1)} ثانية"
-                                }
-                                "open_dialer" -> {
-                                    actionArgs.put("phone_number", step.optString("phone_number"))
-                                    "فتح لوحة الاتصال"
-                                }
-                                "navigate_to_place" -> {
-                                    actionArgs.put("place", step.optString("place"))
-                                    "فتح الخرائط إلى ${step.optString("place")}".take(100)
-                                }
-                                else -> ""
-                            }
-                            if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
-                        }
-                    }
-                    if (actions.isNotEmpty()) {
-                        onTaskPlan(goal, actions)
-                        val response = JSONObject().put("ok", true).put("needs_user_confirmation", true)
-                            .put("steps", actions.size).put("message", "جهزت خطة المهمة، بانتظار موافقة المستخدم قبل التنفيذ.")
-                        responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
-                        postStatus("جهزت خطة من ${actions.size} خطوات. راجعها ثم اضغط تنفيذ.")
-                    } else {
-                        val response = JSONObject().put("ok", false).put("error", "invalid_task_plan")
-                        responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
-                    }
-                } else {
+            } else {
+                val responses = org.json.JSONArray()
+                val executor = PhoneActionExecutor(appContext)
+                for (index in 0 until toolCalls.length()) {
+                    val call = toolCalls.optJSONObject(index) ?: continue
+                    val id = call.optString("id")
+                    val name = call.optString("name")
+                    val args = call.optJSONObject("args") ?: JSONObject()
                     val response = executor.execute(name, args)
                     responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
                     postStatus(response.optString("message", "تم تنفيذ الإجراء."))
                 }
-            }
-            if (responses.length() > 0) {
-                socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+                if (responses.length() > 0) {
+                    socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+                }
             }
             return
         }

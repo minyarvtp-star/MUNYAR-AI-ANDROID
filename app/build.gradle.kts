@@ -11,8 +11,8 @@ android {
         applicationId = "ai.munyar.agent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.13.0"
+        versionCode = 16
+        versionName = "0.14.0"
         buildConfigField("String", "MUNYAR_API_BASE_URL", "\"https://munyar-ai-api.onrender.com\"")
         buildConfigField("String", "BRAIN_SUPABASE_URL", "\"https://xmjeojacpqulfrfyhvxm.supabase.co\"")
         buildConfigField("String", "BRAIN_SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_YJihlliuQFqx-H-dTsXxWg_J9eHkHZm\"")
@@ -44,6 +44,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

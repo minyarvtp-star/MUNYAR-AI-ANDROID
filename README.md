@@ -21,6 +21,15 @@ MUNYAR BRAIN is a voice-native conversational assistant. The user interface is i
 
 No provider secret is embedded in the APK. The gateway owns GEMINI_API_KEY, GEMINI_LIVE_MODEL, and GEMINI_LIVE_VOICE. Provider quotas and availability apply; the app does not promise unlimited free usage.
 
+## Phone agent capabilities
+
+The voice agent can request a constrained set of native Android actions:
+- Open supported installed apps (Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, Maps).
+- Open a web search in the default browser.
+- Open Android Settings.
+
+Actions are executed locally by the Android app through explicit Intents. Unknown actions and unsupported apps are rejected. This phase does not use AccessibilityService, arbitrary screen tapping, screen scraping, text injection, or silent message/post/purchase actions. See [Phone Agent Architecture](docs/PHONE_AGENT_ARCHITECTURE.md).
+
 ## Shared knowledge
 
 - The voice agent can search shared approved Q&A before answering knowledge questions.

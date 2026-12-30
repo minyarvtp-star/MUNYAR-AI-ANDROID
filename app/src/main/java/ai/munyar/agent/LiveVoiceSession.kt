@@ -40,6 +40,7 @@ class LiveVoiceSession(
     private val interruptionMode: String = "balanced"
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val appContext = context.applicationContext
     private val routeController = AudioRouteController(context) { route -> postStatus(route) }
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
@@ -123,6 +124,24 @@ class LiveVoiceSession(
     private fun handleServerMessage(raw: String) {
         if (!running.get()) return
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val toolCalls = root.optJSONObject("toolCall")?.optJSONArray("functionCalls")
+        if (toolCalls != null && toolCalls.length() > 0) {
+            val responses = org.json.JSONArray()
+            val executor = PhoneActionExecutor(appContext)
+            for (index in 0 until toolCalls.length()) {
+                val call = toolCalls.optJSONObject(index) ?: continue
+                val id = call.optString("id")
+                val name = call.optString("name")
+                val args = call.optJSONObject("args") ?: JSONObject()
+                val response = executor.execute(name, args)
+                responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
+                postStatus(response.optString("message", "تم تنفيذ الإجراء."))
+            }
+            if (responses.length() > 0) {
+                socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+            }
+            return
+        }
         val serverContent = root.optJSONObject("serverContent")
         val heard = serverContent?.optJSONObject("inputTranscription")?.optString("text").orEmpty()
         if (heard.isNotBlank()) postStatus("وصلني كلامك؛ أجهّز الرد الصوتي...")

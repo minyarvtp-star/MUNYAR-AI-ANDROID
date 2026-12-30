@@ -18,6 +18,8 @@ class VoiceForegroundService : Service() {
     private val planStore = TaskPlanStore()
     private val planExecutor = Executors.newSingleThreadExecutor()
     private val cancelPlan = AtomicBoolean(false)
+    // Once the user approves a task, safe follow-up plans from the live agent may continue automatically.
+    private val continueApprovedTask = AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -30,6 +32,7 @@ class VoiceForegroundService : Service() {
             ACTION_EXECUTE_PLAN -> executePendingPlan()
             ACTION_CANCEL_PLAN -> {
                 cancelPlan.set(true)
+                continueApprovedTask.set(false)
                 planStore.cancel()
                 pendingPlan = emptyList()
                 sendEvent(EVENT_PLAN, "")
@@ -73,6 +76,7 @@ class VoiceForegroundService : Service() {
                 actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
                 payload.put("steps", items)
                 sendEvent(EVENT_PLAN, payload.toString())
+                if (continueApprovedTask.get()) executePendingPlan()
             }
         )
         session = created
@@ -89,6 +93,7 @@ class VoiceForegroundService : Service() {
         }
         pendingPlan = emptyList()
         cancelPlan.set(false)
+        continueApprovedTask.set(true)
         val plan = planStore.snapshot()
         planExecutor.execute {
             val executor = PhoneActionExecutor(this)
@@ -128,11 +133,13 @@ class VoiceForegroundService : Service() {
                     val failure = result.optString("message", "تعذر تنفيذ الإجراء.")
                     sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: $failure")
                     session?.sendFollowUpText("تعذر إكمال المهمة. توقفت عند الخطوة ${index + 1}: $failure لا تدّعِ أن المهمة اكتملت.")
+                    continueApprovedTask.set(false)
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
             }
             val summary = if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت جميع خطوات المهمة بنجاح."
+            continueApprovedTask.set(false)
             sendEvent(EVENT_STATUS, summary)
             session?.sendFollowUpText(summary + " أخبر المستخدم بالنتيجة باختصار.")
             sendEvent(EVENT_PLAN, "")
@@ -181,6 +188,7 @@ class VoiceForegroundService : Service() {
 
     override fun onDestroy() {
         cancelPlan.set(true)
+        continueApprovedTask.set(false)
         planExecutor.shutdownNow()
         session?.stop()
         session = null

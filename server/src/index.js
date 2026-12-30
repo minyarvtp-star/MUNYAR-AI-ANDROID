@@ -217,7 +217,14 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
     });
   });
 
-  liveServer.on("connection", client => {
+  liveServer.on("connection", (client, request) => {
+    const requestedMode = new URL(request?.url || "/v1/live", "http://localhost").searchParams.get("mode");
+    const mode = ["quiet", "balanced", "fast"].includes(requestedMode) ? requestedMode : "balanced";
+    const vad = {
+      quiet: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 220, silence: 1000 },
+      balanced: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 120, silence: 700 },
+      fast: { start: "START_SENSITIVITY_HIGH", end: "END_SENSITIVITY_HIGH", prefix: 60, silence: 500 }
+    }[mode];
     const apiKey = process.env.GEMINI_API_KEY;
     const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
     const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
@@ -248,7 +255,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق." }]
           },
           tools: [{
             functionDeclarations: [
@@ -278,7 +285,13 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           realtimeInputConfig: {
-            automaticActivityDetection: { disabled: false }
+            automaticActivityDetection: {
+              disabled: false,
+              startOfSpeechSensitivity: vad.start,
+              endOfSpeechSensitivity: vad.end,
+              prefixPaddingMs: vad.prefix,
+              silenceDurationMs: vad.silence
+            }
           }
         }
       }));

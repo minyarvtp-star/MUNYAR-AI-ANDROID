@@ -3,6 +3,7 @@ package ai.munyar.agent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -63,6 +64,8 @@ private fun MunyarVoiceApp() {
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
+    var assistantVolume by remember { mutableFloatStateOf(0.85f) }
+    var interruptionMode by remember { mutableStateOf("balanced") }
     var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
 
     fun beginVoice() {
@@ -77,9 +80,11 @@ private fun MunyarVoiceApp() {
                 voiceStatus = error
                 voiceActive = false
             },
-            onAudioLevel = { inputLevel = it }
+            onAudioLevel = { inputLevel = it },
+            interruptionMode = interruptionMode
         )
         session.setSpeakerEnabled(speakerEnabled)
+        session.setAssistantVolume(assistantVolume)
         voiceSession = session
         voiceActive = true
         voiceStatus = "جارٍ فتح قناة الصوت الآمن..."
@@ -91,6 +96,25 @@ private fun MunyarVoiceApp() {
     ) { granted ->
         if (granted) beginVoice()
         else voiceStatus = "اسمح بالوصول إلى الميكروفون لتبدأ المحادثة."
+    }
+
+    val bluetoothPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) voiceSession?.setBluetoothRoute()
+        else voiceStatus = "اسمح بالوصول إلى أجهزة Bluetooth لاستخدام سماعة الرأس."
+    }
+
+    fun chooseBluetooth() {
+        if (voiceSession == null) {
+            voiceStatus = "ابدأ المحادثة أولاً ثم اختر سماعة Bluetooth."
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            voiceSession?.setBluetoothRoute()
+        }
     }
 
     fun toggleVoice() {
@@ -131,6 +155,14 @@ private fun MunyarVoiceApp() {
             status = voiceStatus,
             inputLevel = inputLevel,
             speakerEnabled = speakerEnabled,
+            assistantVolume = assistantVolume,
+            interruptionMode = interruptionMode,
+            onInterruptionModeChange = { mode -> interruptionMode = mode },
+            onAssistantVolumeChange = { value ->
+                assistantVolume = value
+                voiceSession?.setAssistantVolume(value)
+            },
+            onBluetoothClick = { chooseBluetooth() },
             onSpeakerToggle = { enabled ->
                 speakerEnabled = enabled
                 voiceSession?.setSpeakerEnabled(enabled)
@@ -146,6 +178,11 @@ private fun VoiceOnlyHome(
     status: String,
     inputLevel: Float,
     speakerEnabled: Boolean,
+    assistantVolume: Float,
+    interruptionMode: String,
+    onInterruptionModeChange: (String) -> Unit,
+    onAssistantVolumeChange: (Float) -> Unit,
+    onBluetoothClick: () -> Unit,
     onSpeakerToggle: (Boolean) -> Unit,
     onToggle: () -> Unit
 ) {
@@ -236,7 +273,51 @@ private fun VoiceOnlyHome(
                         disabledContentColor = Void
                     )
                 ) { Text("سماعة المكالمات", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = onBluetoothClick,
+                    modifier = Modifier.weight(0.82f).height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CardDark, contentColor = Ice)
+                ) { Text("Bluetooth", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().widthIn(max = 310.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("مستوى صوت المساعد", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${(assistantVolume * 100).toInt()}%", color = Aqua, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = assistantVolume,
+                    onValueChange = onAssistantVolumeChange,
+                    valueRange = 0.15f..1.0f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("يمكنك أيضاً ضبط مستوى صوت المكالمات من أزرار الهاتف أثناء التشغيل.", color = SoftText, fontSize = 10.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("حساسية المقاطعة", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                listOf("quiet" to "هادئ", "balanced" to "متوازن", "fast" to "سريع").forEach { (mode, label) ->
+                    Button(
+                        onClick = { onInterruptionModeChange(mode) },
+                        enabled = !active,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (interruptionMode == mode) Aqua else CardDark,
+                            contentColor = if (interruptionMode == mode) Void else Ice,
+                            disabledContainerColor = if (interruptionMode == mode) Aqua else CardDark,
+                            disabledContentColor = if (interruptionMode == mode) Void else SoftText
+                        )
+                    ) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Text("يتغير الوضع عند بدء الجلسة التالية.", color = SoftText, fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp))
             Spacer(Modifier.height(18.dp))
 
             Button(

@@ -205,10 +205,12 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
   class MockUpstream extends EventEmitter {
     readyState = WebSocket.OPEN;
     receivedAudio = false;
+    setupConfig = null;
 
     send(payload) {
       const message = JSON.parse(String(payload));
       if (message.setup) {
+        this.setupConfig = message.setup;
         queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
       } else if (message.realtimeInput?.audio) {
         this.receivedAudio = true;
@@ -252,6 +254,11 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     client.once("error", reject);
   });
   assert.equal(setupFrame.isBinary, false, "setupComplete must reach Android as a text frame");
+  const detection = upstream.setupConfig?.realtimeInputConfig?.automaticActivityDetection;
+  assert.equal(detection?.startOfSpeechSensitivity, "START_SENSITIVITY_LOW");
+  assert.equal(detection?.endOfSpeechSensitivity, "END_SENSITIVITY_LOW");
+  assert.equal(detection?.prefixPaddingMs, 120);
+  assert.equal(detection?.silenceDurationMs, 700);
 
   const responseFramePromise = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("timed out waiting for model response")), 5_000);

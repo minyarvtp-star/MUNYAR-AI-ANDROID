@@ -6,7 +6,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
-import android.media.AudioManager
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
@@ -23,9 +22,11 @@ import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
+import kotlin.math.pow
 
 /**
  * Native speech-to-speech session. Microphone PCM is streamed directly to the
@@ -35,18 +36,19 @@ class LiveVoiceSession(
     context: Context,
     private val onStatus: (String) -> Unit,
     private val onError: (String) -> Unit,
-    private val onAudioLevel: (Float) -> Unit = {}
+    private val onAudioLevel: (Float) -> Unit = {},
+    private val interruptionMode: String = "balanced"
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val previousAudioMode = audioManager.mode
-    private val previousSpeakerphoneOn = audioManager.isSpeakerphoneOn
+    private val routeController = AudioRouteController(context) { route -> postStatus(route) }
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(75, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
     private val playback = Executors.newSingleThreadExecutor()
+    private val playbackQueue = ArrayBlockingQueue<ByteArray>(12)
+    private val playbackWorkerStarted = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
     @Volatile private var ready = false
     @Volatile private var socket: WebSocket? = null
@@ -57,11 +59,24 @@ class LiveVoiceSession(
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var speakerEnabled = true
+    @Volatile private var assistantVolume = 0.85f
+    private var outputRmsEnvelope = 0.12
 
     fun setSpeakerEnabled(enabled: Boolean) {
         speakerEnabled = enabled
-        runCatching { audioManager.isSpeakerphoneOn = enabled }
-        postStatus(if (enabled) "الصوت يخرج من مكبر الهاتف." else "الصوت يخرج من سماعة المكالمات العلوية.")
+        val selected = if (enabled) routeController.selectSpeaker() else routeController.selectEarpiece()
+        if (!selected) postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
+    }
+
+    fun setBluetoothRoute(): Boolean {
+        val selected = routeController.selectBluetooth()
+        if (!selected) postStatus("لم يتم العثور على سماعة Bluetooth متوافقة أو تعذر تفعيلها.")
+        return selected
+    }
+
+    fun setAssistantVolume(volume: Float) {
+        assistantVolume = volume.coerceIn(0.15f, 1.0f)
+        runCatching { player?.setVolume(assistantVolume) }
     }
 
     fun connect() {
@@ -71,7 +86,8 @@ class LiveVoiceSession(
         val base = BuildConfig.MUNYAR_API_BASE_URL.trimEnd('/')
             .replaceFirst("https://", "wss://")
             .replaceFirst("http://", "ws://")
-        val request = Request.Builder().url("$base/v1/live").build()
+        val mode = interruptionMode.takeIf { it in setOf("quiet", "balanced", "fast") } ?: "balanced"
+        val request = Request.Builder().url("$base/v1/live?mode=$mode").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 postStatus("تم الاتصال؛ جارٍ تجهيز الصوت المباشر...")
@@ -124,7 +140,9 @@ class LiveVoiceSession(
         }
         val content = root.optJSONObject("serverContent") ?: return
         if (content.optBoolean("interrupted")) {
-            playback.execute { player?.pause(); player?.flush(); if (running.get()) player?.play() }
+            // A confirmed model interruption invalidates all queued speech immediately.
+            playbackQueue.clear()
+            runCatching { player?.pause(); player?.flush(); if (running.get()) player?.play() }
         }
         val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts") ?: return
         for (index in 0 until parts.length()) {
@@ -132,22 +150,38 @@ class LiveVoiceSession(
             val encoded = inline.optString("data")
             if (encoded.isBlank() || !running.get()) continue
             val pcm = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: continue
-            playback.execute {
-                val track = player ?: return@execute
-                if (!running.get()) return@execute
-                // Gentle speech loudness enhancement with a soft limiter.
-                // This raises quieter speech while avoiding harsh digital clipping.
+            // Bounded PCM ring queue prevents an unbounded executor backlog when
+            // network chunks arrive in bursts. Prefer fresh speech over stale latency.
+            if (!playbackQueue.offer(pcm)) {
+                playbackQueue.poll()
+                playbackQueue.offer(pcm)
+            }
+            startPlaybackWorker()
+        }
+        if (content.optBoolean("turnComplete")) postStatus("أنا أسمعك، تفضل بالحديث...")
+    }
+
+    private fun startPlaybackWorker() {
+        if (!playbackWorkerStarted.compareAndSet(false, true)) return
+        playback.execute {
+            while (running.get() && ready) {
+                val pcm = try {
+                    playbackQueue.poll(100, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                } ?: continue
+                val track = player ?: break
                 val boosted = enhanceSpeechLoudness(pcm)
-                track.setVolume(1.0f)
+                track.setVolume(assistantVolume)
                 var offset = 0
-                while (offset < boosted.size && running.get()) {
+                while (offset < boosted.size && running.get() && ready) {
                     val written = track.write(boosted, offset, boosted.size - offset, AudioTrack.WRITE_BLOCKING)
                     if (written <= 0) break
                     offset += written
                 }
             }
         }
-        if (content.optBoolean("turnComplete")) postStatus("أنا أسمعك، تفضل بالحديث...")
     }
 
     /**
@@ -155,15 +189,33 @@ class LiveVoiceSession(
      * Audio is processed in-place copy; raw audio is never stored or logged.
      */
     private fun enhanceSpeechLoudness(input: ByteArray): ByteArray {
-        val output = input.copyOf()
-        val gain = 1.45
-        val limiter = 0.32
+        if (input.size < 2) return input
+        val output = ByteArray(input.size)
+        var energy = 0.0
+        var samples = 0
         var i = 0
-        while (i + 1 < output.size) {
-            val sample = ((output[i].toInt() and 0xff) or (output[i + 1].toInt() shl 8)).toShort().toInt()
+        while (i + 1 < input.size) {
+            val sample = ((input[i].toInt() and 0xff) or (input[i + 1].toInt() shl 8)).toShort().toInt()
             val normalized = sample / 32768.0
-            val amplified = normalized * gain
-            val limited = amplified / (1.0 + kotlin.math.abs(amplified) * limiter)
+            energy += normalized * normalized
+            samples++
+            i += 2
+        }
+
+        // Adaptive block-level gain: lift quiet speech, restrain loud blocks,
+        // then use a smooth saturating limiter to protect against clipping.
+        val rms = kotlin.math.sqrt(energy / samples.coerceAtLeast(1))
+        // Faster attack, slower release keeps gain changes smooth between chunks.
+        val envelopeRate = if (rms > outputRmsEnvelope) 0.35 else 0.08
+        outputRmsEnvelope += (rms - outputRmsEnvelope) * envelopeRate
+        val targetRms = 0.14
+        val adaptiveGain = (targetRms / outputRmsEnvelope.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 2.1)
+        val limiterDrive = 1.25
+        i = 0
+        while (i + 1 < input.size) {
+            val sample = ((input[i].toInt() and 0xff) or (input[i + 1].toInt() shl 8)).toShort().toInt()
+            val amplified = (sample / 32768.0) * adaptiveGain
+            val limited = kotlin.math.tanh(amplified * limiterDrive)
             val value = (limited * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             output[i] = value.toByte()
             output[i + 1] = (value shr 8).toByte()
@@ -217,8 +269,8 @@ class LiveVoiceSession(
 
             recorder = record
             player = track
-            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            audioManager.isSpeakerphoneOn = speakerEnabled
+            routeController.refresh()
+            if (speakerEnabled) routeController.selectSpeaker() else routeController.selectEarpiece()
             echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
@@ -228,6 +280,7 @@ class LiveVoiceSession(
                 "microphone_start_failed"
             }
             ready = true
+            startPlaybackWorker()
             postStatus("الميكروفون يعمل الآن — تكلّم وسأستمع إليك.")
             captureThread = Thread({ captureLoop(record) }, "munyar-live-mic").apply {
                 priority = Thread.MAX_PRIORITY
@@ -249,7 +302,7 @@ class LiveVoiceSession(
     }
 
     private fun captureLoop(record: AudioRecord) {
-        val samples = ShortArray(1_600) // 100 ms at 16 kHz
+        val samples = ShortArray(640) // 40 ms at 16 kHz
         var firstFrameSent = false
         while (running.get() && ready) {
             val count = record.read(samples, 0, samples.size, AudioRecord.READ_NON_BLOCKING)
@@ -307,6 +360,7 @@ class LiveVoiceSession(
     fun stop() {
         running.set(false)
         ready = false
+        playbackQueue.clear()
         socket?.close(1000, "user_ended_session")
         socket = null
         releaseAudio()
@@ -317,6 +371,7 @@ class LiveVoiceSession(
     private fun stopInternal() {
         running.set(false)
         ready = false
+        playbackQueue.clear()
         val current = socket
         socket = null
         current?.close(1000, "session_stopped")
@@ -333,10 +388,11 @@ class LiveVoiceSession(
         noiseSuppressor = null
         automaticGainControl = null
         runCatching { player?.pause(); player?.flush(); player?.release() }
-        runCatching { audioManager.isSpeakerphoneOn = previousSpeakerphoneOn; audioManager.mode = previousAudioMode }
+        routeController.close()
         recorder = null
         player = null
         captureThread = null
+        playbackQueue.clear()
         playback.shutdownNow()
     }
 

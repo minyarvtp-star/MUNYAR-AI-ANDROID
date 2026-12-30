@@ -68,7 +68,8 @@ async function executeSafeTool(name, rawArgs) {
   if (name === "search_wikipedia") {
     const query = typeof args?.query === "string" ? args.query.trim() : "";
     if (!query || query.length > 160) throw new Error("search_query_invalid");
-    const wikiHost = /[\\u0600-\\u06FF]/u.test(query) ? "https://ar.wikipedia.org/w/api.php" : "https://en.wikipedia.org/w/api.php";\n    const url = new URL(wikiHost);
+    const wikiHost = /[\\u0600-\\u06FF]/u.test(query) ? "https://ar.wikipedia.org/w/api.php" : "https://en.wikipedia.org/w/api.php";
+    const url = new URL(wikiHost);
     url.search = new URLSearchParams({ action: "opensearch", search: query, limit: "5", namespace: "0", format: "json" }).toString();
     const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("wikipedia_unavailable");
@@ -113,7 +114,8 @@ async function plan(request, env) {
   const body = await readBody(request), task = typeof body?.task === "string" ? body.task.trim() : "";
   if (!task || task.length > 8000) throw Object.assign(new Error("invalid_task"), { status: 400 });
   const prompt = "Return ONLY valid JSON: {\"goal\":\"...\",\"steps\":[{\"title\":\"...\",\"description\":\"...\"}]}. Create 1-8 safe, realistic steps. Do not claim execution. No destructive, external, or sensitive action without explicit user approval. Task:\\n" + task;
-  const generated = await infer(env, [{ role: "system", content: "You are the MUNYAR AI planning component. Return JSON only." }, { role: "user", content: prompt }], 900);\n  const raw = generated.response;
+  const generated = await infer(env, [{ role: "system", content: "You are the MUNYAR AI planning component. Return JSON only." }, { role: "user", content: prompt }], 900);
+  const raw = generated.response;
   let result; try { result = validatePlan(raw); } catch { throw Object.assign(new Error("invalid_model_plan"), { status: 502 }); }
   return json({ ...result, model: MODEL, executed: false });
 }

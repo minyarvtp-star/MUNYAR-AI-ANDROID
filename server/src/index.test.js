@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGatewayServer } from "./index.js";
+import WebSocket from "ws";
 
 const nativeFetch = globalThis.fetch;
 
@@ -178,4 +179,20 @@ test("Gemini timeouts return a distinct gateway timeout", async t => {
     body: JSON.stringify({ message: "مرحبا" })
   });
   assert.equal(response.status, 504);
+});
+
+
+test("live voice endpoint stays unavailable when the Gemini key is absent", async t => {
+  setEnv(t, { GEMINI_API_KEY: null });
+  const base = await withServer(t);
+  const status = await new Promise((resolve, reject) => {
+    const socket = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+    socket.on("unexpected-response", (_request, response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+    socket.on("open", () => reject(new Error("live endpoint must not open without provider credentials")));
+    socket.on("error", () => {});
+  });
+  assert.equal(status, 503);
 });

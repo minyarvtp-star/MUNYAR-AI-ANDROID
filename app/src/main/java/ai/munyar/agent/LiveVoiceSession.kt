@@ -56,6 +56,13 @@ class LiveVoiceSession(
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
+    @Volatile private var speakerEnabled = true
+
+    fun setSpeakerEnabled(enabled: Boolean) {
+        speakerEnabled = enabled
+        runCatching { audioManager.isSpeakerphoneOn = enabled }
+        postStatus(if (enabled) "الصوت يخرج من مكبر الهاتف." else "الصوت يخرج من سماعة المكالمات العلوية.")
+    }
 
     fun connect() {
         if (running.get()) return
@@ -178,7 +185,7 @@ class LiveVoiceSession(
             recorder = record
             player = track
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            audioManager.isSpeakerphoneOn = true
+            audioManager.isSpeakerphoneOn = speakerEnabled
             echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
@@ -227,7 +234,15 @@ class LiveVoiceSession(
                 postError(reason)
                 return
             }
-            if (count == 0) continue
+            if (count == 0) {
+                try {
+                    Thread.sleep(10)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return
+                }
+                continue
+            }
             val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
             var energy = 0.0
             for (i in 0 until count) {

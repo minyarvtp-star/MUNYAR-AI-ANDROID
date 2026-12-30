@@ -97,7 +97,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
 
     private fun loadModel(path: String) {
         viewModelScope.launch {
-            mutableState.update { it.copy(modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
+            mutableState.update { it.copy(modelInstalled = false, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
             try {
                 val loaded = withContext(Dispatchers.IO) { LocalAiEngine().also { it.initialize(path) } }
                 localEngine?.close()
@@ -120,9 +120,19 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
 
     fun newChat() {
         if (mutableState.value.isSending) return
-        val path = modelStore.modelPath()
-        mutableState.value = mutableState.value.copy(messages = emptyList(), draft = "", status = "بدأت محادثة جديدة على الجهاز.")
-        if (path != null) loadModel(path)
+        val engine = localEngine
+        if (engine == null) {
+            mutableState.update { it.copy(messages = emptyList(), draft = "") }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { engine.resetConversation() }
+                mutableState.update { it.copy(messages = emptyList(), draft = "", status = "بدأت محادثة جديدة على الجهاز.") }
+            } catch (error: Exception) {
+                mutableState.update { it.copy(status = error.message ?: "تعذر بدء محادثة جديدة.") }
+            }
+        }
     }
 
     fun sendMessage() {

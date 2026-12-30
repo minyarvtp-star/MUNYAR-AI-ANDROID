@@ -124,7 +124,7 @@ test("rate limiter rejects a request before model inference", async () => {
   assert.equal(response.status, 429);
   assert.equal(called, false);
 });
-\ntest("disallowed browser origin is rejected", async () => {
+test("disallowed browser origin is rejected", async () => {
   const env = { ...envWithAI(() => ({})), ALLOWED_ORIGINS: "https://app.example" };
   const response = await worker.fetch(new Request("https://example.test/health", {
     headers: { Origin: "https://evil.example" }

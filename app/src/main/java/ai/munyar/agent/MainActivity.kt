@@ -3,276 +3,314 @@ package ai.munyar.agent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.core.content.ContextCompat
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.UUID
+import androidx.core.content.ContextCompat
 
-private val Night=Color(0xFF0A101C)
-private val Panel=Color(0xFF151F30)
-private val Panel2=Color(0xFF20304A)
-private val Blue=Color(0xFF7C9EFF)
-private val Teal=Color(0xFF5CE0CB)
-private val Muted=Color(0xFF9AA9BF)
-private enum class InteractionKind { QUESTION, SEARCH, CHAT }
-private fun classifyInteraction(raw:String):InteractionKind {
- val q=raw.trim().lowercase()
- val searchSignals=listOf("ابحث عن","ابحثلي","ابحث لي","دورلي على","دور لي على","هات معلومات","معلومات عن","تفاصيل عن","ما الجديد","آخر أخبار","اخر اخبار","مصادر عن","search for","look up","find information")
- if(searchSignals.any{q.contains(it)}) return InteractionKind.SEARCH
- val followUpSignals=listOf("ليش","لماذا","كيف يعني","شو قصدك","وضح","فهمني","وبعدين","وبعدها","عنجد")
- if(q.trim().trimEnd('؟','?','!','.') in followUpSignals) return InteractionKind.CHAT
- val conversationalSignals=listOf("شو رايك","ما رأيك","بتحب","بتكره","كيفك","كيف حالك","شو اخبارك","ممكن نحكي","احكيلي","نكتة","زهقان","زعلان","مضايق")
- if(conversationalSignals.any{q.contains(it)}) return InteractionKind.CHAT
- val questionSignals=listOf("ما هو","ما هي","من هو","من هي","متى","أين","وين","ليش","لماذا","كيف","كم","هل ","شو يعني","ما معنى","what ","who ","when ","where ","why ","how ")
- if(questionSignals.any{q.contains(it)}) return InteractionKind.QUESTION
- return InteractionKind.CHAT
-}
+private val Void = Color(0xFF070B14)
+private val ElectricBlue = Color(0xFF78A6FF)
+private val Ice = Color(0xFFB8D7FF)
+private val Aqua = Color(0xFF5DE4D0)
+private val SoftText = Color(0xFF9AAAC2)
+private val CardDark = Color(0xFF111D31)
 
-private data class ChatLine(val id:String=UUID.randomUUID().toString(),val text:String,val user:Boolean=false,val sources:List<OnlineKnowledge> = emptyList())
-
-class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();setContent{MunyarApp(MunyarBrain(applicationContext))}}
-}
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun MunyarApp(brain:MunyarBrain){
- val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()};val context=androidx.compose.ui.platform.LocalContext.current
- var page by remember{mutableIntStateOf(1)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
- val chatPrefs=remember{context.getSharedPreferences("munyar_chat",android.content.Context.MODE_PRIVATE)}
- var voiceActive by remember { mutableStateOf(false) }
- var voiceStatus by remember { mutableStateOf("جاهز للمحادثة الصوتية المباشرة") }
- var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
- fun beginVoice() {
-  if (voiceActive) return
-  val session = LiveVoiceSession(context,
-   onStatus = { voiceStatus = it; if (it.contains("انتهت") || it.contains("متوقفة")) voiceActive = false },
-   onError = { voiceStatus = it; voiceActive = false }
-  )
-  voiceSession = session
-  voiceActive = true
-  session.connect()
- }
- val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-  if (granted) beginVoice() else voiceStatus = "لم يتم منح إذن الميكروفون."
- }
- fun toggleVoice() {
-  if (voiceActive) {
-   voiceSession?.stop()
-   voiceSession = null
-   voiceActive = false
-  } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-   beginVoice()
-  } else {
-   micPermission.launch(Manifest.permission.RECORD_AUDIO)
-  }
- }
- DisposableEffect(Unit) { onDispose { voiceSession?.stop() } }
-
- var conversationId by remember{mutableStateOf(chatPrefs.getString("active_conversation_id",null)?:UUID.randomUUID().toString().also{chatPrefs.edit().putString("active_conversation_id",it).apply()})}
- val messages=remember(conversationId){mutableStateListOf<ChatLine>().apply{
-  val saved=brain.chatMessages(conversationId)
-  if(saved.isNotEmpty()) addAll(saved.map{ChatLine(id=it.id,text=it.text,user=it.role=="user")})
-  else add(ChatLine(text="أهلاً بك في MUNYAR BRAIN. أبحث في ذاكرتي أولاً، ثم في قاعدة المعرفة المشتركة والمصادر المفتوحة عند الحاجة. يمكنك المساهمة في إثراء المعرفة المشتركة؛ راجع تنويه المساهمات قبل الاستخدام."))
- }}
- LaunchedEffect(messages.size,conversationId){
-  val last=messages.lastOrNull()
-  if(last!=null) withContext(Dispatchers.IO){brain.saveChatMessage(last.id,conversationId,if(last.user)"user" else "assistant",last.text)}
- }
- MaterialTheme(colorScheme=darkColorScheme(primary=Blue,secondary=Teal,background=Night,surface=Panel,surfaceVariant=Panel2)){
-  ModalNavigationDrawer(drawerState=drawer,drawerContent={
-   ModalDrawerSheet(drawerContainerColor=Panel,modifier=Modifier.widthIn(max=320.dp)){
-    Column(Modifier.fillMaxSize().padding(16.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=14.dp)){Brand(52);Spacer(Modifier.width(12.dp));Column{Text("MUNYAR BRAIN",fontWeight=FontWeight.ExtraBold,fontSize=18.sp);Text("العقل المعرفي المستقل",color=Teal,fontSize=11.sp)}}
-     Button(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply();page=0;scope.launch{drawer.close()}},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("محادثة جديدة")}
-     Text("طريقة التفاعل",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=22.dp,bottom=7.dp))
-     NavItem("المحادثة الصوتية",Icons.Default.GraphicEq,page==1){page=1;scope.launch{drawer.close()}}
-     NavItem("الدردشة النصية",Icons.Default.Chat,page==0){page=0;scope.launch{drawer.close()}}
-     Spacer(Modifier.weight(1f));HorizontalDivider(color=Panel2)
-     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=14.dp)){Icon(Icons.Default.CloudDone,null,tint=Teal);Spacer(Modifier.width(8.dp));Column{Text("المعرفة المشتركة",fontSize=13.sp);Text("متاحة أثناء المحادثة",fontSize=11.sp,color=Muted)}}
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { MunyarVoiceApp() }
     }
-   }
-  }){
-   Scaffold(containerColor=Night,topBar={
-    CenterAlignedTopAppBar(
-     title={Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(page==1)"MUNYAR BRAIN" else "الدردشة النصية",fontSize=17.sp,fontWeight=FontWeight.Bold);Text(if(page==1)"محادثة صوتية مباشرة" else "المعرفة المشتركة متاحة",fontSize=10.sp,color=Muted)}},
-     navigationIcon={IconButton(onClick={scope.launch{drawer.open()}}){Icon(Icons.Default.Menu,"القائمة")}},
-     actions={if(page==0) IconButton(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply()}){Icon(Icons.Default.EditNote,"محادثة جديدة")}},
-     colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=Night,titleContentColor=Color.White,navigationIconContentColor=Color.White,actionIconContentColor=Color.White)
+}
+
+@Composable
+private fun MunyarVoiceApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var voiceActive by remember { mutableStateOf(false) }
+    var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
+    var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
+
+    fun beginVoice() {
+        if (voiceActive) return
+        val session = LiveVoiceSession(
+            context = context,
+            onStatus = { status ->
+                voiceStatus = status
+                if (status.contains("انتهت") || status.contains("متوقفة")) voiceActive = false
+            },
+            onError = { error ->
+                voiceStatus = error
+                voiceActive = false
+            }
+        )
+        voiceSession = session
+        voiceActive = true
+        voiceStatus = "جارٍ فتح قناة الصوت الآمن..."
+        session.connect()
+    }
+
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) beginVoice()
+        else voiceStatus = "اسمح بالوصول إلى الميكروفون لتبدأ المحادثة."
+    }
+
+    fun toggleVoice() {
+        if (voiceActive) {
+            voiceSession?.stop()
+            voiceSession = null
+            voiceActive = false
+            voiceStatus = "انتهت الجلسة الصوتية"
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            beginVoice()
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceSession?.stop()
+            voiceSession = null
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = ElectricBlue,
+            secondary = Aqua,
+            background = Void,
+            surface = CardDark,
+            onBackground = Color.White,
+            onSurface = Color.White
+        )
+    ) {
+        VoiceOnlyHome(active = voiceActive, status = voiceStatus) { toggleVoice() }
+    }
+}
+
+@Composable
+private fun VoiceOnlyHome(active: Boolean, status: String, onToggle: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF101D36), Void, Color(0xFF080D19)))
+    ) {
+        Box(
+            Modifier.size(290.dp).align(Alignment.TopEnd).offset(x = 135.dp, y = (-105).dp)
+                .background(Brush.radialGradient(listOf(Color(0x333B82F6), Color.Transparent)), CircleShape)
+        )
+        Box(
+            Modifier.size(260.dp).align(Alignment.BottomStart).offset(x = (-130).dp, y = 95.dp)
+                .background(Brush.radialGradient(listOf(Color(0x225DE4D0), Color.Transparent)), CircleShape)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().statusBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 15.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            BrandHeader(active)
+            Spacer(Modifier.height(24.dp))
+
+            Surface(
+                color = Color(0xFF17243A),
+                shape = RoundedCornerShape(30.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x334E78B8))
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (active) Aqua else ElectricBlue))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (active) "LIVE VOICE SESSION" else "VOICE INTELLIGENCE",
+                        color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            VoiceOrb(active)
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                if (active) "أنا معك، تفضّل." else "خلّينا نحكي.",
+                color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (active) "تحدث بطبيعتك. اسأل، ناقش، قاطعني أو غيّر الموضوع في أي لحظة."
+                else "فكّر بصوتك، اسأل بحرية، واكتشف المعرفة في حوار طبيعي مباشر.",
+                color = SoftText, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 310.dp)
+            )
+
+            Spacer(Modifier.height(18.dp))
+            Text(
+                status, color = if (active) Aqua else SoftText, fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(20.dp))
+
+            Button(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp).height(62.dp)
+                    .shadow(if (active) 0.dp else 18.dp, RoundedCornerShape(22.dp)),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (active) Color(0xFFB94F62) else ElectricBlue,
+                    contentColor = if (active) Color.White else Color(0xFF07101E)
+                )
+            ) {
+                Icon(if (active) Icons.Default.CallEnd else Icons.Default.Mic, null, modifier = Modifier.size(23.dp))
+                Spacer(Modifier.width(11.dp))
+                Text(if (active) "إنهاء المحادثة" else "ابدأ المحادثة الصوتية", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(18.dp))
+            FeatureStrip()
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.Lock, null, tint = Aqua, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("الصوت مباشر — لا تُنشأ محادثة نصية أو نسخة تفريغ", color = SoftText, fontSize = 10.sp, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "يُرسل الصوت إلى مزوّد المعالجة الصوتية لتوليد الرد. لا ترسل كلمات مرور أو بيانات شديدة الحساسية.",
+                color = Color(0xFF75849B), fontSize = 10.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(9.dp))
+            Text(
+                "تنويه: قد تتضمن المعرفة مساهمات من مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة ناتجة عنها.",
+                color = Color(0xFF75849B), fontSize = 10.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun BrandHeader(active: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(ElectricBlue, Color(0xFF4D6FE8)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Hub, null, tint = Color(0xFF07101E), modifier = Modifier.size(25.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column {
+            Text("MUNYAR", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.1.sp)
+            Text("B R A I N", color = Aqua, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.2.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text("VOICE FIRST", color = Ice, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text(if (active) "متصل الآن" else "جاهز لك", color = SoftText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun VoiceOrb(active: Boolean) {
+    val transition = rememberInfiniteTransition(label = "munyar-orb")
+    val pulse by transition.animateFloat(
+        initialValue = 0.96f, targetValue = if (active) 1.08f else 1.025f,
+        animationSpec = infiniteRepeatable(tween(if (active) 850 else 1900), RepeatMode.Reverse),
+        label = "orb-pulse"
     )
-   },bottomBar={
-    if(page==0) Column(Modifier.fillMaxWidth().background(Night).navigationBarsPadding().imePadding().padding(horizontal=12.dp,vertical=8.dp)){
-     Row(verticalAlignment=Alignment.Bottom,modifier=Modifier.clip(RoundedCornerShape(25.dp)).background(Panel).padding(5.dp)){
-      OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("اكتب رسالتك إلى MUNYAR...",fontSize=13.sp,color=Muted)},maxLines=5,shape=RoundedCornerShape(22.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Color.Transparent,unfocusedBorderColor=Color.Transparent,focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedTextColor=Color.White,unfocusedTextColor=Color.White,cursorColor=Blue))
-      IconButton(enabled=draft.isNotBlank()&&!busy,onClick={
-       val prompt=draft.trim();messages.add(ChatLine(text=prompt,user=true));draft="";busy=true
-       scope.launch{
-        try {
-        val teaching=LearnedQaEngine.isTeachingCommand(prompt)
-        if(teaching){
-         val parsed=LearnedQaEngine.parseTeaching(prompt)
-         val sent=if(parsed!=null) online.submitSharedQa(parsed.first,parsed.second) else false
-         val reply=when {
-          parsed==null -> "اكتب المساهمة بصيغة واضحة: علّمني سؤال: ... جواب: ..."
-          sent -> "تمت إضافة المعلومة إلى المعرفة المشتركة، وأصبحت متاحة للمستخدمين."
-          else -> "تعذر نشر المعلومة الآن. قد تحتوي على بيانات خاصة أو تعذر الاتصال؛ حاول مجدداً."
-         }
-         messages.add(ChatLine(text=reply))
+    val ringAlpha by transition.animateFloat(
+        initialValue = 0.24f, targetValue = if (active) 0.72f else 0.38f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "ring-alpha"
+    )
+
+    Box(Modifier.size(236.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(226.dp).graphicsLayer(scaleX = pulse, scaleY = pulse)
+            .border(1.dp, Aqua.copy(alpha = ringAlpha), CircleShape))
+        Box(Modifier.size(184.dp).graphicsLayer(scaleX = 1.02f / pulse, scaleY = 1.02f / pulse)
+            .border(1.dp, ElectricBlue.copy(alpha = ringAlpha * 0.8f), CircleShape))
+        Box(
+            Modifier.size(148.dp).shadow(28.dp, CircleShape).clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFFB6D7FF), Color(0xFF6898F2), Color(0xFF284D9A))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (active) Icons.Default.GraphicEq else Icons.Default.Hub, null,
+                tint = Color(0xFF07101E), modifier = Modifier.size(64.dp)
+            )
         }
-        else {
-         val shared=online.sharedAnswer(prompt)
-         val local=shared ?: brain.answer(prompt)
-         when(classifyInteraction(prompt)){
-          InteractionKind.SEARCH -> {
-           val hits=online.search(prompt)
-           if(hits.isNotEmpty())messages.add(ChatLine(text="وجدت هذه المعلومات من مصادر متاحة:",sources=hits))
-           else messages.add(ChatLine(text="لم أعثر على مصدر مناسب الآن. جرّب كلمات بحث أوضح."))
-          }
-          InteractionKind.QUESTION -> {
-           if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
-           else {
-            val hits=online.search(prompt)
-            if(hits.isNotEmpty())messages.add(ChatLine(text="بحثت عن إجابة موثوقة قدر الإمكان. هذه المصادر قد تساعدك:",sources=hits))
-            else messages.add(ChatLine(text="ما زلت لا أملك إجابة كافية لهذا السؤال. يمكنك المساهمة بإجابة بصيغة سؤال وجواب."))
-           }
-          }
-          InteractionKind.CHAT -> {
-           if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
-           else {
-           val history=messages.dropLast(1).takeLast(16).map { DialogueTurn(if(it.user) "user" else "assistant",it.text) }
-           messages.add(ChatLine(text=DialogueEngine().reply(prompt,history)))
-          }
-          }
-         }
+        if (active) {
+            Surface(
+                Modifier.align(Alignment.BottomCenter), color = Color(0xFF102A35), shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x665DE4D0))
+            ) {
+                Text("●  LIVE", Modifier.padding(horizontal = 13.dp, vertical = 5.dp), color = Aqua,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
         }
-        } catch (_: Exception) {
-         messages.add(ChatLine(text="صار خطأ أثناء معالجة طلبك. جرّب مرة ثانية؛ لم تتأثر المحادثات المحفوظة."))
-        } finally {
-         busy=false
-        }
-       }
-      },modifier=Modifier.size(43.dp).clip(CircleShape).background(if(draft.isNotBlank()&&!busy)Blue else Panel2)){Icon(Icons.Default.ArrowUpward,null,tint=if(draft.isNotBlank()&&!busy)Night else Muted)}
-     }
     }
-   }){pad->
-    when(page){
-     0->ChatBody(messages,busy,Modifier.padding(pad))
-     else->VoiceHome(voiceActive,voiceStatus,{toggleVoice()},{if(voiceActive)toggleVoice();page=0})
-    }
-   }
-  }
- }
 }
 
-@Composable private fun VoiceHome(active:Boolean,status:String,onToggle:()->Unit,onTextChat:()->Unit) {
- val pulse = rememberInfiniteTransition(label="munyar-voice-pulse")
- val pulseScale by pulse.animateFloat(initialValue=1f,targetValue=1.075f,animationSpec=infiniteRepeatable(tween(1150),repeatMode=RepeatMode.Reverse),label="pulse-scale")
- Column(
-  modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal=24.dp, vertical=18.dp),
-  horizontalAlignment=Alignment.CenterHorizontally,
-  verticalArrangement=Arrangement.Center
- ) {
-  Surface(color=Panel2,shape=RoundedCornerShape(30.dp)) {
-   Row(Modifier.padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-    Box(Modifier.size(7.dp).background(if(active)Teal else Muted,CircleShape))
-    Spacer(Modifier.width(8.dp))
-    Text(if(active)"MUNYAR LIVE" else "MUNYAR VOICE",fontSize=11.sp,color=Color.White,fontWeight=FontWeight.Bold)
-   }
-  }
-  Spacer(Modifier.height(28.dp))
-  Box(Modifier.size(230.dp),contentAlignment=Alignment.Center) {
-   Box(Modifier.size(224.dp).clip(CircleShape).background(Panel))
-   Box(Modifier.size(166.dp).clip(CircleShape).background(Panel2))
-   Box(Modifier.size(130.dp).clip(CircleShape).background(Blue),contentAlignment=Alignment.Center) {
-    Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size(62.dp))
-   }
-   if(active) {
-    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp).clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal=12.dp,vertical=5.dp)) {
-     Text("●  LIVE",color=Teal,fontSize=10.sp,fontWeight=FontWeight.Bold)
+@Composable
+private fun FeatureStrip() {
+    Row(
+        Modifier.fillMaxWidth().widthIn(max = 340.dp).clip(RoundedCornerShape(18.dp))
+            .background(Color(0x99111D31)).border(1.dp, Color(0x222D496C), RoundedCornerShape(18.dp))
+            .padding(horizontal = 8.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
+    ) {
+        FeatureLabel("حوار طبيعي", "صوت ↔ صوت")
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        FeatureLabel("ذاكرة مشتركة", "تعلّم بالصوت")
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        FeatureLabel("مقاطعة فورية", "تفاعل مباشر")
     }
-   }
-  }
-  Spacer(Modifier.height(28.dp))
-  Text(if(active)"أنا أسمعك..." else "خلّينا نحكي",fontSize=27.sp,fontWeight=FontWeight.Bold,color=Color.White)
-  Spacer(Modifier.height(8.dp))
-  Text(if(active)"تحدث بشكل طبيعي، ويمكنك مقاطعتي في أي لحظة." else "محادثة صوتية مباشرة بصوت MUNYAR، دون تحويل كلامك إلى نص.",fontSize=14.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=21.sp)
-  Spacer(Modifier.height(22.dp))
-  Text(status,fontSize=12.sp,color=if(active)Teal else Muted,textAlign=TextAlign.Center)
-  Spacer(Modifier.height(22.dp))
-  FilledIconButton(
-   onClick=onToggle,
-   modifier=Modifier.size(76.dp),
-   shape=CircleShape,
-   colors=IconButtonDefaults.filledIconButtonColors(containerColor=if(active)Color(0xFFDA6675) else Blue,contentColor=Night)
-  ) {
-   Icon(if(active)Icons.Default.CallEnd else Icons.Default.Mic,contentDescription=if(active)"إنهاء المحادثة" else "ابدأ التحدث",modifier=Modifier.size(32.dp))
-  }
-  Spacer(Modifier.height(12.dp))
-  Text(if(active)"إنهاء المحادثة" else "ابدأ التحدث",fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)
-  Spacer(Modifier.height(28.dp))
-  TextButton(onClick=onTextChat) {
-   Icon(Icons.Default.ChatBubbleOutline,null,Modifier.size(17.dp))
-   Spacer(Modifier.width(8.dp))
-   Text("أفضل الكتابة؟ انتقل إلى الدردشة النصية")
-  }
-  Spacer(Modifier.height(18.dp))
-  Text("يُرسل الصوت مباشرة إلى خدمة Gemini لمعالجته؛ التطبيق لا يحوّله إلى نص ولا يحفظ تفريغاً صوتياً.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=16.sp)
-  Spacer(Modifier.height(8.dp))
-  Text("تنويه: قد تتضمن المعرفة مساهمات من مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة ناتجة عنها.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=15.sp)
- }
 }
 
-@Composable private fun Brand(size:Int){Box(Modifier.size(size.dp).clip(RoundedCornerShape((size/3).dp)).background(Blue),contentAlignment=Alignment.Center){Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size((size*.58f).dp))}}
-@Composable private fun NavItem(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,selected:Boolean,onClick:()->Unit){NavigationDrawerItem(label={Text(label,fontSize=14.sp)},selected=selected,onClick=onClick,icon={Icon(icon,null)},modifier=Modifier.padding(vertical=3.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Panel2,selectedTextColor=Color.White,selectedIconColor=Blue,unselectedTextColor=Muted,unselectedIconColor=Muted))}
-@Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier){
- val uri=LocalUriHandler.current
- val listState=rememberLazyListState()
- LaunchedEffect(messages.size,busy){
-  val heroOffset=if(messages.size==1) 1 else 0
-  val target=(messages.size-1)+heroOffset+(if(busy) 1 else 0)
-  if(listState.layoutInfo.totalItemsCount>target) listState.animateScrollToItem(target)
- }
- LazyColumn(state=listState,modifier=modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
-  if(messages.size==1)item{Column(Modifier.fillMaxWidth().padding(top=28.dp,bottom=16.dp),horizontalAlignment=Alignment.CenterHorizontally){Brand(78);Spacer(Modifier.height(15.dp));Text("كيف أقدر أساعدك اليوم؟",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("اسأل، استكشف، أو علّمني معرفة جديدة.",color=Muted,fontSize=13.sp);Spacer(Modifier.height(17.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){QuickCard(Icons.Default.Science,"استكشف العلوم","مفاهيم وحقائق",Modifier.weight(1f));QuickCard(Icons.Default.Language,"اكتشف العالم","مصادر مفتوحة",Modifier.weight(1f))}}}
-  items(messages,key={it.id}){m->
-   if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}
-   else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){Brand(30);Spacer(Modifier.width(9.dp));Column(Modifier.weight(1f)){Text("MUNYAR",fontSize=11.sp,color=Teal,fontWeight=FontWeight.Bold);Text(m.text,Modifier.padding(top=5.dp),color=Color(0xFFE8EDF6),fontSize=15.sp,lineHeight=23.sp)
-    m.sources.forEach{a->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth().padding(top=9.dp)){Column(Modifier.padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Source,null,tint=Teal,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(a.publisher,color=Teal,fontSize=11.sp,fontWeight=FontWeight.Bold)};Text(a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=5.dp));Text(a.summary,color=Color(0xFFD3DCE9),fontSize=12.sp,lineHeight=18.sp,maxLines=5,modifier=Modifier.padding(top=5.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={if(a.url.isNotBlank())uri.openUri(a.url)}){Icon(Icons.Default.OpenInNew,null,Modifier.size(14.dp));Text("المصدر")}}}}}
-   }}
-  }
-  if(busy)item{Row(verticalAlignment=Alignment.CenterVertically){Brand(28);Spacer(Modifier.width(9.dp));CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Teal);Spacer(Modifier.width(9.dp));Text("أبحث في الذاكرة والمصادر...",color=Muted,fontSize=12.sp)}}
- }
+@Composable
+private fun FeatureLabel(title: String, subtitle: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(3.dp))
+        Text(subtitle, color = SoftText, fontSize = 9.sp)
+    }
 }
-@Composable private fun QuickCard(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,subtitle:String,modifier:Modifier=Modifier){Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=modifier){Column(Modifier.padding(12.dp)){Icon(icon,null,tint=Blue);Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=12.sp,maxLines=1);Text(subtitle,color=Muted,fontSize=10.sp,maxLines=2)}}}

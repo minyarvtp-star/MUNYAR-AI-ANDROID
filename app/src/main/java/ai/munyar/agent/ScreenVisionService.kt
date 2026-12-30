@@ -161,7 +161,10 @@ class ScreenVisionService : Service() {
                         .take(MAX_CHARS)
                     if (!containsSensitiveMarker(text)) {
                         latestSummary.set(text)
-                        sendStatus(if (text.isBlank()) "مشاركة الشاشة تعمل؛ لم يظهر نص قابل للقراءة." else "تم تحديث فهم الشاشة محلياً.")
+                        // Stream a small, transient JPEG only after the local sensitive-content
+                        // gate passes. The callback is present only while voice is connected.
+                        streamFrame(frame)
+                        sendStatus(if (text.isBlank()) "مشاركة الشاشة تعمل؛ لم يظهر نص قابل للقراءة." else "تم تحديث فهم الشاشة.")
                     } else {
                         latestSummary.set("")
                         sendStatus("ظهرت مؤشرات بيانات حساسة؛ تم تجاهل محتوى الشاشة.")
@@ -174,6 +177,18 @@ class ScreenVisionService : Service() {
                 .addOnCompleteListener { frame.recycle() }
         } catch (_: Exception) {
             frame.recycle()
+        }
+    }
+
+    private fun streamFrame(bitmap: Bitmap) {
+        val sink = frameSink.get() ?: return
+        try {
+            val output = java.io.ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 48, output)
+            val bytes = output.toByteArray()
+            if (bytes.size <= MAX_FRAME_BYTES) sink(bytes)
+        } catch (_: Exception) {
+            // Frame encoding is best-effort; OCR and accessibility remain available.
         }
     }
 
@@ -245,8 +260,11 @@ class ScreenVisionService : Service() {
         private const val FRAME_INTERVAL_MS = 1300L
         private const val MAX_LINES = 35
         private const val MAX_CHARS = 2600
+        private const val MAX_FRAME_BYTES = 340_000
         private val latestSummary = AtomicReference("")
+        private val frameSink = AtomicReference<((ByteArray) -> Unit)?>(null)
 
+        fun setFrameSink(sink: ((ByteArray) -> Unit)?) { frameSink.set(sink) }
         fun latestVisibleText(): String = latestSummary.get()
         fun isRunning(): Boolean = latestSummary.get().isNotBlank()
     }

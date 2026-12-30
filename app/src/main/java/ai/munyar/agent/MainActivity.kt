@@ -123,7 +123,8 @@ class MainActivity:ComponentActivity(){
          messages.add(ChatLine(text=reply,decision=r.decision))
         }
         else {
-         val shared=online.sharedAnswer(prompt)\n         val local=shared ?: brain.answer(prompt)
+         val shared=online.sharedAnswer(prompt)
+         val local=shared ?: brain.answer(prompt)
          when(classifyInteraction(prompt)){
           InteractionKind.SEARCH -> {
            if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="وجدت هذه المعلومات من مصادر متاحة:",sources=hits))else messages.add(ChatLine(text="لم أعثر على مصدر مناسب الآن. جرّب كلمات بحث أوضح."))}

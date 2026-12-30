@@ -38,6 +38,8 @@ private fun classifyInteraction(raw:String):InteractionKind {
  val q=raw.trim().lowercase()
  val searchSignals=listOf("ابحث عن","ابحثلي","ابحث لي","دورلي على","دور لي على","هات معلومات","معلومات عن","تفاصيل عن","ما الجديد","آخر أخبار","اخر اخبار","مصادر عن","search for","look up","find information")
  if(searchSignals.any{q.contains(it)}) return InteractionKind.SEARCH
+ val followUpSignals=listOf("ليش","لماذا","كيف يعني","شو قصدك","وضح","فهمني","وبعدين","وبعدها","عنجد")
+ if(q.trim().trimEnd('؟','?','!','.') in followUpSignals) return InteractionKind.CHAT
  val questionSignals=listOf("؟","?","ما هو","ما هي","من هو","من هي","متى","أين","وين","ليش","لماذا","كيف","كم","هل ","شو يعني","ما معنى","what ","who ","when ","where ","why ","how ")
  if(questionSignals.any{q.contains(it)}) return InteractionKind.QUESTION
  return InteractionKind.CHAT
@@ -109,7 +111,7 @@ class MainActivity:ComponentActivity(){
           InteractionKind.CHAT -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
            else {
-           val history=messages.takeLast(16).map { DialogueTurn(if(it.user) "user" else "assistant",it.text) }
+           val history=messages.dropLast(1).takeLast(16).map { DialogueTurn(if(it.user) "user" else "assistant",it.text) }
            messages.add(ChatLine(text=DialogueEngine().reply(prompt,history)))
           }
           }

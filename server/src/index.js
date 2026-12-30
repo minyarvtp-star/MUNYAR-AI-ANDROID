@@ -468,20 +468,24 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (message?.serverContent?.turnComplete) console.info("live_turn_complete", "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       const calls = message?.toolCall?.functionCalls;
       if (Array.isArray(calls) && calls.length) {
-        const phoneActionCalls = calls.filter(call => ["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"].includes(call?.name));
-        if (phoneActionCalls.length) {
-          if (client.readyState === WebSocket.OPEN) client.send(text, { binary: false });
-          return;
+        const phoneToolNames = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
+        const phoneActionCalls = calls.filter(call => phoneToolNames.has(call?.name));
+        const brainToolCalls = calls.filter(call => !phoneToolNames.has(call?.name));
+        if (phoneActionCalls.length && client.readyState === WebSocket.OPEN) {
+          // Forward only native phone actions. Keep shared-knowledge tools on the server.
+          client.send(JSON.stringify({ toolCall: { functionCalls: phoneActionCalls } }), { binary: false });
         }
-        Promise.all(calls.map(async call => ({
-          id: call.id,
-          name: call.name,
-          response: await runLiveBrainTool(call).catch(() => ({ ok: false, error: "tool_temporarily_unavailable" }))
-        }))).then(functionResponses => {
-          if (upstream.readyState === WebSocket.OPEN) {
-            upstream.send(JSON.stringify({ toolResponse: { functionResponses } }));
-          }
-        });
+        if (brainToolCalls.length) {
+          Promise.all(brainToolCalls.map(async call => ({
+            id: call.id,
+            name: call.name,
+            response: await runLiveBrainTool(call).catch(() => ({ ok: false, error: "tool_temporarily_unavailable" }))
+          }))).then(functionResponses => {
+            if (upstream.readyState === WebSocket.OPEN) {
+              upstream.send(JSON.stringify({ toolResponse: { functionResponses } }));
+            }
+          });
+        }
         return;
       }
       client.send(text, { binary: false });
@@ -500,6 +504,8 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_closed");
     });
     client.on("close", () => {
+      if (setupTimer) clearTimeout(setupTimer);
+      setupTimer = null;
       if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
     });
     client.on("error", () => {

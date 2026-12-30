@@ -26,6 +26,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
+import kotlin.math.pow
 
 /**
  * Native speech-to-speech session. Microphone PCM is streamed directly to the
@@ -187,15 +188,31 @@ class LiveVoiceSession(
      * Audio is processed in-place copy; raw audio is never stored or logged.
      */
     private fun enhanceSpeechLoudness(input: ByteArray): ByteArray {
-        val output = input.copyOf()
-        val gain = 1.45
-        val limiter = 0.32
+        if (input.size < 2) return input
+        val output = ByteArray(input.size)
+        var energy = 0.0
+        var samples = 0
         var i = 0
-        while (i + 1 < output.size) {
-            val sample = ((output[i].toInt() and 0xff) or (output[i + 1].toInt() shl 8)).toShort().toInt()
+        while (i + 1 < input.size) {
+            val sample = ((input[i].toInt() and 0xff) or (input[i + 1].toInt() shl 8)).toShort().toInt()
             val normalized = sample / 32768.0
-            val amplified = normalized * gain
-            val limited = amplified / (1.0 + kotlin.math.abs(amplified) * limiter)
+            energy += normalized * normalized
+            samples++
+            i += 2
+        }
+
+        // Adaptive block-level gain: lift quiet speech, restrain loud blocks,
+        // then use a smooth saturating limiter to protect against clipping.
+        val rms = kotlin.math.sqrt(energy / samples.coerceAtLeast(1))
+        val targetRms = 0.14
+        val adaptiveGain = (targetRms / rms.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 2.1)
+        val limiterDrive = 1.25
+        val limiterScale = kotlin.math.tanh(limiterDrive)
+        i = 0
+        while (i + 1 < input.size) {
+            val sample = ((input[i].toInt() and 0xff) or (input[i + 1].toInt() shl 8)).toShort().toInt()
+            val amplified = (sample / 32768.0) * adaptiveGain
+            val limited = kotlin.math.tanh(amplified * limiterDrive) / limiterScale
             val value = (limited * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             output[i] = value.toByte()
             output[i + 1] = (value shr 8).toByte()

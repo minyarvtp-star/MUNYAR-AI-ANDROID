@@ -21,6 +21,7 @@ data class MunyarAiUiState(
     val status: String = "ذكاء اصطناعي محلي — لا يحتاج إلى مفتاح API.",
     val isSending: Boolean = false,
     val modelInstalled: Boolean = false,
+    val isLoadingModel: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgress: Int = 0,
     val modelStatus: String = "يجب تنزيل النموذج أولاً (حوالي 1.6 جيجابايت)."
@@ -97,7 +98,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
 
     private fun loadModel(path: String) {
         viewModelScope.launch {
-            mutableState.update { it.copy(modelInstalled = false, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
+            mutableState.update { it.copy(modelInstalled = false, isLoadingModel = true, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
             try {
                 val loaded = withContext(Dispatchers.IO) { LocalAiEngine().also { it.initialize(path) } }
                 localEngine?.close()
@@ -105,6 +106,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                 mutableState.update {
                     it.copy(
                         modelInstalled = true,
+                        isLoadingModel = false,
                         isDownloading = false,
                         status = "الذكاء الاصطناعي المحلي جاهز — المحادثة تعمل على جهازك.",
                         modelStatus = "النموذج جاهز، ويمكنك استخدامه دون إنترنت."
@@ -112,7 +114,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (error: Exception) {
                 mutableState.update {
-                    it.copy(modelInstalled = false, status = "تعذر تشغيل النموذج على هذا الجهاز.", modelStatus = error.message ?: "قد لا تتوفر ذاكرة كافية أو دعم مناسب.")
+                    it.copy(modelInstalled = false, isLoadingModel = false, status = "تعذر تشغيل النموذج على هذا الجهاز.", modelStatus = error.message ?: "قد لا تتوفر ذاكرة كافية أو دعم مناسب.")
                 }
             }
         }

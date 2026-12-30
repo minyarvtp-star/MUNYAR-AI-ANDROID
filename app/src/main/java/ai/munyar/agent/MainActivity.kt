@@ -127,7 +127,7 @@ class MainActivity:ComponentActivity(){
          when(classifyInteraction(prompt)){
           InteractionKind.SEARCH -> {
            if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="وجدت هذه المعلومات من مصادر متاحة:",sources=hits))else messages.add(ChatLine(text="لم أعثر على مصدر مناسب الآن. جرّب كلمات بحث أوضح."))}
-           else messages.add(ChatLine(text=if(local.startsWith("لم أتعلم"))"البحث عبر الإنترنت متوقف حالياً. أستطيع الإجابة مما تعلمته محلياً إذا كانت المعلومة محفوظة." else local))
+           else messages.add(ChatLine(text=if(local.startsWith("لم أتعلم"))"البحث عبر الإنترنت متوقف حالياً. أستطيع الإجابة من المعرفة المتاحة على هذا الجهاز." else local))
           }
           InteractionKind.QUESTION -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
@@ -156,7 +156,7 @@ class MainActivity:ComponentActivity(){
     }
    }){pad->
     when(page){
-     0->ChatBody(messages,busy,Modifier.padding(pad)){a->val ok=brain.learnExternal(a.title,a.summary,a.url,a.publisher,a.license);refresh++;messages.add(ChatLine(text=if(ok)"حُفظت المعلومة في الذاكرة المحلية مع مصدرها وترخيصها." else "لم تُحفظ: المعلومة مكررة أو لم تجتز فحص السلامة."))}
+     0->ChatBody(messages,busy,Modifier.padding(pad)){a->val ok=brain.learnExternal(a.title,a.summary,a.url,a.publisher,a.license);refresh++;messages.add(ChatLine(text=if(ok)"تم تسجيل المعلومة على هذا الجهاز مع مصدرها وترخيصها." else "لم تُحفظ: المعلومة مكررة أو لم تجتز فحص السلامة."))}
      1->MemoryBody(facts,learned,total,Modifier.padding(pad))
      2->FiltersBody(counts,Modifier.padding(pad))
      3->MapBody(facts,Modifier.padding(pad))

@@ -1,9 +1,13 @@
 package ai.munyar.agent
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,9 +63,38 @@ class MainActivity:ComponentActivity(){
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MunyarApp(brain:MunyarBrain){
  val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()};val context=androidx.compose.ui.platform.LocalContext.current
- var page by remember{mutableIntStateOf(0)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)};var refresh by remember{mutableIntStateOf(0)}
+ var page by remember{mutableIntStateOf(1)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)};var refresh by remember{mutableIntStateOf(0)}
  val facts=remember(refresh){brain.facts()};val learned=remember(refresh){brain.learnedQa()};val counts=remember(refresh){brain.counts()};val total=remember(refresh){brain.count()}
  val chatPrefs=remember{context.getSharedPreferences("munyar_chat",android.content.Context.MODE_PRIVATE)}
+ var voiceActive by remember { mutableStateOf(false) }
+ var voiceStatus by remember { mutableStateOf("جاهز للمحادثة الصوتية المباشرة") }
+ var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
+ fun beginVoice() {
+  if (voiceActive) return
+  val session = LiveVoiceSession(context,
+   onStatus = { voiceStatus = it; if (it == "المحادثة الصوتية متوقفة.") voiceActive = false },
+   onError = { voiceStatus = it; voiceActive = false }
+  )
+  voiceSession = session
+  voiceActive = true
+  session.connect()
+ }
+ val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+  if (granted) beginVoice() else voiceStatus = "لم يتم منح إذن الميكروفون."
+ }
+ fun toggleVoice() {
+  if (voiceActive) {
+   voiceSession?.stop()
+   voiceSession = null
+   voiceActive = false
+  } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+   beginVoice()
+  } else {
+   micPermission.launch(Manifest.permission.RECORD_AUDIO)
+  }
+ }
+ DisposableEffect(Unit) { onDispose { voiceSession?.stop() } }
+
  var conversationId by remember{mutableStateOf(chatPrefs.getString("active_conversation_id",null)?:UUID.randomUUID().toString().also{chatPrefs.edit().putString("active_conversation_id",it).apply()})}
  val messages=remember(conversationId){mutableStateListOf<ChatLine>().apply{
   val saved=brain.chatMessages(conversationId)
@@ -77,35 +111,25 @@ class MainActivity:ComponentActivity(){
     Column(Modifier.fillMaxSize().padding(16.dp)){
      Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=14.dp)){Brand(52);Spacer(Modifier.width(12.dp));Column{Text("MUNYAR BRAIN",fontWeight=FontWeight.ExtraBold,fontSize=18.sp);Text("العقل المعرفي المستقل",color=Teal,fontSize=11.sp)}}
      Button(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply();page=0;scope.launch{drawer.close()}},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("محادثة جديدة")}
-     Text("مساحة العمل",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=20.dp,bottom=7.dp))
-     NavItem("المحادثة",Icons.Default.Chat,page==0){page=0;scope.launch{drawer.close()}}
-     NavItem("الذاكرة المعرفية",Icons.Default.Storage,page==1){page=1;scope.launch{drawer.close()}}
-     NavItem("سجل المساهمات",Icons.Default.FilterAlt,page==2){page=2;scope.launch{drawer.close()}}
-     NavItem("الخريطة الذهنية",Icons.Default.AccountTree,page==3){page=3;scope.launch{drawer.close()}}
-     NavItem("هوية العقل",Icons.Default.Psychology,page==4){page=4;scope.launch{drawer.close()}}
-     NavItem("التذكيرات والإشعارات",Icons.Default.NotificationsActive,false){scope.launch{drawer.close()}; context.startActivity(android.content.Intent(context, ReminderSettingsActivity::class.java))}
+     Text("طريقة التفاعل",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=22.dp,bottom=7.dp))
+     NavItem("المحادثة الصوتية",Icons.Default.GraphicEq,page==1){page=1;scope.launch{drawer.close()}}
+     NavItem("الدردشة النصية",Icons.Default.Chat,page==0){page=0;scope.launch{drawer.close()}}
      Spacer(Modifier.weight(1f));HorizontalDivider(color=Panel2)
-     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=14.dp)){Icon(Icons.Default.CloudDone,null,tint=Teal);Spacer(Modifier.width(8.dp));Column{Text("قاعدة معرفة متصلة",fontSize=13.sp);Text("Supabase + Wikipedia",fontSize=11.sp,color=Muted)}}
+     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=14.dp)){Icon(Icons.Default.CloudDone,null,tint=Teal);Spacer(Modifier.width(8.dp));Column{Text("المعرفة المشتركة",fontSize=13.sp);Text("متاحة أثناء المحادثة",fontSize=11.sp,color=Muted)}}
     }
    }
   }){
    Scaffold(containerColor=Night,topBar={
     CenterAlignedTopAppBar(
-     title={Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(page==0)"MUNYAR BRAIN" else listOf("","الذاكرة المعرفية","سجل المساهمات","الخريطة الذهنية","هوية العقل")[page],fontSize=17.sp,fontWeight=FontWeight.Bold);Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).background(if(web)Teal else Muted,CircleShape));Spacer(Modifier.width(5.dp));Text(if(web)"المعرفة المشتركة متصلة" else "المعرفة المشتركة + وضع محدود",fontSize=10.sp,color=Muted)}}},
+     title={Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(page==1)"MUNYAR BRAIN" else "الدردشة النصية",fontSize=17.sp,fontWeight=FontWeight.Bold);Text(if(page==1)"محادثة صوتية مباشرة" else "المعرفة المشتركة متاحة",fontSize=10.sp,color=Muted)}},
      navigationIcon={IconButton(onClick={scope.launch{drawer.open()}}){Icon(Icons.Default.Menu,"القائمة")}},
-     actions={IconButton(onClick={web=!web}){Icon(if(web)Icons.Default.Public else Icons.Default.CloudOff,"تبديل الإنترنت",tint=if(web)Teal else Muted)};IconButton(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply();page=0}){Icon(Icons.Default.EditNote,"محادثة جديدة")}},
+     actions={if(page==0) IconButton(onClick={conversationId=UUID.randomUUID().toString();chatPrefs.edit().putString("active_conversation_id",conversationId).apply()}){Icon(Icons.Default.EditNote,"محادثة جديدة")}},
      colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=Night,titleContentColor=Color.White,navigationIconContentColor=Color.White,actionIconContentColor=Color.White)
     )
    },bottomBar={
     if(page==0) Column(Modifier.fillMaxWidth().background(Night).navigationBarsPadding().imePadding().padding(horizontal=12.dp,vertical=8.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=5.dp,bottom=6.dp)){
-      AssistChip(onClick={draft="علّمني سؤال:  جواب: "},label={Text("علّمني سؤال وجواب")},leadingIcon={Icon(Icons.Default.Lightbulb,null,Modifier.size(16.dp))})
-      Spacer(Modifier.width(7.dp));AssistChip(onClick={web=true},label={Text("بحث الإنترنت")},leadingIcon={Icon(Icons.Default.TravelExplore,null,Modifier.size(16.dp))})
-      Spacer(Modifier.weight(1f));Text("مساهمات معرفية مشتركة",fontSize=10.sp,color=Muted)
-     }
      Row(verticalAlignment=Alignment.Bottom,modifier=Modifier.clip(RoundedCornerShape(25.dp)).background(Panel).padding(5.dp)){
-      IconButton(onClick={draft="علّمني سؤال:  جواب: "}){Icon(Icons.Default.Add,null,tint=Muted)}
-      OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("اسأل أو علّم MUNYAR...",fontSize=13.sp,color=Muted)},maxLines=5,shape=RoundedCornerShape(22.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Color.Transparent,unfocusedBorderColor=Color.Transparent,focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedTextColor=Color.White,unfocusedTextColor=Color.White,cursorColor=Blue))
+      OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("اكتب رسالتك إلى MUNYAR...",fontSize=13.sp,color=Muted)},maxLines=5,shape=RoundedCornerShape(22.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Color.Transparent,unfocusedBorderColor=Color.Transparent,focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedTextColor=Color.White,unfocusedTextColor=Color.White,cursorColor=Blue))
       IconButton(enabled=draft.isNotBlank()&&!busy,onClick={
        val prompt=draft.trim();messages.add(ChatLine(text=prompt,user=true));draft="";busy=true
        scope.launch{
@@ -158,15 +182,67 @@ class MainActivity:ComponentActivity(){
    }){pad->
     when(page){
      0->ChatBody(messages,busy,Modifier.padding(pad)){a->val ok=brain.learnExternal(a.title,a.summary,a.url,a.publisher,a.license);refresh++;messages.add(ChatLine(text=if(ok)"تم تسجيل المعلومة على هذا الجهاز مع مصدرها وترخيصها." else "لم تُحفظ: المعلومة مكررة أو لم تجتز فحص السلامة."))}
-     1->MemoryBody(facts,learned,total,Modifier.padding(pad))
-     2->FiltersBody(counts,Modifier.padding(pad))
-     3->MapBody(facts,Modifier.padding(pad))
-     else->IdentityBody(brain.identity(),Modifier.padding(pad))
+     else->VoiceHome(voiceActive,voiceStatus,{toggleVoice()},{page=0})
     }
    }
   }
  }
 }
+
+@Composable private fun VoiceHome(active:Boolean,status:String,onToggle:()->Unit,onTextChat:()->Unit) {
+ Column(
+  modifier=Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=24.dp, vertical=22.dp),
+  horizontalAlignment=Alignment.CenterHorizontally,
+  verticalArrangement=Arrangement.Center
+ ) {
+  Surface(color=Panel2,shape=RoundedCornerShape(30.dp)) {
+   Row(Modifier.padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+    Box(Modifier.size(7.dp).background(if(active)Teal else Muted,CircleShape))
+    Spacer(Modifier.width(8.dp))
+    Text(if(active)"MUNYAR LIVE" else "MUNYAR VOICE",fontSize=11.sp,color=Color.White,fontWeight=FontWeight.Bold)
+   }
+  }
+  Spacer(Modifier.height(28.dp))
+  Box(Modifier.size(230.dp),contentAlignment=Alignment.Center) {
+   Box(Modifier.size(224.dp).clip(CircleShape).background(Panel))
+   Box(Modifier.size(190.dp).clip(CircleShape).background(Panel2))
+   Box(Modifier.size(150.dp).clip(CircleShape).background(Blue),contentAlignment=Alignment.Center) {
+    Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size(72.dp))
+   }
+   if(active) {
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp).clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal=12.dp,vertical=5.dp)) {
+     Text("●  LIVE",color=Teal,fontSize=10.sp,fontWeight=FontWeight.Bold)
+    }
+   }
+  }
+  Spacer(Modifier.height(28.dp))
+  Text(if(active)"أنا أسمعك..." else "خلّينا نحكي",fontSize=27.sp,fontWeight=FontWeight.Bold,color=Color.White)
+  Spacer(Modifier.height(8.dp))
+  Text(if(active)"تحدث بشكل طبيعي، ويمكنك مقاطعتي في أي لحظة." else "محادثة صوتية مباشرة بصوت MUNYAR، دون تحويل كلامك إلى نص.",fontSize=14.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=21.sp)
+  Spacer(Modifier.height(22.dp))
+  Text(status,fontSize=12.sp,color=if(active)Teal else Muted,textAlign=TextAlign.Center)
+  Spacer(Modifier.height(22.dp))
+  FilledIconButton(
+   onClick=onToggle,
+   modifier=Modifier.size(76.dp),
+   shape=CircleShape,
+   colors=IconButtonDefaults.filledIconButtonColors(containerColor=if(active)Color(0xFFDA6675) else Blue,contentColor=Night)
+  ) {
+   Icon(if(active)Icons.Default.CallEnd else Icons.Default.Mic,contentDescription=if(active)"إنهاء المحادثة" else "ابدأ التحدث",modifier=Modifier.size(32.dp))
+  }
+  Spacer(Modifier.height(12.dp))
+  Text(if(active)"إنهاء المحادثة" else "ابدأ التحدث",fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)
+  Spacer(Modifier.height(28.dp))
+  TextButton(onClick=onTextChat) {
+   Icon(Icons.Default.ChatBubbleOutline,null,Modifier.size(17.dp))
+   Spacer(Modifier.width(8.dp))
+   Text("أفضل الكتابة؟ انتقل إلى الدردشة النصية")
+  }
+  Spacer(Modifier.height(18.dp))
+  Text("الصوت يُرسل مباشرة إلى محرك المحادثة الحية ولا يُنشأ تفريغ نصي داخل التطبيق.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=16.sp)
+ }
+}
+
 @Composable private fun Brand(size:Int){Box(Modifier.size(size.dp).clip(RoundedCornerShape((size/3).dp)).background(Blue),contentAlignment=Alignment.Center){Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size((size*.58f).dp))}}
 @Composable private fun NavItem(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,selected:Boolean,onClick:()->Unit){NavigationDrawerItem(label={Text(label,fontSize=14.sp)},selected=selected,onClick=onClick,icon={Icon(icon,null)},modifier=Modifier.padding(vertical=3.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Panel2,selectedTextColor=Color.White,selectedIconColor=Blue,unselectedTextColor=Muted,unselectedIconColor=Muted))}
 @Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier,onLearn:(OnlineKnowledge)->Unit){

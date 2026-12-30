@@ -43,10 +43,12 @@ class LocalAiEngine {
     suspend fun respond(prompt: String, onPartial: (String) -> Unit = {}): String {
         val activeConversation = checkNotNull(conversation) { "لم يتم تحميل نموذج الذكاء الاصطناعي بعد." }
         val answer = StringBuilder()
-        activeConversation.sendMessageAsync(prompt).collect { message ->
-            val text = message.text
-            if (text.isNotEmpty()) {
-                answer.append(text)
+        activeConversation.sendMessageStream(prompt).collect { message ->
+            // LiteRT-LM Message exposes its generated content through toString();
+            // the stream's terminal message may contain no content.
+            val chunk = message.toString()
+            if (chunk.isNotEmpty()) {
+                answer.append(chunk)
                 onPartial(answer.toString())
             }
         }

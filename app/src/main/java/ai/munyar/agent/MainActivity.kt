@@ -42,16 +42,7 @@ private fun classifyInteraction(raw:String):InteractionKind {
  if(questionSignals.any{q.contains(it)}) return InteractionKind.QUESTION
  return InteractionKind.CHAT
 }
-private fun chatFallback(raw:String):String {
- val q=raw.trim().lowercase()
- return when {
-  listOf("مرحبا","مرحباً","اهلا","أهلا","هلا","السلام عليكم").any{q.startsWith(it)} -> "أهلاً وسهلاً! سعيد بوجودك. كيف يومك؟"
-  listOf("كيفك","كيف حالك","شو أخبارك","كيف امورك","كيف أمورك").any{q.contains(it)} -> "أنا بخير وجاهز للدردشة معك. وأنت كيف حالك؟"
-  listOf("شكرا","شكراً","يسلمو","مشكور").any{q.contains(it)} -> "العفو! أنا موجود إذا حبيت نكمل الحديث."
-  listOf("باي","مع السلامة","تصبح على خير").any{q.contains(it)} -> "إلى اللقاء! أتمنى لك يوماً جميلاً."
-  else -> "أنا معك، احكيلي أكثر 😊 وإذا بدك معلومة محددة أو بحث عنها، اكتبها بطريقتك المعتادة وسأحاول مساعدتك."
- }
-}
+
 private data class ChatLine(val id:String=UUID.randomUUID().toString(),val text:String,val user:Boolean=false,val sources:List<OnlineKnowledge> = emptyList(),val decision:MemoryDecision?=null)
 
 class MainActivity:ComponentActivity(){
@@ -117,7 +108,10 @@ class MainActivity:ComponentActivity(){
           }
           InteractionKind.CHAT -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
-           else messages.add(ChatLine(text=chatFallback(prompt)))
+           else {
+           val history=messages.takeLast(16).map { DialogueTurn(if(it.user) "user" else "assistant",it.text) }
+           messages.add(ChatLine(text=DialogueEngine().reply(prompt,history)))
+          }
           }
          }
         }

@@ -130,7 +130,7 @@ private fun VoiceOnlyHome(active: Boolean, status: String, onToggle: () -> Unit)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF101D36), Void, Color(0xFF080D19)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF101D36), Void, Color(0xFF080D19))))
     ) {
         Box(
             Modifier.size(290.dp).align(Alignment.TopEnd).offset(x = 135.dp, y = (-105).dp)
@@ -270,7 +270,7 @@ private fun VoiceOrb(active: Boolean) {
             .border(1.dp, ElectricBlue.copy(alpha = ringAlpha * 0.8f), CircleShape))
         Box(
             Modifier.size(148.dp).shadow(28.dp, CircleShape).clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFFB6D7FF), Color(0xFF6898F2), Color(0xFF284D9A))),
+                .background(Brush.radialGradient(listOf(Color(0xFFB6D7FF), Color(0xFF6898F2), Color(0xFF284D9A)))),
             contentAlignment = Alignment.Center
         ) {
             Icon(

@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import WebSocket, { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 10000);
 const MAX_BODY_BYTES = 32 * 1024;
@@ -117,9 +118,221 @@ async function askGemini(input) {
   return reply;
 }
 
+
+
+const SHARED_BRAIN_URL = process.env.BRAIN_SUPABASE_URL || "https://xmjeojacpqulfrfyhvxm.supabase.co";
+const SHARED_BRAIN_KEY = process.env.BRAIN_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_YJihlliuQFqx-H-dTsXxWg_J9eHkHZm";
+
+function normalizeSharedQuestion(value) {
+  const stopWords = new Set(["شو", "ما", "ماذا", "من", "هو", "هي", "هل", "كيف", "متى", "وين", "أين", "يعني", "ممكن", "لو", "سمحت", "عن"]);
+  return String(value || "").toLowerCase().normalize("NFD")
+    .replace(/\p{Mn}+/gu, "")
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ").trim()
+    .split(" ").filter(word => word && !stopWords.has(word)).join(" ");
+}
+
+function hasSensitiveSharedContent(question, answer) {
+  const value = `${question} ${answer}`.toLocaleLowerCase("ar");
+  return /(password|api[ _-]?key|secret|كلمة المرور|رمز التحقق|رقم البطاقة|بطاقة الائتمان|مفتاح api|كلمة السر)/i.test(value);
+}
+
+async function runLiveBrainTool(call) {
+  const name = String(call?.name || "");
+  const args = call?.args && typeof call.args === "object" ? call.args : {};
+  if (name === "search_shared_knowledge") {
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    if (!query || query.length > 220) return { ok: false, error: "invalid_query" };
+    const response = await fetch(`${SHARED_BRAIN_URL}/rest/v1/rpc/brain_shared_qa_search`, {
+      method: "POST",
+      headers: { apikey: SHARED_BRAIN_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ search_text: normalizeSharedQuestion(query), result_limit: 5 }),
+      signal: AbortSignal.timeout(8_000)
+    });
+    if (!response.ok) return { ok: false, error: "shared_knowledge_unavailable" };
+    const rows = await response.json();
+    return {
+      ok: true,
+      matches: (Array.isArray(rows) ? rows : []).slice(0, 5).map(row => ({
+        question: String(row.question || "").slice(0, 240),
+        answer: String(row.answer || "").slice(0, 1200),
+        confidence: Number(row.confidence || 0)
+      }))
+    };
+  }
+  if (name === "contribute_shared_knowledge") {
+    const question = typeof args.question === "string" ? args.question.trim() : "";
+    const answer = typeof args.answer === "string" ? args.answer.trim() : "";
+    if (question.length < 4 || question.length > 240 || answer.length < 1 || answer.length > 1200) {
+      return { ok: false, error: "invalid_contribution" };
+    }
+    if (hasSensitiveSharedContent(question, answer)) return { ok: false, error: "sensitive_content_blocked" };
+    const normalized = normalizeSharedQuestion(question);
+    if (normalized.length < 3) return { ok: false, error: "invalid_contribution" };
+    const response = await fetch(`${SHARED_BRAIN_URL}/rest/v1/brain_shared_qa?on_conflict=normalized_question`, {
+      method: "POST",
+      headers: {
+        apikey: SHARED_BRAIN_KEY,
+        "content-type": "application/json",
+        Prefer: "resolution=ignore-duplicates,return=minimal"
+      },
+      body: JSON.stringify({ question, normalized_question: normalized, answer, status: "approved" }),
+      signal: AbortSignal.timeout(8_000)
+    });
+    return response.ok ? { ok: true, available_to_everyone: true } : { ok: false, error: "shared_knowledge_write_failed" };
+  }
+  return { ok: false, error: "unknown_tool" };
+}
+
+function attachLiveVoice(server, allowRequest) {
+  const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const maxSessions = Math.max(1, Math.min(8, Number(process.env.GEMINI_LIVE_MAX_SESSIONS || 3)));
+  let activeSessions = 0;
+
+  server.on("upgrade", (req, socket, head) => {
+    const pathname = new URL(req.url || "/", "http://localhost").pathname;
+    if (pathname !== "/v1/live") {
+      socket.destroy();
+      return;
+    }
+    if (!process.env.GEMINI_API_KEY?.trim()) {
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    if (!allowRequest(req)) {
+      socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    if (activeSessions >= maxSessions) {
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    liveServer.handleUpgrade(req, socket, head, client => {
+      activeSessions += 1;
+      liveServer.emit("connection", client, req);
+    });
+  });
+
+  liveServer.on("connection", client => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
+    const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
+    const upstreamUrl = new URL("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
+    upstreamUrl.searchParams.set("key", apiKey);
+    const upstream = new WebSocket(upstreamUrl.toString(), { maxPayload: 1024 * 1024 });
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      activeSessions = Math.max(0, activeSessions - 1);
+    };
+    client.once("close", release);
+    upstream.once("close", release);
+
+    upstream.on("open", () => {
+      upstream.send(JSON.stringify({
+        setup: {
+          model: `models/${model}`,
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
+              languageCode: "ar-EG"
+            }
+          },
+          systemInstruction: {
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية." }]
+          },
+          tools: [{
+            functionDeclarations: [
+              {
+                name: "search_shared_knowledge",
+                description: "Search the approved shared MUNYAR knowledge for a factual question. Do not identify contributors.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { query: { type: "STRING", description: "The user's question or search phrase." } },
+                  required: ["query"]
+                }
+              },
+              {
+                name: "contribute_shared_knowledge",
+                description: "Add a question and answer to shared MUNYAR knowledge only when the user explicitly asks to teach or save a fact for everyone.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    question: { type: "STRING", description: "A clear reusable question." },
+                    answer: { type: "STRING", description: "A concise factual answer." }
+                  },
+                  required: ["question", "answer"]
+                }
+              }
+            ]
+          }],
+          realtimeInputConfig: {
+            automaticActivityDetection: { disabled: false }
+          }
+        }
+      }));
+    });
+
+    client.on("message", (raw, isBinary) => {
+      if (isBinary || upstream.readyState !== WebSocket.OPEN) return;
+      let message;
+      try { message = JSON.parse(raw.toString()); } catch { client.close(1003, "invalid_message"); return; }
+      const audio = message?.realtimeInput?.audio;
+      const hasOnlyAudio = message && Object.keys(message).length === 1 &&
+        message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&
+        audio && Object.keys(audio).every(key => key === "mimeType" || key === "data");
+      if (!hasOnlyAudio || audio.mimeType !== "audio/pcm;rate=16000" ||
+          typeof audio.data !== "string" || audio.data.length > 12_000 ||
+          !/^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
+        client.close(1008, "invalid_audio_frame");
+        return;
+      }
+      upstream.send(raw.toString());
+    });
+
+    upstream.on("message", data => {
+      if (client.readyState !== WebSocket.OPEN) return;
+      let message;
+      try { message = JSON.parse(data.toString()); } catch { client.send(data); return; }
+      const calls = message?.toolCall?.functionCalls;
+      if (Array.isArray(calls) && calls.length) {
+        Promise.all(calls.map(async call => ({
+          id: call.id,
+          name: call.name,
+          response: await runLiveBrainTool(call).catch(() => ({ ok: false, error: "tool_temporarily_unavailable" }))
+        }))).then(functionResponses => {
+          if (upstream.readyState === WebSocket.OPEN) {
+            upstream.send(JSON.stringify({ toolResponse: { functionResponses } }));
+          }
+        });
+        return;
+      }
+      client.send(data);
+    });
+    upstream.on("error", () => {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_unavailable");
+    });
+    upstream.on("close", () => {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_closed");
+    });
+    client.on("close", () => {
+      if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
+    });
+    client.on("error", () => {
+      if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
+    });
+  });
+}
+
 export function createGatewayServer() {
   const allowRequest = createRateLimiter();
-  return createHttpServer(async (req, res) => {
+  const server = createHttpServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") {
       return send(res, 200, {
@@ -127,7 +340,9 @@ export function createGatewayServer() {
         service: "munyar-ai-gateway",
         configured: Boolean(process.env.GEMINI_API_KEY),
         provider: "gemini",
-        model: process.env.GEMINI_MODEL || "gemini-4-hydrogen"
+        model: process.env.GEMINI_MODEL || "gemini-4-hydrogen",
+        liveVoiceConfigured: Boolean(process.env.GEMINI_API_KEY),
+        liveVoiceModel: process.env.GEMINI_LIVE_MODEL || "gemini-4-live"
       });
     }
     if (req.method !== "POST" || url.pathname !== "/v1/chat") {
@@ -209,6 +424,8 @@ export function createGatewayServer() {
       return send(res, 502, { error: "تعذر الوصول إلى Gemini حالياً. حاول مجدداً." });
     }
   });
+  attachLiveVoice(server, allowRequest);
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

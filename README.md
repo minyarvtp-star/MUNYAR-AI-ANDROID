@@ -1,48 +1,45 @@
-# MUNYAR AI for Android
+# MUNYAR BRAIN — Voice-first Android
 
-Native Android AI-agent project built with Kotlin and Jetpack Compose.
+MUNYAR BRAIN is a voice-native conversational assistant. The user interface is intentionally voice-only: there is no text composer, text-chat destination, transcript view, or fallback text conversation.
 
-## Product direction
+## Product experience
 
-End users do not enter provider API keys or select AI vendors. The Android app talks to the MUNYAR AI gateway. The gateway owns the Gemini credential and model configuration.
+- One focused home screen with a branded live-audio orb, session status, and one primary start/stop control.
+- Arabic-first, RTL-friendly visual system built with Kotlin, Jetpack Compose, and Material 3.
+- Natural spoken conversation, follow-up questions, discussion, interruption/barge-in, and spoken responses.
+- The microphone permission is requested only when the user starts a voice session.
+- The app does not run Android SpeechRecognizer or Android TextToSpeech and does not create or persist a conversation transcript.
+- Audio is streamed directly to the configured live speech model and returned audio is played through Android AudioTrack.
 
-## Android
+## Voice architecture
 
-- Minimum Android: 8.0 (API 26)
-- Target SDK: 35
-- Kotlin + Jetpack Compose
-- HTTPS-only gateway communication
-- No provider credentials embedded in the APK
+1. Android AudioRecord captures mono PCM16 audio at 16 kHz.
+2. OkHttp WebSocket streams audio frames to the MUNYAR gateway at /v1/live.
+3. The gateway proxies the session to the configured Gemini Live model using a server-side API key.
+4. Model audio output (PCM16 at 24 kHz) is streamed back and played by Android AudioTrack.
+5. Voice function calls can search the shared knowledge base or publish an explicitly requested contribution.
 
-## Gemini gateway
+No provider secret is embedded in the APK. The gateway owns GEMINI_API_KEY, GEMINI_LIVE_MODEL, and GEMINI_LIVE_VOICE. Provider quotas and availability apply; the app does not promise unlimited free usage.
 
-The deployed gateway is:
+## Shared knowledge
 
-- Base URL: `https://munyar-ai-api.onrender.com`
-- Chat: `POST /v1/chat`
-- Health: `GET /health`
-- Provider: Google Gemini
-- Model: `gemini-4-hydrogen`
-- API: Gemini Interactions API
-- Privacy: requests use `store: false` by default
+- The voice agent can search shared approved Q&A before answering knowledge questions.
+- It can add a valid contribution immediately when a user explicitly asks to teach/share it.
+- Responses do not identify contributors.
+- Basic sensitive-data checks are applied. Do not submit passwords, access tokens, financial details, or other confidential data.
+- Contributions from users may be inappropriate or inaccurate; project owners are not responsible for user-submitted material.
 
-Configure `GEMINI_API_KEY`, `GEMINI_MODEL`, and optionally `GEMINI_INTERACTIONS_URL` only in Render's environment settings. Never commit credentials or embed them in the Android app.
+## Build and verification
 
-## Privacy and release restrictions
+- Android min SDK 26, target SDK 35, JDK 17.
+- gradle testDebugUnitTest
+- gradle assembleDebug
 
-See [PRIVACY.md](PRIVACY.md). The current free Gemini API quota may be used by Google to improve its services and may be reviewed by humans. Do not send sensitive or confidential content. Google's Gemini API terms restrict use to professional/business purposes and prohibit API clients directed to or likely to be accessed by people under 18. The in-app adult/professional confirmation is self-attestation only. Confirm the intended audience and terms compliance before public release.
+CI creates a debug-signed APK for installation and testing. It is not a Play Store release signature.
 
-## Android permissions and automation
+## Known release gates
 
-Microphone, screen capture, and accessibility automation are separate opt-in capabilities. Android requires explicit runtime/system consent. The app must request permissions in context and must not bypass OS controls. These capabilities are not advertised as complete until their Android services and end-to-end tests are implemented.
-
-## Build and tests
-
-```bash
-cd server
-npm test
-npm run check
-cd ..
-gradle testDebugUnitTest
-gradle assembleDebug
-```
+- A successful CI build verifies source compilation, unit tests, APK generation, and debug signature only.
+- A real upstream Gemini Live handshake and two-way audio test still require a configured provider key and a deployed gateway.
+- Microphone routing, speaker playback, echo cancellation, interruptions, network recovery, and long-session behavior must be verified on physical Android devices before production release.
+- Provider usage is subject to the selected model's current quotas and terms.

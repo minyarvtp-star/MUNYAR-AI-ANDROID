@@ -1,249 +1,319 @@
 package ai.munyar.agent
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+
+private val Void = Color(0xFF070B14)
+private val ElectricBlue = Color(0xFF78A6FF)
+private val Ice = Color(0xFFB8D7FF)
+private val Aqua = Color(0xFF5DE4D0)
+private val SoftText = Color(0xFF9AAAC2)
+private val CardDark = Color(0xFF111D31)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            val vm: MunyarAiViewModel = viewModel()
-            val state by vm.uiState.collectAsStateWithLifecycle()
-            MunyarAiScreen(state = state, onDraftChange = vm::updateDraft, onSend = vm::sendMessage, onNewChat = vm::newChat)
-        }
+        setContent { MunyarVoiceApp() }
     }
 }
 
 @Composable
-private fun MunyarAiScreen(
-    state: MunyarAiUiState,
-    onDraftChange: (String) -> Unit,
-    onSend: () -> Unit,
-    onNewChat: () -> Unit
-) {
-    val colors = darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF7C9CFF),
-        secondary = androidx.compose.ui.graphics.Color(0xFF53D6C8),
-        background = androidx.compose.ui.graphics.Color(0xFF080D18),
-        surface = androidx.compose.ui.graphics.Color(0xFF111A2A),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF19263B)
-    )
-    var showUseNotice by remember { mutableStateOf(true) }
-    var confirmedAdultProfessionalUse by remember { mutableStateOf(false) }
-    MaterialTheme(colorScheme = colors) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
-                    Column(
-                        Modifier.fillMaxWidth().navigationBarsPadding()
-                            .imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = state.draft,
-                            onValueChange = onDraftChange,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !state.isSending,
-                            placeholder = { Text("اكتب ما تريد من MUNYAR AI...") },
-                            minLines = 1,
-                            maxLines = 5,
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                        Button(
-                            onClick = onSend,
-                            enabled = !state.isSending && state.draft.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            if (state.isSending) {
-                                CircularProgressIndicator(
-                                    Modifier.size(19.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text("جارٍ التفكير...")
-                            } else {
-                                Text("إرسال إلى MUNYAR AI", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-        ) { insets ->
-            Column(
-                Modifier.fillMaxSize().padding(insets),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("M", color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("MUNYAR AI", style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold)
-                        Text("مساعدك الذكي على أندرويد",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Text("HYDROGEN", Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(onClick = onNewChat, enabled = !state.isSending) {
-                            Text("محادثة جديدة", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
+private fun MunyarVoiceApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var voiceActive by remember { mutableStateOf(false) }
+    var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
+    var inputLevel by remember { mutableFloatStateOf(0f) }
+    var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
 
-                Card(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("ذكاء واحد. إمكانيات أوسع.", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold)
-                        Text(
-                            "لا مفاتيح API ولا اختيار مزوّد. يتولى الخادم الآمن الاتصال بـ Gemini وإدارة الطلبات.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(7.dp).background(
-                        if (state.isSending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                        CircleShape
-                    ))
-                    Spacer(Modifier.width(8.dp))
-                    Text(state.status, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                if (state.messages.isEmpty()) {
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("مرحباً بك في MUNYAR AI",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(10.dp))
-                        Text("اكتب سؤالك أو المهمة التي تريد المساعدة فيها، وسيجيبك Gemini 4 Hydrogen.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center)
-                    }
-                } else {
-                    LazyColumn(
-                        Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(state.messages, key = { it.id }) { message ->
-                            MessageBubble(message)
-                        }
-                    }
-                }
-            }
-        }
-        if (showUseNotice) {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text("تنبيه قبل استخدام MUNYAR AI") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("يرسل التطبيق رسائلك إلى Google Gemini لمعالجتها. عند استخدام الحصة المجانية، قد تستخدم Google المدخلات والردود لتحسين خدماتها، وقد يراجعها مختصون.")
-                        Text("لا ترسل كلمات مرور أو معلومات شخصية أو سرية. اختيار store=false يمنع حفظ سجل التفاعل لدى واجهة Gemini، لكنه لا يلغي شروط معالجة بيانات الحصة المجانية.")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = confirmedAdultProfessionalUse,
-                                onCheckedChange = { confirmedAdultProfessionalUse = it }
-                            )
-                            Text("أؤكد أن عمري 18 عاماً أو أكثر، وأن استخدامي مهني أو تجاري.")
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { showUseNotice = false },
-                        enabled = confirmedAdultProfessionalUse
-                    ) { Text("أوافق وأتابع") }
-                }
-            )
-        }
+    fun beginVoice() {
+        if (voiceActive) return
+        val session = LiveVoiceSession(
+            context = context,
+            onStatus = { status ->
+                voiceStatus = status
+                if (status.contains("انتهت") || status.contains("متوقفة")) voiceActive = false
+            },
+            onError = { error ->
+                voiceStatus = error
+                voiceActive = false
+            },
+            onAudioLevel = { inputLevel = it }
+        )
+        voiceSession = session
+        voiceActive = true
+        voiceStatus = "جارٍ فتح قناة الصوت الآمن..."
+        session.connect()
     }
-}
 
-@Composable
-private fun MessageBubble(message: ChatMessage) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End
-    ) {
-        Card(
-            Modifier.fillMaxWidth(0.92f),
-            shape = RoundedCornerShape(
-                topStart = 20.dp, topEnd = 20.dp,
-                bottomEnd = if (message.fromAssistant) 20.dp else 5.dp,
-                bottomStart = if (message.fromAssistant) 5.dp else 20.dp
-            ),
-            colors = CardDefaults.cardColors(
-                containerColor = if (message.fromAssistant)
-                    MaterialTheme.colorScheme.surfaceVariant
-                else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-            )
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) beginVoice()
+        else voiceStatus = "اسمح بالوصول إلى الميكروفون لتبدأ المحادثة."
+    }
+
+    fun toggleVoice() {
+        if (voiceActive) {
+            voiceSession?.stop()
+            voiceSession = null
+            voiceActive = false
+            inputLevel = 0f
+            voiceStatus = "انتهت الجلسة الصوتية"
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
         ) {
-            Column(Modifier.padding(15.dp)) {
-                Text(
-                    if (message.fromAssistant) "MUNYAR AI" else "أنت",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (message.fromAssistant) MaterialTheme.colorScheme.secondary
-                    else MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+            beginVoice()
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceSession?.stop()
+            voiceSession = null
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = ElectricBlue,
+            secondary = Aqua,
+            background = Void,
+            surface = CardDark,
+            onBackground = Color.White,
+            onSurface = Color.White
+        )
+    ) {
+        VoiceOnlyHome(active = voiceActive, status = voiceStatus, inputLevel = inputLevel) { toggleVoice() }
+    }
+}
+
+@Composable
+private fun VoiceOnlyHome(active: Boolean, status: String, inputLevel: Float, onToggle: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF101D36), Void, Color(0xFF080D19))))
+    ) {
+        Box(
+            Modifier.size(290.dp).align(Alignment.TopEnd).offset(x = 135.dp, y = (-105).dp)
+                .background(Brush.radialGradient(listOf(Color(0x333B82F6), Color.Transparent)), CircleShape)
+        )
+        Box(
+            Modifier.size(260.dp).align(Alignment.BottomStart).offset(x = (-130).dp, y = 95.dp)
+                .background(Brush.radialGradient(listOf(Color(0x225DE4D0), Color.Transparent)), CircleShape)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().statusBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 15.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            BrandHeader(active)
+            Spacer(Modifier.height(24.dp))
+
+            Surface(
+                color = Color(0xFF17243A),
+                shape = RoundedCornerShape(30.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x334E78B8))
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (active) Aqua else ElectricBlue))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (active) "LIVE VOICE SESSION" else "VOICE INTELLIGENCE",
+                        color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            VoiceOrb(active, inputLevel)
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                if (active) "أنا معك، تفضّل." else "خلّينا نحكي.",
+                color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (active) "تحدث بطبيعتك. اسأل، ناقش، قاطعني أو غيّر الموضوع في أي لحظة."
+                else "فكّر بصوتك، اسأل بحرية، واكتشف المعرفة في حوار طبيعي مباشر.",
+                color = SoftText, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 310.dp)
+            )
+
+            Spacer(Modifier.height(18.dp))
+            Text(
+                status, color = if (active) Aqua else SoftText, fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(20.dp))
+
+            Button(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp).height(62.dp)
+                    .shadow(if (active) 0.dp else 18.dp, RoundedCornerShape(22.dp)),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (active) Color(0xFFB94F62) else ElectricBlue,
+                    contentColor = if (active) Color.White else Color(0xFF07101E)
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(message.text, style = MaterialTheme.typography.bodyLarge)
+            ) {
+                Icon(if (active) Icons.Default.CallEnd else Icons.Default.Mic, null, modifier = Modifier.size(23.dp))
+                Spacer(Modifier.width(11.dp))
+                Text(if (active) "إنهاء المحادثة" else "ابدأ المحادثة الصوتية", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(18.dp))
+            FeatureStrip()
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.Lock, null, tint = Aqua, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("الصوت مباشر — لا تُنشأ محادثة نصية أو نسخة تفريغ", color = SoftText, fontSize = 10.sp, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "يُرسل الصوت إلى مزوّد المعالجة الصوتية لتوليد الرد. لا ترسل كلمات مرور أو بيانات شديدة الحساسية.",
+                color = Color(0xFF75849B), fontSize = 10.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(9.dp))
+            Text(
+                "تنويه: قد تتضمن المعرفة مساهمات من مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة ناتجة عنها.",
+                color = Color(0xFF75849B), fontSize = 10.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun BrandHeader(active: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(ElectricBlue, Color(0xFF4D6FE8)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Hub, null, tint = Color(0xFF07101E), modifier = Modifier.size(25.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column {
+            Text("MUNYAR", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.1.sp)
+            Text("B R A I N", color = Aqua, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.2.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text("VOICE FIRST", color = Ice, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text(if (active) "متصل الآن" else "جاهز لك", color = SoftText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun VoiceOrb(active: Boolean, inputLevel: Float) {
+    val transition = rememberInfiniteTransition(label = "munyar-orb")
+    val pulse by transition.animateFloat(
+        initialValue = 0.96f, targetValue = if (active) 1.08f + inputLevel * 0.07f else 1.025f,
+        animationSpec = infiniteRepeatable(tween(if (active) 850 else 1900), RepeatMode.Reverse),
+        label = "orb-pulse"
+    )
+    val ringAlpha by transition.animateFloat(
+        initialValue = 0.24f, targetValue = if (active) (0.48f + inputLevel * 0.38f).coerceAtMost(0.9f) else 0.38f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "ring-alpha"
+    )
+
+    Box(Modifier.size(236.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(226.dp).graphicsLayer(scaleX = pulse, scaleY = pulse)
+            .border(1.dp, Aqua.copy(alpha = ringAlpha), CircleShape))
+        Box(Modifier.size(184.dp).graphicsLayer(scaleX = 1.02f / pulse, scaleY = 1.02f / pulse)
+            .border(1.dp, ElectricBlue.copy(alpha = ringAlpha * 0.8f), CircleShape))
+        Box(
+            Modifier.size(148.dp).shadow(28.dp, CircleShape).clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFFB6D7FF), Color(0xFF6898F2), Color(0xFF284D9A)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (active) Icons.Default.GraphicEq else Icons.Default.Hub, null,
+                tint = Color(0xFF07101E), modifier = Modifier.size(64.dp)
+            )
+        }
+        if (active) {
+            Surface(
+                Modifier.align(Alignment.BottomCenter), color = Color(0xFF102A35), shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x665DE4D0))
+            ) {
+                Text("●  LIVE", Modifier.padding(horizontal = 13.dp, vertical = 5.dp), color = Aqua,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun FeatureStrip() {
+    Row(
+        Modifier.fillMaxWidth().widthIn(max = 340.dp).clip(RoundedCornerShape(18.dp))
+            .background(Color(0x99111D31)).border(1.dp, Color(0x222D496C), RoundedCornerShape(18.dp))
+            .padding(horizontal = 8.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
+    ) {
+        FeatureLabel("حوار طبيعي", "صوت ↔ صوت")
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        FeatureLabel("ذاكرة مشتركة", "تعلّم بالصوت")
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        FeatureLabel("مقاطعة فورية", "تفاعل مباشر")
+    }
+}
+
+@Composable
+private fun FeatureLabel(title: String, subtitle: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(3.dp))
+        Text(subtitle, color = SoftText, fontSize = 9.sp)
     }
 }

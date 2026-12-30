@@ -105,6 +105,7 @@ private fun MunyarVoiceApp() {
             addAction(VoiceForegroundService.EVENT_STOPPED)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_QUERY))
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
 
@@ -163,7 +164,9 @@ private fun MunyarVoiceApp() {
     }
 
     fun chooseBluetooth() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        if (!voiceActive) {
+            voiceStatus = "ابدأ الجلسة الصوتية أولاً ثم اختر سماعة Bluetooth."
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) {
             bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)

@@ -23,8 +23,12 @@ class MunyarAccessibilityService : AccessibilityService() {
 
     fun isCurrentScreenSafe(): Boolean {
         val root = rootInActiveWindow ?: return false
-        return try { isAllowedRoot(root) && !containsSensitiveContent(root, 0) }
-        finally { root.recycle() }
+        return try {
+            val packageName = root.packageName?.toString().orEmpty().lowercase()
+            val highRiskApp = listOf("bank", "wallet", "payment", "finance", "crypto", "paypal",
+                "venmo", "revolut", "wise", "zelle", "paytm", "mada", "cash").any(packageName::contains)
+            isAllowedRoot(root) && !highRiskApp && !containsSensitiveContent(root, 0)
+        } finally { root.recycle() }
     }
 
     fun visibleSummary(): String {

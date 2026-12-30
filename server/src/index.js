@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, type_into_focused_field, scroll_visible_screen. UI actions work with the current foreground app after the user enables Accessibility. Inspect the screen before choosing each next action. Do not type into password, OTP, payment, or financial fields. Never send, publish, purchase, delete, or make calls without a dedicated confirmation step.",
+                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, type_into_focused_field, scroll_visible_screen, press_back, go_home. UI actions work with the current foreground app after the user enables Accessibility. Inspect the screen before choosing each next action. Do not type into password, OTP, payment, or financial fields. Never send, publish, purchase, delete, or make calls without a dedicated confirmation step.",
                 parameters: {
                   type: "OBJECT",
                   properties: {

@@ -39,4 +39,16 @@ class LearnedQaEngineTest {
     @Test fun rejectsIncompleteTeaching() {
         assertNull(LearnedQaEngine.parseTeaching("علّمني سؤال: ما عاصمة الأردن؟"))
     }
+    @Test fun recognizesUnvowelledAndEnglishTeachingPrefixes() {
+        assertTrue(LearnedQaEngine.isTeachingCommand("علمني سؤال: ما عاصمة الأردن؟ جواب: عمّان"))
+        assertTrue(LearnedQaEngine.isTeachingCommand("LEARN: What is 2 + 2? | 4"))
+        assertFalse(LearnedQaEngine.isTeachingCommand("ما عاصمة الأردن؟"))
+    }
+
+    @Test fun parsesEnglishPrefixWithoutCaseMismatch() {
+        val parsed = LearnedQaEngine.parseTeaching("LEARN: What is 2 + 2? | 4")
+        assertEquals("What is 2 + 2", parsed?.first)
+        assertEquals("4", parsed?.second)
+    }
+
 }

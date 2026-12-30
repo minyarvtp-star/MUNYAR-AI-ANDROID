@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -189,7 +191,7 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun VoiceHome(active:Boolean,status:String,onToggle:()->Unit,onTextChat:()->Unit) {
  Column(
-  modifier=Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=24.dp, vertical=22.dp),
+  modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal=24.dp, vertical=18.dp),
   horizontalAlignment=Alignment.CenterHorizontally,
   verticalArrangement=Arrangement.Center
  ) {
@@ -203,9 +205,9 @@ class MainActivity:ComponentActivity(){
   Spacer(Modifier.height(28.dp))
   Box(Modifier.size(230.dp),contentAlignment=Alignment.Center) {
    Box(Modifier.size(224.dp).clip(CircleShape).background(Panel))
-   Box(Modifier.size(190.dp).clip(CircleShape).background(Panel2))
-   Box(Modifier.size(150.dp).clip(CircleShape).background(Blue),contentAlignment=Alignment.Center) {
-    Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size(72.dp))
+   Box(Modifier.size(166.dp).clip(CircleShape).background(Panel2))
+   Box(Modifier.size(130.dp).clip(CircleShape).background(Blue),contentAlignment=Alignment.Center) {
+    Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size(62.dp))
    }
    if(active) {
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp).clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal=12.dp,vertical=5.dp)) {

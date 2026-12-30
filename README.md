@@ -1,39 +1,45 @@
-# MUNYAR BRAIN — Android
+# MUNYAR BRAIN — Voice-first Android
 
-MUNYAR BRAIN is a local-first knowledge assistant with a premium Arabic-first chat interface. It combines persistent on-device memory, a shared PostgreSQL knowledge graph, and online open-reference lookup. Its core answer path is deterministic and does not require a generative AI provider, model download, or provider API key.
+MUNYAR BRAIN is a voice-native conversational assistant. The user interface is intentionally voice-only: there is no text composer, text-chat destination, transcript view, or fallback text conversation.
 
-## Experience
-- ChatGPT-inspired conversation layout, navigation drawer, new-chat action, message composer, and source cards.
-- Arabic RTL-friendly Material 3 interface with a custom MUNYAR identity.
-- Memory, learning filters, knowledge map, and immutable project identity screens.
-- Online search can be enabled or disabled from the top bar.
+## Product experience
 
-## Knowledge architecture
-- Local SQLite memory retains user-taught facts between launches.
-- Supabase/PostgreSQL stores shared concepts, subject-predicate-object relations, and source attribution.
-- Full-text search and trigram indexing power the shared graph lookup.
-- If local and shared memory cannot answer, the app searches Wikipedia's public API and shows source links.
-- Users explicitly choose whether to save a found result into local memory; source URL, publisher, and license are retained in its provenance string.
-- Every candidate still passes the LEARN / IGNORE / REVIEW gate.
-- The project identity is stored separately from acquired knowledge.
+- One focused home screen with a branded live-audio orb, session status, and one primary start/stop control.
+- Arabic-first, RTL-friendly visual system built with Kotlin, Jetpack Compose, and Material 3.
+- Natural spoken conversation, follow-up questions, discussion, interruption/barge-in, and spoken responses.
+- The microphone permission is requested only when the user starts a voice session.
+- The app does not run Android SpeechRecognizer or Android TextToSpeech and does not create or persist a conversation transcript.
+- Audio is streamed directly to the configured live speech model and returned audio is played through Android AudioTrack.
 
-## Shared database
-The current Supabase project is shared with another app. MUNYAR BRAIN uses additive `brain_*` tables only and does not alter existing game tables:
-- `brain_sources`
-- `brain_concepts`
-- `brain_relations`
-- `brain_core_identity`
+## Voice architecture
 
-All tables have RLS enabled. Public clients can read approved knowledge and fixed identity only. Client-side writes to the shared corpus are denied; shared facts require trusted curation. See [database architecture](docs/BRAIN_DATABASE.md).
+1. Android AudioRecord captures mono PCM16 audio at 16 kHz.
+2. OkHttp WebSocket streams audio frames to the MUNYAR gateway at /v1/live.
+3. The gateway proxies the session to the configured Gemini Live model using a server-side API key.
+4. Model audio output (PCM16 at 24 kHz) is streamed back and played by Android AudioTrack.
+5. Voice function calls can search the shared knowledge base or publish an explicitly requested contribution.
 
-The first curated seed includes Arabic astronomy facts attributed to NASA pages. The shared database is deliberately not filled with unreviewed bulk data. It can grow incrementally through attributed and reviewed imports.
+No provider secret is embedded in the APK. The gateway owns GEMINI_API_KEY, GEMINI_LIVE_MODEL, and GEMINI_LIVE_VOICE. Provider quotas and availability apply; the app does not promise unlimited free usage.
 
-## Build
+## Shared knowledge
+
+- The voice agent can search shared approved Q&A before answering knowledge questions.
+- It can add a valid contribution immediately when a user explicitly asks to teach/share it.
+- Responses do not identify contributors.
+- Basic sensitive-data checks are applied. Do not submit passwords, access tokens, financial details, or other confidential data.
+- Contributions from users may be inappropriate or inaccurate; project owners are not responsible for user-submitted material.
+
+## Build and verification
+
 - Android min SDK 26, target SDK 35, JDK 17.
-- `gradle testDebugUnitTest`
-- `gradle assembleDebug`
+- gradle testDebugUnitTest
+- gradle assembleDebug
 
-The CI Debug APK is automatically debug-signed for installation/testing; it is not a Play Store release signature.
+CI creates a debug-signed APK for installation and testing. It is not a Play Store release signature.
 
-## Honest current limits
-This is not a general-purpose language model and does not yet match ChatGPT's generative reasoning, coding, image understanding, or broad conversation abilities. Online lookup currently uses the shared knowledge graph and Wikipedia API. The shared graph search is lexical/full-text, not semantic embedding search. User learning remains on-device; cloud submission/moderation, conversation sync, richer source ingestion, contradiction resolution, and broad Arabic language understanding are future milestones.
+## Known release gates
+
+- A successful CI build verifies source compilation, unit tests, APK generation, and debug signature only.
+- A real upstream Gemini Live handshake and two-way audio test still require a configured provider key and a deployed gateway.
+- Microphone routing, speaker playback, echo cancellation, interruptions, network recovery, and long-session behavior must be verified on physical Android devices before production release.
+- Provider usage is subject to the selected model's current quotas and terms.

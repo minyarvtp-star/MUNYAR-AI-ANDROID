@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.provider.AlarmClock
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import org.json.JSONObject
@@ -40,6 +41,10 @@ class PhoneActionExecutor(context: Context) {
             "open_phone_app" -> openApp(args.optString("app_name"))
             "search_web" -> searchWeb(args.optString("query"))
             "open_device_settings" -> openSettings()
+            "set_alarm" -> setAlarm(args)
+            "set_timer" -> setTimer(args)
+            "open_dialer" -> openDialer(args.optString("phone_number"))
+            "navigate_to_place" -> navigateToPlace(args.optString("place"))
             else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")
         }
     }
@@ -86,6 +91,62 @@ class PhoneActionExecutor(context: Context) {
             result(true, "settings_opened", "تم فتح إعدادات الهاتف.")
         } catch (_: Exception) {
             result(false, "settings_unavailable", "تعذر فتح إعدادات الهاتف.")
+        }
+    }
+
+    private fun setAlarm(args: JSONObject): JSONObject {
+        val hour = args.optInt("hour", -1)
+        val minute = args.optInt("minute", -1)
+        if (hour !in 0..23 || minute !in 0..59) {
+            return result(false, "invalid_alarm_time", "وقت المنبه غير صالح.")
+        }
+        val label = args.optString("label").trim().take(80)
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (label.isNotBlank()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        return launchIntent(intent, "alarm_opened", "فتحت تطبيق الساعة لضبط المنبه؛ أكّد الحفظ هناك.")
+    }
+
+    private fun setTimer(args: JSONObject): JSONObject {
+        val seconds = args.optInt("duration_seconds", -1)
+        if (seconds !in 1..86_400) {
+            return result(false, "invalid_timer_duration", "مدة المؤقت يجب أن تكون بين ثانية و24 ساعة.")
+        }
+        val label = args.optString("label").trim().take(80)
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (label.isNotBlank()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        return launchIntent(intent, "timer_opened", "فتحت تطبيق الساعة بالمؤقت المطلوب؛ أكّد التشغيل هناك.")
+    }
+
+    private fun openDialer(rawNumber: String): JSONObject {
+        val number = rawNumber.trim().replace(Regex("[^+0-9]"), "")
+        if (number.length !in 3..20) return result(false, "invalid_phone_number", "رقم الهاتف غير صالح.")
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchIntent(intent, "dialer_opened", "فتحت لوحة الاتصال بالرقم؛ لم أبدأ المكالمة.")
+    }
+
+    private fun navigateToPlace(rawPlace: String): JSONObject {
+        val place = rawPlace.trim()
+        if (place.length !in 2..160) return result(false, "invalid_destination", "اسم الوجهة غير صالح.")
+        val encoded = URLEncoder.encode(place, StandardCharsets.UTF_8.name())
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchIntent(intent, "navigation_opened", "فتحت الخرائط للوجهة المطلوبة.")
+    }
+
+    private fun launchIntent(intent: Intent, code: String, message: String): JSONObject {
+        return try {
+            appContext.startActivity(intent)
+            result(true, code, message)
+        } catch (_: Exception) {
+            result(false, "activity_unavailable", "لا يوجد تطبيق مناسب لتنفيذ هذا الإجراء على الهاتف.")
         }
     }
 

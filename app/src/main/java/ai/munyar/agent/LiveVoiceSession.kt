@@ -53,6 +53,7 @@ class LiveVoiceSession(
     private val playbackWorkerStarted = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
     @Volatile private var ready = false
+    @Volatile private var setupWatchdog: Runnable? = null
     @Volatile private var socket: WebSocket? = null
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var player: AudioTrack? = null
@@ -94,7 +95,16 @@ class LiveVoiceSession(
         val request = Request.Builder().url("$base/v1/live?mode=$mode").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                postStatus("تم الاتصال؛ جارٍ تجهيز الصوت المباشر...")
+                postStatus("تم الاتصال بالخادم؛ أنتظر تأكيد جاهزية محرك الصوت...")
+                val watchdog = Runnable {
+                    if (running.get() && !ready) {
+                        postError("اتصل التطبيق بالخادم، لكن محرك الصوت لم يكتمل تجهيزه خلال المهلة. أعد المحاولة، وإذا تكررت المشكلة فالمطلوب فحص اتصال Gemini على الخادم.")
+                        webSocket.close(1011, "client_setup_timeout")
+                        stopInternal()
+                    }
+                }
+                setupWatchdog = watchdog
+                main.postDelayed(watchdog, 15_000)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -118,8 +128,15 @@ class LiveVoiceSession(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                val wasReady = ready
+                setupWatchdog?.let { main.removeCallbacks(it) }
+                setupWatchdog = null
                 stopInternal()
-                postStatus("انتهت المحادثة الصوتية.")
+                if (!wasReady && running.get()) {
+                    postError("أُغلق اتصال محرك الصوت قبل أن يصبح جاهزاً (رمز $code). أعد المحاولة؛ إذا تكرر ذلك فالمشكلة في تهيئة الخدمة الخلفية.")
+                } else {
+                    postStatus("انتهت المحادثة الصوتية.")
+                }
             }
         })
     }
@@ -134,47 +151,59 @@ class LiveVoiceSession(
             val planCall = (0 until toolCalls.length()).mapNotNull { toolCalls.optJSONObject(it) }
                 .firstOrNull { it.optString("name") == "prepare_phone_task" }
             if (planCall != null) {
-                val args = planCall.optJSONObject("args") ?: JSONObject()
-                val goal = args.optString("goal").trim().take(240)
-                val rawSteps = args.optJSONArray("steps")
-                val actions = mutableListOf<PlannedPhoneAction>()
-                if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
-                    for (stepIndex in 0 until rawSteps.length()) {
-                        val step = rawSteps.optJSONObject(stepIndex) ?: continue
-                        val actionName = step.optString("action")
-                        val actionArgs = JSONObject()
-                        val label = when (actionName) {
-                            "open_phone_app" -> {
-                                actionArgs.put("app_name", step.optString("app_name"))
-                                "فتح ${step.optString("app_name")}".take(100)
-                            }
-                            "search_web" -> {
-                                actionArgs.put("query", step.optString("query"))
-                                "البحث عن ${step.optString("query")}".take(100)
-                            }
-                            "open_device_settings" -> "فتح إعدادات الهاتف"
-                            else -> ""
-                        }
-                        if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
+                val responses = org.json.JSONArray()
+                for (callIndex in 0 until toolCalls.length()) {
+                    val call = toolCalls.optJSONObject(callIndex) ?: continue
+                    val callName = call.optString("name")
+                    val callId = call.optString("id")
+                    if (callName != "prepare_phone_task") {
+                        responses.put(JSONObject().put("id", callId).put("name", callName)
+                            .put("response", JSONObject().put("ok", false)
+                                .put("error", "conflicting_tool_batch")
+                                .put("message", "أرسل النموذج أكثر من إجراء في الطلب نفسه؛ لم يُنفّذ أي إجراء. أعد طلب المهمة بشكل منفصل.")))
+                        continue
                     }
+                    val args = call.optJSONObject("args") ?: JSONObject()
+                    val goal = args.optString("goal").trim().take(240)
+                    val rawSteps = args.optJSONArray("steps")
+                    val actions = mutableListOf<PlannedPhoneAction>()
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
+                        for (stepIndex in 0 until rawSteps.length()) {
+                            val step = rawSteps.optJSONObject(stepIndex) ?: continue
+                            val actionName = step.optString("action")
+                            val actionArgs = JSONObject()
+                            val label = when (actionName) {
+                                "open_phone_app" -> {
+                                    actionArgs.put("app_name", step.optString("app_name"))
+                                    "فتح ${step.optString("app_name")}".take(100)
+                                }
+                                "search_web" -> {
+                                    actionArgs.put("query", step.optString("query"))
+                                    "البحث عن ${step.optString("query")}".take(100)
+                                }
+                                "open_device_settings" -> "فتح إعدادات الهاتف"
+                                else -> ""
+                            }
+                            if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
+                        }
+                    }
+                    val ok = goal.isNotBlank() && rawSteps != null &&
+                        rawSteps.length() in 1..8 && actions.size == rawSteps.length()
+                    if (ok) onTaskPlan(goal, actions)
+                    val response = JSONObject()
+                        .put("ok", ok)
+                        .put("needs_user_confirmation", ok)
+                        .put("steps", actions.size)
+                        .put("message", if (ok) "خطة جاهزة وتنتظر موافقة المستخدم." else "تعذر إنشاء خطة آمنة.")
+                    responses.put(JSONObject().put("id", callId)
+                        .put("name", callName).put("response", response))
+                    postStatus(if (ok) "جهزت خطة من ${actions.size} خطوات. راجعها ثم وافق." else "تعذر إعداد خطة صالحة.")
                 }
-                val ok = goal.isNotBlank() && rawSteps != null &&
-                    rawSteps.length() in 1..8 && actions.size == rawSteps.length()
-                if (ok) onTaskPlan(goal, actions)
-                val response = JSONObject()
-                    .put("ok", ok)
-                    .put("needs_user_confirmation", ok)
-                    .put("steps", actions.size)
-                    .put("message", if (ok) "خطة جاهزة وتنتظر موافقة المستخدم." else "تعذر إنشاء خطة آمنة.")
-                val responses = org.json.JSONArray().put(
-                    JSONObject().put("id", planCall.optString("id"))
-                        .put("name", "prepare_phone_task").put("response", response)
-                )
-                socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
-                postStatus(if (ok) "جهزت خطة من ${actions.size} خطوات. راجعها ثم وافق." else "تعذر إعداد خطة صالحة.")
+                if (responses.length() > 0) {
+                    socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+                }
                 return
             }
-            val responses = org.json.JSONArray()
             val executor = PhoneActionExecutor(appContext)
             for (index in 0 until toolCalls.length()) {
                 val call = toolCalls.optJSONObject(index) ?: continue
@@ -232,6 +261,8 @@ class LiveVoiceSession(
         val spoken = serverContent?.optJSONObject("outputTranscription")?.optString("text").orEmpty()
         if (spoken.isNotBlank()) postStatus("وصل رد MUNYAR؛ جارٍ تشغيل الصوت...")
         if (root.has("setupComplete")) {
+            setupWatchdog?.let { main.removeCallbacks(it) }
+            setupWatchdog = null
             if (!ready && running.get()) startAudio()
             return
         }

@@ -13,6 +13,9 @@ End users do not enter provider API keys or select AI vendors. The Android app t
 - Kotlin + Jetpack Compose
 - HTTPS-only gateway communication
 - No provider credentials embedded in the APK
+- Optional Arabic speech input through Android speech recognition
+- Optional spoken assistant replies through Android text-to-speech
+- Agent task lifecycle core with explicit wait-for-user and verification states
 
 ## Gemini gateway
 

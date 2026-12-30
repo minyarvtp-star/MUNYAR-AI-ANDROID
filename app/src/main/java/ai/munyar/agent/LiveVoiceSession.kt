@@ -202,6 +202,19 @@ class LiveVoiceSession(
                                     actionArgs.put("place", step.optString("place"))
                                     "فتح الخرائط إلى ${step.optString("place")}".take(100)
                                 }
+                                "inspect_visible_screen" -> "فحص عناصر الشاشة الظاهرة"
+                                "tap_visible_text" -> {
+                                    actionArgs.put("text", step.optString("text"))
+                                    "النقر على: ${step.optString("text")}".take(100)
+                                }
+                                "type_into_focused_field" -> {
+                                    actionArgs.put("text", step.optString("text"))
+                                    "إدخال نص في الحقل المحدد".take(100)
+                                }
+                                "scroll_visible_screen" -> {
+                                    actionArgs.put("forward", step.optBoolean("forward", true))
+                                    if (step.optBoolean("forward", true)) "تمرير الشاشة إلى الأسفل" else "تمرير الشاشة إلى الأعلى"
+                                }
                                 else -> ""
                             }
                             if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)

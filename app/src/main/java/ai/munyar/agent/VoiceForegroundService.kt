@@ -19,6 +19,8 @@ class VoiceForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> stopSession()
             ACTION_START -> startSession(intent)
+            ACTION_BLUETOOTH -> session?.setBluetoothRoute()
+            ACTION_ROUTE -> session?.setSpeakerEnabled(intent.getBooleanExtra(EXTRA_SPEAKER, true))
         }
         return START_NOT_STICKY
     }
@@ -98,6 +100,8 @@ class VoiceForegroundService : Service() {
     companion object {
         const val ACTION_START = "ai.munyar.agent.voice.START"
         const val ACTION_STOP = "ai.munyar.agent.voice.STOP"
+        const val ACTION_BLUETOOTH = "ai.munyar.agent.voice.BLUETOOTH"
+        const val ACTION_ROUTE = "ai.munyar.agent.voice.ROUTE"
         const val EXTRA_MODE = "mode"
         const val EXTRA_VOLUME = "volume"
         const val EXTRA_SPEAKER = "speaker"

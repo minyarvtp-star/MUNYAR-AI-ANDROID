@@ -63,7 +63,7 @@ private fun classifyInteraction(raw:String):InteractionKind {
  return InteractionKind.CHAT
 }
 
-private data class ChatLine(val id:String=UUID.randomUUID().toString(),val text:String,val user:Boolean=false,val sources:List<OnlineKnowledge> = emptyList(),val decision:MemoryDecision?=null)
+private data class ChatLine(val id:String=UUID.randomUUID().toString(),val text:String,val user:Boolean=false,val sources:List<OnlineKnowledge> = emptyList())
 
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();setContent{MunyarApp(MunyarBrain(applicationContext))}}
@@ -71,7 +71,7 @@ class MainActivity:ComponentActivity(){
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MunyarApp(brain:MunyarBrain){
  val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()};val context=androidx.compose.ui.platform.LocalContext.current
- var page by remember{mutableIntStateOf(1)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)}
+ var page by remember{mutableIntStateOf(1)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val chatPrefs=remember{context.getSharedPreferences("munyar_chat",android.content.Context.MODE_PRIVATE)}
  var voiceActive by remember { mutableStateOf(false) }
  var voiceStatus by remember { mutableStateOf("جاهز للمحادثة الصوتية المباشرة") }
@@ -157,13 +157,17 @@ class MainActivity:ComponentActivity(){
          val local=shared ?: brain.answer(prompt)
          when(classifyInteraction(prompt)){
           InteractionKind.SEARCH -> {
-           if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="وجدت هذه المعلومات من مصادر متاحة:",sources=hits))else messages.add(ChatLine(text="لم أعثر على مصدر مناسب الآن. جرّب كلمات بحث أوضح."))}
-           else messages.add(ChatLine(text=if(local.startsWith("لم أتعلم"))"البحث عبر الإنترنت متوقف حالياً. أستطيع الإجابة من المعرفة المتاحة على هذا الجهاز." else local))
+           val hits=online.search(prompt)
+           if(hits.isNotEmpty())messages.add(ChatLine(text="وجدت هذه المعلومات من مصادر متاحة:",sources=hits))
+           else messages.add(ChatLine(text="لم أعثر على مصدر مناسب الآن. جرّب كلمات بحث أوضح."))
           }
           InteractionKind.QUESTION -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
-           else if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="بحثت عن إجابة موثوقة قدر الإمكان. هذه المصادر قد تساعدك:",sources=hits))else messages.add(ChatLine(text="ما زلت لا أملك إجابة كافية لهذا السؤال. يمكنك المساهمة بإجابة بصيغة سؤال وجواب."))}
-           else messages.add(ChatLine(text="لا أملك إجابة محفوظة لهذا السؤال حتى الآن. يمكنك إضافتها إلى المعرفة المشتركة بصيغة سؤال وجواب."))
+           else {
+            val hits=online.search(prompt)
+            if(hits.isNotEmpty())messages.add(ChatLine(text="بحثت عن إجابة موثوقة قدر الإمكان. هذه المصادر قد تساعدك:",sources=hits))
+            else messages.add(ChatLine(text="ما زلت لا أملك إجابة كافية لهذا السؤال. يمكنك المساهمة بإجابة بصيغة سؤال وجواب."))
+           }
           }
           InteractionKind.CHAT -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
@@ -266,7 +270,6 @@ class MainActivity:ComponentActivity(){
   items(messages,key={it.id}){m->
    if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}
    else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){Brand(30);Spacer(Modifier.width(9.dp));Column(Modifier.weight(1f)){Text("MUNYAR",fontSize=11.sp,color=Teal,fontWeight=FontWeight.Bold);Text(m.text,Modifier.padding(top=5.dp),color=Color(0xFFE8EDF6),fontSize=15.sp,lineHeight=23.sp)
-    m.decision?.let{AssistChip(onClick={},label={Text(when(it){MemoryDecision.LEARN->"تم التعلم";MemoryDecision.IGNORE->"تم التجاهل";MemoryDecision.REVIEW->"للمراجعة"},fontSize=10.sp)})}
     m.sources.forEach{a->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth().padding(top=9.dp)){Column(Modifier.padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Source,null,tint=Teal,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(a.publisher,color=Teal,fontSize=11.sp,fontWeight=FontWeight.Bold)};Text(a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=5.dp));Text(a.summary,color=Color(0xFFD3DCE9),fontSize=12.sp,lineHeight=18.sp,maxLines=5,modifier=Modifier.padding(top=5.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={if(a.url.isNotBlank())uri.openUri(a.url)}){Icon(Icons.Default.OpenInNew,null,Modifier.size(14.dp));Text("المصدر")}}}}}
    }}
   }

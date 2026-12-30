@@ -144,14 +144,13 @@ class MainActivity:ComponentActivity(){
         val teaching=LearnedQaEngine.isTeachingCommand(prompt)
         if(teaching){
          val parsed=LearnedQaEngine.parseTeaching(prompt)
-         val r=brain.process(prompt)
-         val sent=if(r.decision==MemoryDecision.LEARN && parsed!=null) online.submitSharedQa(parsed.first,parsed.second) else false
+         val sent=if(parsed!=null) online.submitSharedQa(parsed.first,parsed.second) else false
          val reply=when {
-          r.decision!=MemoryDecision.LEARN -> r.text
+          parsed==null -> "اكتب المساهمة بصيغة واضحة: علّمني سؤال: ... جواب: ..."
           sent -> "تمت إضافة المعلومة إلى المعرفة المشتركة، وأصبحت متاحة للمستخدمين."
-          else -> "تعذر نشر المعلومة الآن. لم تتم إضافتها؛ حاول مجدداً عند توفر الاتصال."
+          else -> "تعذر نشر المعلومة الآن. قد تحتوي على بيانات خاصة أو تعذر الاتصال؛ حاول مجدداً."
          }
-         messages.add(ChatLine(text=reply,decision=r.decision))
+         messages.add(ChatLine(text=reply))
         }
         else {
          val shared=online.sharedAnswer(prompt)
@@ -163,8 +162,8 @@ class MainActivity:ComponentActivity(){
           }
           InteractionKind.QUESTION -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
-           else if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="بحثت عن إجابة موثوقة قدر الإمكان. هذه المصادر قد تساعدك:",sources=hits))else messages.add(ChatLine(text="ما زلت لا أملك إجابة كافية لهذا السؤال. يمكنك تعليمي الإجابة أو تجربة صياغة أخرى."))}
-           else messages.add(ChatLine(text="لا أملك إجابة محفوظة لهذا السؤال حتى الآن. يمكنك تعليمي المعلومة لأتذكرها لاحقاً."))
+           else if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="بحثت عن إجابة موثوقة قدر الإمكان. هذه المصادر قد تساعدك:",sources=hits))else messages.add(ChatLine(text="ما زلت لا أملك إجابة كافية لهذا السؤال. يمكنك المساهمة بإجابة بصيغة سؤال وجواب."))}
+           else messages.add(ChatLine(text="لا أملك إجابة محفوظة لهذا السؤال حتى الآن. يمكنك إضافتها إلى المعرفة المشتركة بصيغة سؤال وجواب."))
           }
           InteractionKind.CHAT -> {
            if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
@@ -176,7 +175,7 @@ class MainActivity:ComponentActivity(){
          }
         }
         } catch (_: Exception) {
-         messages.add(ChatLine(text="صار خطأ أثناء معالجة طلبك. جرّب مرة ثانية؛ ما زالت معلوماتك المحلية محفوظة."))
+         messages.add(ChatLine(text="صار خطأ أثناء معالجة طلبك. جرّب مرة ثانية؛ لم تتأثر المحادثات المحفوظة."))
         } finally {
          busy=false
         }

@@ -34,22 +34,37 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<MunyarAiUiState> = mutableState.asStateFlow()
 
     init {
-        modelStore.modelPath()?.let(::loadModel) ?: run {
-            val savedId = modelStore.savedDownloadId()
-            if (savedId > 0L) observeDownload(savedId)
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { modelStore.modelPath() }
+            if (path != null) {
+                loadModel(path)
+            } else {
+                val savedId = modelStore.savedDownloadId()
+                if (savedId > 0L) observeDownload(savedId)
+            }
         }
     }
 
     fun updateDraft(value: String) = mutableState.update { it.copy(draft = value) }
 
     fun downloadModel() {
-        if (mutableState.value.modelInstalled || mutableState.value.isDownloading) return
+        val current = mutableState.value
+        if (current.modelInstalled || current.isDownloading || current.isLoadingModel) return
+        mutableState.update { it.copy(isDownloading = true, modelStatus = "جارٍ فحص الذاكرة والمساحة المتاحة...") }
         viewModelScope.launch {
             try {
+                val issue = withContext(Dispatchers.IO) { modelStore.prerequisiteIssue() }
+                if (issue != null) {
+                    mutableState.update { it.copy(isDownloading = false, modelStatus = issue) }
+                    return@launch
+                }
                 val id = withContext(Dispatchers.IO) { modelStore.startDownload() }
-                if (id == -1L) modelStore.modelPath()?.let(::loadModel)
-                else {
-                    mutableState.update { it.copy(isDownloading = true, modelStatus = "بدأ التنزيل. يُفضّل استخدام Wi-Fi.") }
+                if (id == -1L) {
+                    val path = withContext(Dispatchers.IO) { modelStore.modelPath() }
+                    if (path != null) loadModel(path)
+                    else mutableState.update { it.copy(isDownloading = false, modelStatus = "تعذر التحقق من ملف النموذج. أعد التنزيل.") }
+                } else {
+                    mutableState.update { it.copy(modelStatus = "بدأ التنزيل عبر Wi-Fi. الحجم 1.6 جيجابايت.") }
                     observeDownload(id)
                 }
             } catch (error: Exception) {
@@ -64,17 +79,22 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                 val snapshot = withContext(Dispatchers.IO) { modelStore.snapshot(id) }
                 when (snapshot.status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
-                        val path = modelStore.modelPath()
+                        val path = withContext(Dispatchers.IO) { modelStore.modelPath() }
                         if (path == null) {
-                            mutableState.update { it.copy(isDownloading = false, modelStatus = "اكتمل التنزيل لكن الملف غير موجود.") }
+                            mutableState.update {
+                                it.copy(
+                                    isDownloading = false,
+                                    modelStatus = "فشل التحقق من سلامة النموذج (الحجم أو SHA-256 غير مطابق). احذف التنزيل وأعد المحاولة."
+                                )
+                            }
                         } else {
-                            mutableState.update { it.copy(isDownloading = false, downloadProgress = 100, modelStatus = "اكتمل التنزيل. جارٍ تشغيل النموذج...") }
+                            mutableState.update { it.copy(isDownloading = false, downloadProgress = 100, modelStatus = "تم التحقق من النموذج. جارٍ تشغيله...") }
                             loadModel(path)
                         }
                         return@launch
                     }
                     DownloadManager.STATUS_FAILED -> {
-                        mutableState.update { it.copy(isDownloading = false, modelStatus = "فشل التنزيل. تحقق من الاتصال ثم أعد المحاولة.") }
+                        mutableState.update { it.copy(isDownloading = false, modelStatus = "فشل التنزيل. تحقق من اتصال Wi-Fi والمساحة ثم أعد المحاولة.") }
                         return@launch
                     }
                     DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> {
@@ -97,8 +117,9 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun loadModel(path: String) {
+        if (mutableState.value.isLoadingModel || mutableState.value.modelInstalled) return
         viewModelScope.launch {
-            mutableState.update { it.copy(modelInstalled = false, isLoadingModel = true, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
+            mutableState.update { it.copy(modelInstalled = false, isLoadingModel = true, isDownloading = false, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
             try {
                 val loaded = withContext(Dispatchers.IO) { LocalAiEngine().also { it.initialize(path) } }
                 localEngine?.close()

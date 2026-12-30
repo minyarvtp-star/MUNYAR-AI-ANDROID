@@ -25,7 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private val Night=Color(0xFF0A101C)
@@ -65,7 +67,10 @@ class MainActivity:ComponentActivity(){
   if(saved.isNotEmpty()) addAll(saved.map{ChatLine(id=it.id,text=it.text,user=it.role=="user")})
   else add(ChatLine(text="أهلاً بك في MUNYAR BRAIN. أبحث في ذاكرتي أولاً، ثم في قاعدة المعرفة المشتركة والمصادر المفتوحة عند الحاجة. كل معلومة جديدة تمر عبر بوابة التصفية قبل اعتمادها."))
  }}
- LaunchedEffect(messages.size,conversationId){messages.lastOrNull()?.let{brain.saveChatMessage(it.id,conversationId,if(it.user)"user" else "assistant",it.text)}}
+ LaunchedEffect(messages.size,conversationId){
+  val last=messages.lastOrNull()
+  if(last!=null) withContext(Dispatchers.IO){brain.saveChatMessage(last.id,conversationId,if(last.user)"user" else "assistant",last.text)}
+ }
  MaterialTheme(colorScheme=darkColorScheme(primary=Blue,secondary=Teal,background=Night,surface=Panel,surfaceVariant=Panel2)){
   ModalNavigationDrawer(drawerState=drawer,drawerContent={
    ModalDrawerSheet(drawerContainerColor=Panel,modifier=Modifier.widthIn(max=320.dp)){

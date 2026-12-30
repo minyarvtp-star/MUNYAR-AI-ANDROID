@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 
 class VoiceForegroundService : Service() {
     private var session: LiveVoiceSession? = null
+    private var pendingPlan: List<PlannedPhoneAction> = emptyList()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -21,6 +22,12 @@ class VoiceForegroundService : Service() {
             ACTION_START -> startSession(intent)
             ACTION_BLUETOOTH -> session?.setBluetoothRoute()
             ACTION_ROUTE -> session?.setSpeakerEnabled(intent.getBooleanExtra(EXTRA_SPEAKER, true))
+            ACTION_EXECUTE_PLAN -> executePendingPlan()
+            ACTION_CANCEL_PLAN -> {
+                pendingPlan = emptyList()
+                sendEvent(EVENT_PLAN, "")
+                sendEvent(EVENT_STATUS, "تم إلغاء خطة المهمة.")
+            }
             ACTION_QUERY -> {
                 if (session != null) sendEvent(EVENT_STATUS, "الجلسة الصوتية تعمل في الخلفية.")
                 else {
@@ -50,12 +57,46 @@ class VoiceForegroundService : Service() {
                 stopSession()
             },
             onAudioLevel = { sendEvent(EVENT_LEVEL, it.toString()) },
-            interruptionMode = mode
+            interruptionMode = mode,
+            onTaskPlan = { goal, actions ->
+                pendingPlan = actions
+                val payload = org.json.JSONObject().put("goal", goal)
+                val items = org.json.JSONArray()
+                actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
+                payload.put("steps", items)
+                sendEvent(EVENT_PLAN, payload.toString())
+            }
         )
         session = created
         created.setAssistantVolume(volume)
         created.setSpeakerEnabled(speaker)
         created.connect()
+    }
+
+    private fun executePendingPlan() {
+        val actions = pendingPlan
+        if (actions.isEmpty()) {
+            sendEvent(EVENT_STATUS, "لا توجد خطة جاهزة للتنفيذ.")
+            return
+        }
+        pendingPlan = emptyList()
+        val executor = PhoneActionExecutor(this)
+        actions.forEachIndexed { index, action ->
+            val result = executor.execute(action.name, action.args)
+            val progress = org.json.JSONObject()
+                .put("index", index + 1)
+                .put("total", actions.size)
+                .put("label", action.label)
+                .put("ok", result.optBoolean("ok"))
+                .put("message", result.optString("message"))
+            sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
+            if (!result.optBoolean("ok")) {
+                sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: ${result.optString("message")}")
+                return
+            }
+        }
+        sendEvent(EVENT_STATUS, "اكتملت خطوات الخطة. تحقق من النتائج الظاهرة.")
+        sendEvent(EVENT_PLAN, "")
     }
 
     private fun stopSession() {
@@ -110,6 +151,8 @@ class VoiceForegroundService : Service() {
         const val ACTION_BLUETOOTH = "ai.munyar.agent.voice.BLUETOOTH"
         const val ACTION_ROUTE = "ai.munyar.agent.voice.ROUTE"
         const val ACTION_QUERY = "ai.munyar.agent.voice.QUERY"
+        const val ACTION_EXECUTE_PLAN = "ai.munyar.agent.voice.EXECUTE_PLAN"
+        const val ACTION_CANCEL_PLAN = "ai.munyar.agent.voice.CANCEL_PLAN"
         const val EXTRA_MODE = "mode"
         const val EXTRA_VOLUME = "volume"
         const val EXTRA_SPEAKER = "speaker"
@@ -118,6 +161,8 @@ class VoiceForegroundService : Service() {
         const val EVENT_ERROR = "ai.munyar.agent.voice.ERROR"
         const val EVENT_LEVEL = "ai.munyar.agent.voice.LEVEL"
         const val EVENT_STOPPED = "ai.munyar.agent.voice.STOPPED"
+        const val EVENT_PLAN = "ai.munyar.agent.voice.PLAN"
+        const val EVENT_PLAN_PROGRESS = "ai.munyar.agent.voice.PLAN_PROGRESS"
         private const val CHANNEL_ID = "munyar_voice_session"
         private const val NOTIFICATION_ID = 7301
     }

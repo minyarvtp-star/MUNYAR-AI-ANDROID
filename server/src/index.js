@@ -94,7 +94,7 @@ function extractInteractionText(data) {
 
 async function askGemini(input) {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw Object.assign(new Error("provider_not_configured"), { status: 503 });
+  if (!apiKey?.trim()) throw Object.assign(new Error("provider_not_configured"), { status: 503 });
   const model = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
   const endpoint = (process.env.GEMINI_INTERACTIONS_URL || "https://generativelanguage.googleapis.com/v1beta/interactions").replace(/\/$/, "");
   const response = await fetch(endpoint, {
@@ -175,7 +175,16 @@ export function createGatewayServer() {
       if (error?.status === 400) return send(res, 400, { error: "صيغة الطلب غير صحيحة." });
       if (error?.status === 413) return send(res, 413, { error: "حجم الطلب أكبر من المسموح." });
       if (error?.status === 415) return send(res, 415, { error: "يجب إرسال الطلب بصيغة JSON." });
+      if (error?.message === "provider_not_configured") {
+        console.error("request_failed provider_not_configured");
+        return send(res, 503, { error: "خدمة Gemini غير مهيأة على الخادم. يرجى مراجعة إعدادات الخدمة." });
+      }
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+        console.error("request_failed upstream_timeout");
+        return send(res, 504, { error: "استغرق Gemini وقتاً أطول من المعتاد. حاول مجدداً." });
+      }
       if (error instanceof UpstreamError) {
+        console.error("gemini_upstream_status", String(error.status));
         if (error.status === 429) return send(res, 429, { error: "تم بلوغ حصة Gemini مؤقتاً. حاول لاحقاً." });
         if (error.status === 401 || error.status === 403) {
           return send(res, 503, { error: "تعذر اعتماد مفتاح Gemini أو لا يملك صلاحية استخدام هذا النموذج." });
@@ -183,9 +192,20 @@ export function createGatewayServer() {
         if (error.status === 400) {
           return send(res, 502, { error: "رفض Gemini الطلب. تحقق من إعداد النموذج وصيغة الطلب." });
         }
+        if (error.status === 404) {
+          return send(res, 503, { error: "نموذج Gemini أو واجهة Interactions غير متاحين لهذا المفتاح حالياً." });
+        }
+        if (error.status >= 500) {
+          return send(res, 502, { error: "خدمة Gemini تواجه عطلاً مؤقتاً. حاول بعد قليل." });
+        }
       }
-      // Never log prompts, credentials, or upstream response bodies.
-      console.error("request_failed", error?.message === "empty_upstream" ? "empty_upstream" : "upstream_or_network");
+      // Log only safe error categories/codes; never log prompts, credentials, URLs, or upstream bodies.
+      const causeCode = typeof error?.cause?.code === "string" ? error.cause.code : "";
+      const category = error?.message === "empty_upstream" ? "empty_upstream"
+        : error instanceof SyntaxError ? "invalid_upstream_json"
+        : error?.name === "TypeError" ? "network_or_fetch_error"
+        : "unexpected_upstream_error";
+      console.error("request_failed", category, causeCode || "no_cause_code");
       return send(res, 502, { error: "تعذر الوصول إلى Gemini حالياً. حاول مجدداً." });
     }
   });

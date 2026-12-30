@@ -37,7 +37,8 @@ class LiveVoiceSession(
     private val onStatus: (String) -> Unit,
     private val onError: (String) -> Unit,
     private val onAudioLevel: (Float) -> Unit = {},
-    private val interruptionMode: String = "balanced"
+    private val interruptionMode: String = "balanced",
+    private val onTaskPlan: (String, List<PlannedPhoneAction>) -> Unit = { _, _ -> }
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
@@ -133,9 +134,45 @@ class LiveVoiceSession(
                 val id = call.optString("id")
                 val name = call.optString("name")
                 val args = call.optJSONObject("args") ?: JSONObject()
-                val response = executor.execute(name, args)
-                responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
-                postStatus(response.optString("message", "تم تنفيذ الإجراء."))
+                if (name == "prepare_phone_task") {
+                    val goal = args.optString("goal").trim().take(240)
+                    val rawSteps = args.optJSONArray("steps")
+                    val actions = mutableListOf<PlannedPhoneAction>()
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
+                        for (stepIndex in 0 until rawSteps.length()) {
+                            val step = rawSteps.optJSONObject(stepIndex) ?: continue
+                            val actionName = step.optString("action")
+                            val actionArgs = JSONObject()
+                            val label = when (actionName) {
+                                "open_phone_app" -> {
+                                    actionArgs.put("app_name", step.optString("app_name"))
+                                    "فتح ${step.optString("app_name")}".take(100)
+                                }
+                                "search_web" -> {
+                                    actionArgs.put("query", step.optString("query"))
+                                    "البحث عن ${step.optString("query")}".take(100)
+                                }
+                                "open_device_settings" -> "فتح إعدادات الهاتف"
+                                else -> ""
+                            }
+                            if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
+                        }
+                    }
+                    if (actions.isNotEmpty()) {
+                        onTaskPlan(goal, actions)
+                        val response = JSONObject().put("ok", true).put("needs_user_confirmation", true)
+                            .put("steps", actions.size).put("message", "جهزت خطة المهمة، بانتظار موافقة المستخدم قبل التنفيذ.")
+                        responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
+                        postStatus("جهزت خطة من ${actions.size} خطوات. راجعها ثم اضغط تنفيذ.")
+                    } else {
+                        val response = JSONObject().put("ok", false).put("error", "invalid_task_plan")
+                        responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
+                    }
+                } else {
+                    val response = executor.execute(name, args)
+                    responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
+                    postStatus(response.optString("message", "تم تنفيذ الإجراء."))
+                }
             }
             if (responses.length() > 0) {
                 socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())

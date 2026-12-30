@@ -233,7 +233,10 @@ function attachLiveVoice(server, allowRequest) {
     client.once("close", release);
     upstream.once("close", release);
 
+    let clientAudioFrames = 0;
+    let modelAudioChunks = 0;
     upstream.on("open", () => {
+      console.info("live_upstream_open", "model", model);
       upstream.send(JSON.stringify({
         setup: {
           model: `models/${model}`,
@@ -272,6 +275,8 @@ function attachLiveVoice(server, allowRequest) {
               }
             ]
           }],
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
           realtimeInputConfig: {
             automaticActivityDetection: { disabled: false }
           }
@@ -293,6 +298,8 @@ function attachLiveVoice(server, allowRequest) {
         client.close(1008, "invalid_audio_frame");
         return;
       }
+      clientAudioFrames += 1;
+      if (clientAudioFrames === 1) console.info("live_first_input_audio_frame");
       upstream.send(raw.toString());
     });
 
@@ -300,6 +307,18 @@ function attachLiveVoice(server, allowRequest) {
       if (client.readyState !== WebSocket.OPEN) return;
       let message;
       try { message = JSON.parse(data.toString()); } catch { client.send(data); return; }
+      if (message?.setupComplete) console.info("live_setup_complete");
+      if (message?.error) console.error("live_provider_setup_error", String(message.error.code || "unknown"));
+      const modelParts = message?.serverContent?.modelTurn?.parts;
+      if (Array.isArray(modelParts)) {
+        for (const part of modelParts) {
+          if (part?.inlineData?.data) {
+            modelAudioChunks += 1;
+            if (modelAudioChunks === 1) console.info("live_first_output_audio_chunk");
+          }
+        }
+      }
+      if (message?.serverContent?.turnComplete) console.info("live_turn_complete", "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       const calls = message?.toolCall?.functionCalls;
       if (Array.isArray(calls) && calls.length) {
         Promise.all(calls.map(async call => ({
@@ -315,10 +334,12 @@ function attachLiveVoice(server, allowRequest) {
       }
       client.send(data);
     });
-    upstream.on("error", () => {
+    upstream.on("error", error => {
+      console.error("live_provider_socket_error", error?.code || error?.name || "unknown");
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_unavailable");
     });
-    upstream.on("close", () => {
+    upstream.on("close", code => {
+      console.info("live_provider_socket_closed", "code", code, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_closed");
     });
     client.on("close", () => {

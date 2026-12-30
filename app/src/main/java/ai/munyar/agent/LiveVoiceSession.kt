@@ -40,6 +40,7 @@ class LiveVoiceSession(
     private val main = Handler(Looper.getMainLooper())
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val previousAudioMode = audioManager.mode
+    private val previousSpeakerphoneOn = audioManager.isSpeakerphoneOn
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(75, TimeUnit.SECONDS)
@@ -92,6 +93,11 @@ class LiveVoiceSession(
     private fun handleServerMessage(raw: String) {
         if (!running.get()) return
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val serverContent = root.optJSONObject("serverContent")
+        val heard = serverContent?.optJSONObject("inputTranscription")?.optString("text").orEmpty()
+        if (heard.isNotBlank()) postStatus("وصلني كلامك؛ أجهّز الرد الصوتي...")
+        val spoken = serverContent?.optJSONObject("outputTranscription")?.optString("text").orEmpty()
+        if (spoken.isNotBlank()) postStatus("وصل رد MUNYAR؛ جارٍ تشغيل الصوت...")
         if (root.has("setupComplete")) {
             if (!ready && running.get()) startAudio()
             return
@@ -172,6 +178,7 @@ class LiveVoiceSession(
             recorder = record
             player = track
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            audioManager.isSpeakerphoneOn = true
             echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
@@ -244,7 +251,7 @@ class LiveVoiceSession(
         noiseSuppressor = null
         automaticGainControl = null
         runCatching { player?.pause(); player?.flush(); player?.release() }
-        runCatching { audioManager.mode = previousAudioMode }
+        runCatching { audioManager.isSpeakerphoneOn = previousSpeakerphoneOn; audioManager.mode = previousAudioMode }
         recorder = null
         player = null
         captureThread = null

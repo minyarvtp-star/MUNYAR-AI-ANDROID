@@ -66,3 +66,5 @@ CI creates a debug-signed APK for installation and testing. It is not a Play Sto
 - A real upstream Gemini Live handshake and two-way audio test still require a configured provider key and a deployed gateway.
 - Microphone routing, speaker playback, echo cancellation, interruptions, network recovery, and long-session behavior must be verified on physical Android devices before production release.
 - Provider usage is subject to the selected model's current quotas and terms.
+
+MUNYAR BRAIN 0.11.2 adds explicit live-session setup diagnostics and approved native actions for alarms, timers, dialer handoff, and map destination lookup.

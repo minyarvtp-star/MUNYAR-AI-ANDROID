@@ -72,6 +72,7 @@ private fun MunyarVoiceApp() {
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
+    var bluetoothEnabled by remember { mutableStateOf(false) }
     var assistantVolume by remember { mutableFloatStateOf(0.85f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
@@ -141,6 +142,7 @@ private fun MunyarVoiceApp() {
             .putExtra(VoiceForegroundService.EXTRA_MODE, interruptionMode)
             .putExtra(VoiceForegroundService.EXTRA_VOLUME, assistantVolume)
             .putExtra(VoiceForegroundService.EXTRA_SPEAKER, speakerEnabled)
+            .putExtra(VoiceForegroundService.EXTRA_BLUETOOTH, bluetoothEnabled)
         ContextCompat.startForegroundService(context, intent)
         voiceActive = true
         voiceStatus = "جارٍ تشغيل المساعد الصوتي في خدمة آمنة..."
@@ -169,8 +171,10 @@ private fun MunyarVoiceApp() {
     val bluetoothPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
-        else voiceStatus = "لم يتم منح إذن Bluetooth."
+        if (granted) {
+            bluetoothEnabled = true
+            context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
+        } else voiceStatus = "لم يتم منح إذن Bluetooth."
     }
 
     fun toggleVoice() {
@@ -204,6 +208,7 @@ private fun MunyarVoiceApp() {
         ) {
             bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
+            bluetoothEnabled = true
             context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
         }
     }
@@ -252,8 +257,10 @@ private fun MunyarVoiceApp() {
             },
             onToggle = { toggleVoice() },
             speakerEnabled = speakerEnabled,
+            bluetoothEnabled = bluetoothEnabled,
             onSpeakerToggle = { enabled ->
                 speakerEnabled = enabled
+                bluetoothEnabled = false
                 context.startService(Intent(context, VoiceForegroundService::class.java)
                     .setAction(VoiceForegroundService.ACTION_ROUTE)
                     .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled))
@@ -275,6 +282,7 @@ private fun VoiceOnlyHome(
     onCancelPlan: () -> Unit,
     onToggle: () -> Unit,
     speakerEnabled: Boolean,
+    bluetoothEnabled: Boolean,
     onSpeakerToggle: (Boolean) -> Unit,
     onBluetoothClick: () -> Unit
 ) {

@@ -64,7 +64,6 @@ class MainActivity:ComponentActivity(){
 @Composable private fun MunyarApp(brain:MunyarBrain){
  val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()};val context=androidx.compose.ui.platform.LocalContext.current
  var page by remember{mutableIntStateOf(1)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)}
- val facts=remember(refresh){brain.facts()};val learned=remember(refresh){brain.learnedQa()};val counts=remember(refresh){brain.counts()};val total=remember(refresh){brain.count()}
  val chatPrefs=remember{context.getSharedPreferences("munyar_chat",android.content.Context.MODE_PRIVATE)}
  var voiceActive by remember { mutableStateOf(false) }
  var voiceStatus by remember { mutableStateOf("جاهز للمحادثة الصوتية المباشرة") }
@@ -168,7 +167,6 @@ class MainActivity:ComponentActivity(){
           }
          }
         }
-        refresh++
         } catch (_: Exception) {
          messages.add(ChatLine(text="صار خطأ أثناء معالجة طلبك. جرّب مرة ثانية؛ ما زالت معلوماتك المحلية محفوظة."))
         } finally {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGatewayServer } from "./index.js";
-import WebSocket from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 
 const nativeFetch = globalThis.fetch;
 

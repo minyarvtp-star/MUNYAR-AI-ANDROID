@@ -79,6 +79,7 @@ class LiveVoiceSession(
     }
 
     private fun handleServerMessage(raw: String) {
+        if (!running.get()) return
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return
         if (root.has("setupComplete")) {
             if (!ready && running.get()) startAudio()
@@ -98,7 +99,7 @@ class LiveVoiceSession(
         for (index in 0 until parts.length()) {
             val inline = parts.optJSONObject(index)?.optJSONObject("inlineData") ?: continue
             val encoded = inline.optString("data")
-            if (encoded.isBlank()) continue
+            if (encoded.isBlank() || !running.get()) continue
             val pcm = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: continue
             playback.execute {
                 val track = player ?: return@execute
@@ -216,6 +217,7 @@ class LiveVoiceSession(
         recorder = null
         player = null
         captureThread = null
+        playback.shutdownNow()
     }
 
     private fun postStatus(value: String) = main.post { onStatus(value) }

@@ -55,6 +55,11 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                 AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> {
                     if (scoTimeout == null) publish("انقطع مسار Bluetooth الصوتي؛ تحقق من السماعة.")
                 }
+                AudioManager.SCO_AUDIO_STATE_ERROR -> {
+                    scoTimeout?.let(main::removeCallbacks)
+                    scoTimeout = null
+                    publish("تعذر إنشاء قناة Bluetooth للمكالمات على هذا الجهاز.")
+                }
             }
         }
     }
@@ -115,13 +120,9 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
             return true
         }
 
-        val hasScoDevice = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-        }
-        if (!hasScoDevice) {
-            publish("لم يعثر Android على مسار Bluetooth للمكالمات. اتصال A2DP وحده لا يكفي للميكروفون.")
-            return false
-        }
+        // SCO endpoints may appear only after Android starts negotiation.
+        // Attempt the duplex call route and wait for the system broadcast; A2DP
+        // presence alone is intentionally not treated as a successful route.
         return runCatching {
             registerScoReceiver()
             @Suppress("DEPRECATION")

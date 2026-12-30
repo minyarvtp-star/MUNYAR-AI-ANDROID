@@ -118,8 +118,8 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
 
     private fun loadModel(path: String) {
         if (mutableState.value.isLoadingModel || mutableState.value.modelInstalled) return
+        mutableState.update { it.copy(modelInstalled = false, isLoadingModel = true, isDownloading = false, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
         viewModelScope.launch {
-            mutableState.update { it.copy(modelInstalled = false, isLoadingModel = true, isDownloading = false, modelStatus = "جارٍ تحميل النموذج على الهاتف...") }
             try {
                 val loaded = withContext(Dispatchers.IO) { LocalAiEngine().also { it.initialize(path) } }
                 localEngine?.close()

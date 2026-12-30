@@ -250,7 +250,11 @@ private fun MunyarVoiceApp() {
                 planSteps = emptyList()
                 planProgress = ""
             },
-            onToggle = { toggleVoice() }
+            onToggle = { toggleVoice() },
+            onEnableAccessibility = {
+                voiceStatus = "فعّل خدمة MUNYAR من خدمات إمكانية الوصول في إعدادات الهاتف. يمكنك إيقافها في أي وقت."
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         )
     }
 }
@@ -265,7 +269,8 @@ private fun VoiceOnlyHome(
     planProgress: String,
     onExecutePlan: () -> Unit,
     onCancelPlan: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onEnableAccessibility: () -> Unit
 ) {
     val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
         status.contains("وصل رد MUNYAR") || status.contains("MUNYAR يتحدث الآن")
@@ -346,7 +351,20 @@ private fun VoiceOnlyHome(
                     }
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = onEnableAccessibility,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Default.Lock, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("إعداد التحكم بالتطبيقات")
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("يتطلب تفعيلك اليدوي • يمكن إيقافه من إعدادات إمكانية الوصول",
+                color = SoftText, fontSize = 10.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
             Text("محادثة صوتية مباشرة • لا تظهر محادثات مكتوبة",
                 color = Color(0xFF75849B), fontSize = 10.sp, textAlign = TextAlign.Center)
         }

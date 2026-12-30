@@ -5,7 +5,6 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -62,7 +61,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         if (!isAllowedRoot(root)) return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword) return false
+        if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || isSensitiveField(focused)) return false
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
@@ -72,10 +71,21 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         if (!isAllowedRoot(root)) return false
-        val nodes = ArrayList<AccessibilityNodeInfo>()
-        collectScrollable(root, nodes, 0)
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        return nodes.firstOrNull { it.isVisibleToUser && it.isScrollable }?.performAction(action) == true
+        return scrollFirstAvailable(root, action, 0)
+    }
+
+    private fun isSensitiveField(node: AccessibilityNodeInfo): Boolean {
+        val markers = listOf("password", "passwd", "passcode", "otp", "one-time", "verification",
+            "security code", "pin", "رمز", "كلمة المرور", "كلمه المرور", "تحقق", "مصادقة",
+            "رمز التحقق", "رمز التأكيد", "الرقم السري")
+        val metadata = listOfNotNull(
+            node.viewIdResourceName,
+            node.hintText?.toString(),
+            node.contentDescription?.toString(),
+            node.text?.toString()
+        ).joinToString(" ").lowercase()
+        return markers.any { metadata.contains(it) }
     }
 
     private fun isAllowedRoot(root: AccessibilityNodeInfo): Boolean {
@@ -102,12 +112,15 @@ class MunyarAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun collectScrollable(node: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
-        if (depth > 10 || out.size >= 20) return
-        if (node.isScrollable) out += node
-        for (i in 0 until node.childCount) node.getChild(i)?.let { child ->
-            collectScrollable(child, out, depth + 1)
+    private fun scrollFirstAvailable(node: AccessibilityNodeInfo, action: Int, depth: Int): Boolean {
+        if (depth > 10 || !node.isVisibleToUser) return false
+        if (node.isScrollable && node.performAction(action)) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val handled = try { scrollFirstAvailable(child, action, depth + 1) } finally { child.recycle() }
+            if (handled) return true
         }
+        return false
     }
 
     companion object {

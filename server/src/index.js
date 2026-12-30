@@ -453,16 +453,20 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
 
     upstream.on("message", (data, isBinary) => {
       if (client.readyState !== WebSocket.OPEN) return;
-      // Gemini Live's protocol is JSON text. ws exposes text frames as Buffers,
-      // but sending a Buffer without binary:false turns them into binary frames.
-      // Android's text listener would then never receive setupComplete or audio.
-      if (isBinary) {
-        client.close(1003, "unexpected_binary_provider_frame");
+      // Gemini Live payloads are JSON even when an intermediary/provider marks
+      // the WebSocket frame as binary. Decode the bytes as UTF-8 and validate
+      // JSON before relaying; never forward provider bytes as an Android binary
+      // frame because the Android protocol consumer expects JSON text frames.
+      const text = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
+      let message;
+      try {
+        message = JSON.parse(text);
+      } catch {
+        console.error("live_provider_invalid_json_frame", isBinary ? "binary" : "text");
+        client.close(1003, "invalid_provider_frame");
+        if (upstream.readyState === WebSocket.OPEN) upstream.close();
         return;
       }
-      const text = data.toString();
-      let message;
-      try { message = JSON.parse(text); } catch { client.send(text, { binary: false }); return; }
       if (message?.setupComplete) {
         setupCompleted = true;
         if (setupTimer) clearTimeout(setupTimer);

@@ -245,7 +245,7 @@ class MainActivity:ComponentActivity(){
    Text("أفضل الكتابة؟ انتقل إلى الدردشة النصية")
   }
   Spacer(Modifier.height(18.dp))
-  Text("الصوت يُرسل مباشرة إلى محرك المحادثة الحية ولا يُنشأ تفريغ نصي داخل التطبيق.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=16.sp)
+  Text("يُرسل الصوت مباشرة إلى خدمة Gemini لمعالجته؛ التطبيق لا يحوّله إلى نص ولا يحفظ تفريغاً صوتياً.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=16.sp)
   Spacer(Modifier.height(8.dp))
   Text("تنويه: قد تتضمن المعرفة مساهمات من مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة ناتجة عنها.",fontSize=10.sp,color=Muted,textAlign=TextAlign.Center,lineHeight=15.sp)
  }

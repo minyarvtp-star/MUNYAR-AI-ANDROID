@@ -18,7 +18,7 @@ The app keeps the visible conversation in memory while the app process is runnin
 
 ## Permissions and features
 
-This build currently provides text chat only. Microphone, screen capture, and Accessibility automation are not yet implemented. Future versions must request each Android permission only when the user explicitly starts the related feature and must describe what data is shared.
+This build provides text chat, optional Arabic speech-to-text through the Android speech-recognition activity, and optional on-device text-to-speech using the installed Android TTS engine. Speech recognition may be processed by the selected Android recognition provider; the app does not directly upload microphone recordings to the MUNYAR gateway. Screen capture and Accessibility automation are not yet implemented. Future versions must request each Android permission only when the user explicitly starts the related feature and must describe what data is shared.
 
 ## Age and intended use
 

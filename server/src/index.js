@@ -185,7 +185,7 @@ async function runLiveBrainTool(call) {
   return { ok: false, error: "unknown_tool" };
 }
 
-function attachLiveVoice(server, allowRequest) {
+function attachLiveVoice(server, allowRequest, upstreamFactory) {
   const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxSessions = Math.max(1, Math.min(8, Number(process.env.GEMINI_LIVE_MAX_SESSIONS || 3)));
   let activeSessions = 0;
@@ -223,7 +223,7 @@ function attachLiveVoice(server, allowRequest) {
     const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
     const upstreamUrl = new URL("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
     upstreamUrl.searchParams.set("key", apiKey);
-    const upstream = new WebSocket(upstreamUrl.toString(), { maxPayload: 1024 * 1024 });
+    const upstream = upstreamFactory(upstreamUrl.toString(), { maxPayload: 1024 * 1024 });
     let released = false;
     const release = () => {
       if (released) return;
@@ -303,10 +303,18 @@ function attachLiveVoice(server, allowRequest) {
       upstream.send(raw.toString());
     });
 
-    upstream.on("message", data => {
+    upstream.on("message", (data, isBinary) => {
       if (client.readyState !== WebSocket.OPEN) return;
+      // Gemini Live's protocol is JSON text. ws exposes text frames as Buffers,
+      // but sending a Buffer without binary:false turns them into binary frames.
+      // Android's text listener would then never receive setupComplete or audio.
+      if (isBinary) {
+        client.close(1003, "unexpected_binary_provider_frame");
+        return;
+      }
+      const text = data.toString();
       let message;
-      try { message = JSON.parse(data.toString()); } catch { client.send(data); return; }
+      try { message = JSON.parse(text); } catch { client.send(text, { binary: false }); return; }
       if (message?.setupComplete) console.info("live_setup_complete");
       if (message?.error) console.error("live_provider_setup_error", String(message.error.code || "unknown"));
       const modelParts = message?.serverContent?.modelTurn?.parts;
@@ -332,7 +340,7 @@ function attachLiveVoice(server, allowRequest) {
         });
         return;
       }
-      client.send(data);
+      client.send(text, { binary: false });
     });
     upstream.on("error", error => {
       console.error("live_provider_socket_error", error?.code || error?.name || "unknown");
@@ -351,7 +359,7 @@ function attachLiveVoice(server, allowRequest) {
   });
 }
 
-export function createGatewayServer() {
+export function createGatewayServer({ upstreamFactory = (url, options) => new WebSocket(url, options) } = {}) {
   const allowRequest = createRateLimiter();
   const server = createHttpServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
@@ -445,7 +453,7 @@ export function createGatewayServer() {
       return send(res, 502, { error: "تعذر الوصول إلى Gemini حالياً. حاول مجدداً." });
     }
   });
-  attachLiveVoice(server, allowRequest);
+  attachLiveVoice(server, allowRequest, upstreamFactory);
   return server;
 }
 

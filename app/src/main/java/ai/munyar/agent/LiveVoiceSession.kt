@@ -56,6 +56,13 @@ class LiveVoiceSession(
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
+    @Volatile private var speakerEnabled = true
+
+    fun setSpeakerEnabled(enabled: Boolean) {
+        speakerEnabled = enabled
+        runCatching { audioManager.isSpeakerphoneOn = enabled }
+        postStatus(if (enabled) "الصوت يخرج من مكبر الهاتف." else "الصوت يخرج من سماعة المكالمات العلوية.")
+    }
 
     fun connect() {
         if (running.get()) return
@@ -75,7 +82,14 @@ class LiveVoiceSession(
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                // The gateway speaks JSON control frames; binary frames are ignored.
+                // Be defensive: some WebSocket proxies may mislabel JSON as binary.
+                // Gemini Live control and audio payloads are JSON, so decode either frame type.
+                val payload = bytes.utf8()
+                if (payload.startsWith("{")) {
+                    handleServerMessage(payload)
+                } else {
+                    postError("وصلت رسالة غير مفهومة من خادم الصوت. أعد المحاولة.")
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -121,15 +135,41 @@ class LiveVoiceSession(
             playback.execute {
                 val track = player ?: return@execute
                 if (!running.get()) return@execute
+                // Gentle speech loudness enhancement with a soft limiter.
+                // This raises quieter speech while avoiding harsh digital clipping.
+                val boosted = enhanceSpeechLoudness(pcm)
+                track.setVolume(1.0f)
                 var offset = 0
-                while (offset < pcm.size && running.get()) {
-                    val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                while (offset < boosted.size && running.get()) {
+                    val written = track.write(boosted, offset, boosted.size - offset, AudioTrack.WRITE_BLOCKING)
                     if (written <= 0) break
                     offset += written
                 }
             }
         }
         if (content.optBoolean("turnComplete")) postStatus("أنا أسمعك، تفضل بالحديث...")
+    }
+
+    /**
+     * Applies modest make-up gain to incoming PCM16 speech and a smooth limiter.
+     * Audio is processed in-place copy; raw audio is never stored or logged.
+     */
+    private fun enhanceSpeechLoudness(input: ByteArray): ByteArray {
+        val output = input.copyOf()
+        val gain = 1.45
+        val limiter = 0.32
+        var i = 0
+        while (i + 1 < output.size) {
+            val sample = ((output[i].toInt() and 0xff) or (output[i + 1].toInt() shl 8)).toShort().toInt()
+            val normalized = sample / 32768.0
+            val amplified = normalized * gain
+            val limited = amplified / (1.0 + kotlin.math.abs(amplified) * limiter)
+            val value = (limited * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            output[i] = value.toByte()
+            output[i + 1] = (value shr 8).toByte()
+            i += 2
+        }
+        return output
     }
 
     private fun startAudio() {
@@ -156,7 +196,7 @@ class LiveVoiceSession(
                 .build()
 
             val record = AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(audioFormatIn)
                 .setBufferSizeInBytes(maxOf(inputMin * 2, 6_400))
                 .build()
@@ -178,7 +218,7 @@ class LiveVoiceSession(
             recorder = record
             player = track
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            audioManager.isSpeakerphoneOn = true
+            audioManager.isSpeakerphoneOn = speakerEnabled
             echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
@@ -212,7 +252,7 @@ class LiveVoiceSession(
         val samples = ShortArray(1_600) // 100 ms at 16 kHz
         var firstFrameSent = false
         while (running.get() && ready) {
-            val count = record.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
+            val count = record.read(samples, 0, samples.size, AudioRecord.READ_NON_BLOCKING)
             if (count < 0) {
                 val reason = when (count) {
                     AudioRecord.ERROR_INVALID_OPERATION -> "تعذر تشغيل تسجيل الميكروفون (INVALID_OPERATION)."
@@ -227,7 +267,15 @@ class LiveVoiceSession(
                 postError(reason)
                 return
             }
-            if (count == 0) continue
+            if (count == 0) {
+                try {
+                    Thread.sleep(10)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return
+                }
+                continue
+            }
             val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
             var energy = 0.0
             for (i in 0 until count) {

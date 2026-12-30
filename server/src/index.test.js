@@ -245,7 +245,10 @@ test("live gateway bridges phone action tool calls to Android and relays the res
 
   const actionCall = {
     toolCall: {
-      functionCalls: [{ id: "phone-call-1", name: "open_phone_app", args: { app_name: "Instagram" } }]
+      functionCalls: [
+        { id: "phone-call-1", name: "open_phone_app", args: { app_name: "Instagram" } },
+        { id: "phone-call-2", name: "prepare_phone_task", args: { goal: "Open Instagram", steps: [{ action: "open_phone_app", app_name: "Instagram" }] } }
+      ]
     }
   };
   const forwarded = new Promise((resolve, reject) => {
@@ -262,6 +265,7 @@ test("live gateway bridges phone action tool calls to Android and relays the res
   const frame = await forwarded;
   assert.equal(frame.isBinary, false);
   assert.equal(frame.message.toolCall.functionCalls[0].name, "open_phone_app");
+  assert.equal(frame.message.toolCall.functionCalls[1].name, "prepare_phone_task");
 
   client.send(JSON.stringify({
     toolResponse: {

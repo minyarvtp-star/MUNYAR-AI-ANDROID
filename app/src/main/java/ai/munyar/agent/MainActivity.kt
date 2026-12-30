@@ -182,7 +182,7 @@ class MainActivity:ComponentActivity(){
    }){pad->
     when(page){
      0->ChatBody(messages,busy,Modifier.padding(pad)){a->val ok=brain.learnExternal(a.title,a.summary,a.url,a.publisher,a.license);refresh++;messages.add(ChatLine(text=if(ok)"تم تسجيل المعلومة على هذا الجهاز مع مصدرها وترخيصها." else "لم تُحفظ: المعلومة مكررة أو لم تجتز فحص السلامة."))}
-     else->VoiceHome(voiceActive,voiceStatus,{toggleVoice()},{page=0})
+     else->VoiceHome(voiceActive,voiceStatus,{toggleVoice()},{if(voiceActive)toggleVoice();page=0})
     }
    }
   }

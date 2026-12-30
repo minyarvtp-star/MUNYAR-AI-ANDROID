@@ -232,7 +232,7 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     upstreamFactory: () => new WebSocket(`ws://127.0.0.1:${providerAddress.port}`)
   });
   const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
-  t.after(() => { if (client.readyState === WebSocket.OPEN) client.close(); });
+  t.after(() => { if (client.readyState !== WebSocket.CLOSED) client.terminate(); for (const peer of provider.clients) peer.terminate(); });
 
   const setupFrame = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("timed out waiting for setupComplete")), 5_000);

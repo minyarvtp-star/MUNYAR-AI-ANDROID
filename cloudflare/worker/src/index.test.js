@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "./index.js";
+
+function envWithAI(handler) {
+  return { AI: { run: async (model, input) => handler(model, input) }, ALLOWED_ORIGINS: "" };
+}
+
+test("health reports the configured free inference adapter", async () => {
+  const response = await worker.fetch(new Request("https://example.test/health"), envWithAI(() => ({})));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.provider, "cloudflare-workers-ai");
+  assert.equal(body.configured, true);
+});
+
+test("chat accepts the Android multi-turn contract and returns model text", async () => {
+  let seen;
+  const env = envWithAI(async (model, input) => {
+    seen = { model, input };
+    return { response: "أهلاً! أنا MUNYAR AI." };
+  });
+  const response = await worker.fetch(new Request("https://example.test/v1/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [
+      { role: "user", content: "مرحبا" },
+      { role: "assistant", content: "أهلاً بك" },
+      { role: "user", content: "من أنت؟" }
+    ] })
+  }), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.match(body.reply, /MUNYAR AI/);
+  assert.equal(seen.input.length, 4);
+  assert.equal(seen.input.at(-1).content, "Respond in the user language. Be accurate and transparent. Never claim to have used tools, accessed files, changed settings, sent messages, or completed actions unless the server actually did so. Never request or reveal credentials. Consequential actions require explicit user approval. If a capability is unavailable, say so and offer a concrete plan.");
+});
+
+test("planner validates model output and marks every step pending for approval", async () => {
+  const env = envWithAI(async () => ({
+    response: JSON.stringify({ goal: "تنظيم مشروع", steps: [
+      { title: "فهم المتطلبات", description: "جمع المتطلبات وتحديد القيود." },
+      { title: "إعداد الخطة", description: "ترتيب التنفيذ والاختبارات." }
+    ] })
+  }));
+  const response = await worker.fetch(new Request("https://example.test/v1/agent/plan", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ task: "خطط لبناء تطبيق مهام" })
+  }), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.executed, false);
+  assert.equal(body.steps.length, 2);
+  assert.equal(body.steps[0].status, "pending");
+  assert.equal(body.steps[0].requiresApproval, true);
+});
+
+test("planner rejects malformed model output and never reports execution", async () => {
+  const env = envWithAI(async () => ({ response: "I completed the task." }));
+  const response = await worker.fetch(new Request("https://example.test/v1/agent/plan", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ task: "احذف الملفات القديمة" })
+  }), env);
+  assert.equal(response.status, 502);
+  const body = await response.json();
+  assert.match(body.error, /خطة صالحة/);
+});
+
+test("invalid chat input is rejected before inference", async () => {
+  let called = false;
+  const env = envWithAI(async () => { called = true; return { response: "unexpected" }; });
+  const response = await worker.fetch(new Request("https://example.test/v1/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "assistant", content: "bad turn" }] })
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});
+
+test("disallowed browser origin is rejected", async () => {
+  const env = { ...envWithAI(() => ({})), ALLOWED_ORIGINS: "https://app.example" };
+  const response = await worker.fetch(new Request("https://example.test/health", {
+    headers: { Origin: "https://evil.example" }
+  }), env);
+  assert.equal(response.status, 403);
+});
+
+test("provider quota errors fail closed with no paid fallback", async () => {
+  const env = envWithAI(async () => { throw new Error("daily neuron quota exceeded"); });
+  const response = await worker.fetch(new Request("https://example.test/v1/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "اختبار" })
+  }), env);
+  assert.equal(response.status, 502);
+  const body = await response.json();
+  assert.equal(body.error, "تعذر الوصول إلى نموذج MUNYAR AI حالياً. حاول مجدداً.");
+});

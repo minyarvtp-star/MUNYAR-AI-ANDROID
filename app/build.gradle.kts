@@ -11,22 +11,17 @@ android {
         applicationId = "ai.munyar.agent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
         buildConfigField("String", "MUNYAR_API_BASE_URL", "\"https://munyar-ai-api.onrender.com\"")
         buildConfigField("String", "BRAIN_SUPABASE_URL", "\"https://xmjeojacpqulfrfyhvxm.supabase.co\"")
         buildConfigField("String", "BRAIN_SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_YJihlliuQFqx-H-dTsXxWg_J9eHkHZm\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-        }
+        getByName("release") { isMinifyEnabled = false }
     }
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -46,10 +41,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
-    // Android's org.json stubs throw "Method not mocked" in local JVM tests.
     testImplementation("org.json:json:20240303")
 }

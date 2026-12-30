@@ -59,7 +59,7 @@ class MainActivity:ComponentActivity(){
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MunyarApp(brain:MunyarBrain){
- val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()}
+ val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()};val context=androidx.compose.ui.platform.LocalContext.current
  var page by remember{mutableIntStateOf(0)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)};var refresh by remember{mutableIntStateOf(0)}
  val facts=remember(refresh){brain.facts()};val counts=remember(refresh){brain.counts()};val total=remember(refresh){brain.count()}
  val messages=remember{mutableStateListOf(ChatLine(text="أهلاً بك في MUNYAR BRAIN. أبحث في ذاكرتي أولاً، ثم في قاعدة المعرفة المشتركة والمصادر المفتوحة عند الحاجة. كل معلومة جديدة تمر عبر بوابة التصفية قبل اعتمادها."))}
@@ -75,6 +75,7 @@ class MainActivity:ComponentActivity(){
      NavItem("بوابة التصفية",Icons.Default.FilterAlt,page==2){page=2;scope.launch{drawer.close()}}
      NavItem("الخريطة الذهنية",Icons.Default.AccountTree,page==3){page=3;scope.launch{drawer.close()}}
      NavItem("هوية العقل",Icons.Default.Psychology,page==4){page=4;scope.launch{drawer.close()}}
+     NavItem("التذكيرات والإشعارات",Icons.Default.NotificationsActive,false){scope.launch{drawer.close()}; context.startActivity(android.content.Intent(context, ReminderSettingsActivity::class.java))}
      Spacer(Modifier.weight(1f));HorizontalDivider(color=Panel2)
      Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=14.dp)){Icon(Icons.Default.CloudDone,null,tint=Teal);Spacer(Modifier.width(8.dp));Column{Text("قاعدة معرفة متصلة",fontSize=13.sp);Text("Supabase + Wikipedia",fontSize=11.sp,color=Muted)}}
     }

@@ -62,7 +62,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                 if (id == -1L) {
                     val path = withContext(Dispatchers.IO) { modelStore.modelPath() }
                     if (path != null) loadModel(path)
-                    else mutableState.update { it.copy(isDownloading = false, modelStatus = "تعذر التحقق من ملف النموذج. أعد التنزيل.") }
+                    else mutableState.update { it.copy(isDownloading = false, modelStatus = modelStore.verifyModel().message) }
                 } else {
                     mutableState.update { it.copy(modelStatus = "بدأ التنزيل عبر Wi-Fi. الحجم 1.6 جيجابايت.") }
                     observeDownload(id)
@@ -81,20 +81,32 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         val path = withContext(Dispatchers.IO) { modelStore.modelPath() }
                         if (path == null) {
+                            val verification = withContext(Dispatchers.IO) { modelStore.verifyModel() }
+                            modelStore.forgetDownload(id)
+                            modelStore.removeInvalidModel()
                             mutableState.update {
                                 it.copy(
                                     isDownloading = false,
-                                    modelStatus = "فشل التحقق من سلامة النموذج (الحجم أو SHA-256 غير مطابق). احذف التنزيل وأعد المحاولة."
+                                    downloadProgress = 0,
+                                    modelStatus = verification.message
                                 )
                             }
                         } else {
+                            modelStore.forgetDownload(id)
                             mutableState.update { it.copy(isDownloading = false, downloadProgress = 100, modelStatus = "تم التحقق من النموذج. جارٍ تشغيله...") }
                             loadModel(path)
                         }
                         return@launch
                     }
                     DownloadManager.STATUS_FAILED -> {
-                        mutableState.update { it.copy(isDownloading = false, modelStatus = "فشل التنزيل. تحقق من اتصال Wi-Fi والمساحة ثم أعد المحاولة.") }
+                        modelStore.forgetDownload(id)
+                        mutableState.update {
+                            it.copy(
+                                isDownloading = false,
+                                downloadProgress = 0,
+                                modelStatus = "توقف تنزيل النموذج من مدير التنزيلات في Android. تحقق من Wi-Fi والمساحة ثم اضغط إعادة المحاولة."
+                            )
+                        }
                         return@launch
                     }
                     DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> {
@@ -107,7 +119,8 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                     else -> {
-                        mutableState.update { it.copy(isDownloading = false, modelStatus = "حالة التنزيل غير معروفة.") }
+                        modelStore.forgetDownload(id)
+                        mutableState.update { it.copy(isDownloading = false, modelStatus = "انتهت مهمة التنزيل أو لم تعد موجودة. يمكنك بدء تنزيل جديد بأمان.") }
                         return@launch
                     }
                 }

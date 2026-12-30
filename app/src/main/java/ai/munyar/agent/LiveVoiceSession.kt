@@ -31,11 +31,10 @@ class LiveVoiceSession(
     private val onStatus: (String) -> Unit,
     private val onError: (String) -> Unit
 ) {
-    private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(75, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
     private val playback = Executors.newSingleThreadExecutor()

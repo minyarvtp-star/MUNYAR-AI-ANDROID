@@ -6,15 +6,22 @@ import org.junit.Test
 
 class LocalModelConfigTest {
     @Test
-    fun modelDownloadUsesHttpsAndPublicApacheLicensedRepository() {
+    fun modelDownloadUsesPinnedHttpsArtifactFromPublicRepository() {
         assertTrue(LocalModelStore.MODEL_URL.startsWith("https://"))
-        assertTrue(LocalModelStore.MODEL_URL.contains("huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/"))
+        assertTrue(LocalModelStore.MODEL_URL.contains("huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/"))
+        assertTrue(LocalModelStore.MODEL_URL.contains("8c784d74ad0e9a6f1bdbdbc898682a50e7866727"))
     }
 
     @Test
-    fun modelArtifactUsesLiteRtLmFormatAndExpectedContextVariant() {
+    fun modelArtifactUsesExpectedLiteRtLmFileAndExactSize() {
         assertTrue(LocalModelStore.MODEL_NAME.endsWith(".litertlm"))
         assertTrue(LocalModelStore.MODEL_NAME.contains("ekv4096"))
-        assertEquals(1_600_000_000L, LocalModelStore.EXPECTED_BYTES)
+        assertEquals(1_597_931_520L, LocalModelStore.EXPECTED_BYTES)
+    }
+
+    @Test
+    fun modelSha256IsAValidExpectedDigest() {
+        assertEquals(64, LocalModelStore.EXPECTED_SHA256.length)
+        assertTrue(LocalModelStore.EXPECTED_SHA256.matches(Regex("[0-9a-f]{64}")))
     }
 }

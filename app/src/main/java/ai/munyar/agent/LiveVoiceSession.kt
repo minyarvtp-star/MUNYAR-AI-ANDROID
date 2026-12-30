@@ -82,7 +82,14 @@ class LiveVoiceSession(
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                // The gateway speaks JSON control frames; binary frames are ignored.
+                // Be defensive: some WebSocket proxies may mislabel JSON as binary.
+                // Gemini Live control and audio payloads are JSON, so decode either frame type.
+                val payload = bytes.utf8()
+                if (payload.startsWith("{")) {
+                    handleServerMessage(payload)
+                } else {
+                    postError("وصلت رسالة غير مفهومة من خادم الصوت. أعد المحاولة.")
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {

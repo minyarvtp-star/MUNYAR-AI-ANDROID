@@ -5,7 +5,7 @@ import java.util.Locale
 import kotlin.math.max
 
 object LearnedQaEngine {
-    private val prefixes = listOf("علّمني", "علمني", "تعلم", "احفظ", "تذكر", "remember", "learn")
+    private val prefixes = listOf("علّمني", "علمني", "معلومة:", "تذكّر", "تعلم", "احفظ", "تذكر", "remember", "learn")
     private val sensitiveMarkers = listOf("كلمة المرور", "password", "api key", "مفتاح api", "رقم البطاقة", "رمز التحقق", "بطاقة الائتمان")
     private val stopWords = setOf("شو", "ما", "ماذا", "من", "هو", "هي", "هل", "كيف", "متى", "وين", "أين", "يعني", "ممكن", "لو", "سمحت", "عن")
 

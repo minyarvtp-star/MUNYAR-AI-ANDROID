@@ -88,7 +88,7 @@ class MainActivity:ComponentActivity(){
      colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=Night,titleContentColor=Color.White,navigationIconContentColor=Color.White,actionIconContentColor=Color.White)
     )
    },bottomBar={
-    if(page==0) Column(Modifier.fillMaxWidth().background(Night).padding(horizontal=12.dp,vertical=8.dp)){
+    if(page==0) Column(Modifier.fillMaxWidth().background(Night).navigationBarsPadding().imePadding().padding(horizontal=12.dp,vertical=8.dp)){
      Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=5.dp,bottom=6.dp)){
       AssistChip(onClick={draft="علّمني: "},label={Text("علّمني")},leadingIcon={Icon(Icons.Default.Lightbulb,null,Modifier.size(16.dp))})
       Spacer(Modifier.width(7.dp));AssistChip(onClick={web=true},label={Text("بحث الإنترنت")},leadingIcon={Icon(Icons.Default.TravelExplore,null,Modifier.size(16.dp))})

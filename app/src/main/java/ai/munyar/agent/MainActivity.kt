@@ -118,7 +118,7 @@ private fun MunyarVoiceApp() {
                     }
                     ScreenVisionService.EVENT_STATUS -> {
                         voiceStatus = value
-                        if (value.contains("تم إيقاف") || value.contains("لم تتم الموافقة") || value.contains("تعذر بدء")) screenVisionActive = false
+                        if (value.contains("تم إيقاف") || value.contains("لم تتم الموافقة") || value.contains("تعذر بدء") || value.contains("رفض Android")) screenVisionActive = false
                     }
                     VoiceForegroundService.EVENT_PLAN_PROGRESS -> {
                         val json = runCatching { org.json.JSONObject(value) }.getOrNull()

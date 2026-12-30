@@ -42,6 +42,8 @@ class LearnedQaEngineTest {
     @Test fun recognizesUnvowelledAndEnglishTeachingPrefixes() {
         assertTrue(LearnedQaEngine.isTeachingCommand("علمني سؤال: ما عاصمة الأردن؟ جواب: عمّان"))
         assertTrue(LearnedQaEngine.isTeachingCommand("LEARN: What is 2 + 2? | 4"))
+        assertTrue(LearnedQaEngine.isTeachingCommand("معلومة: الأرض كوكب"))
+        assertTrue(LearnedQaEngine.isTeachingCommand("تذكّر سؤال: أين تقع عمّان؟ جواب: في الأردن"))
         assertFalse(LearnedQaEngine.isTeachingCommand("ما عاصمة الأردن؟"))
     }
 

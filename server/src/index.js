@@ -281,6 +281,29 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                 }
               },
               {
+                name: "prepare_phone_task",
+                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings. Do not include tapping, typing, posting, messaging, purchases, or account changes.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    goal: { type: "STRING", description: "A short summary of the user's requested task." },
+                    steps: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings"] },
+                          app_name: { type: "STRING" },
+                          query: { type: "STRING" }
+                        },
+                        required: ["action"]
+                      }
+                    }
+                  },
+                  required: ["goal", "steps"]
+                }
+              },
+              {
                 name: "open_phone_app",
                 description: "Open a common installed app on the user's Android phone when explicitly requested. Supported apps: Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, and Maps.",
                 parameters: {
@@ -338,7 +361,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       }
 
       const toolResponse = message?.toolResponse?.functionResponses;
-      const allowedPhoneTools = new Set(["open_phone_app", "search_web", "open_device_settings"]);
+      const allowedPhoneTools = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings"]);
       const validToolResponse = message && Object.keys(message).length === 1 &&
         Array.isArray(toolResponse) && toolResponse.length > 0 && toolResponse.length <= 3 &&
         toolResponse.every(item => item && typeof item.id === "string" && item.id.length <= 128 &&
@@ -377,7 +400,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (message?.serverContent?.turnComplete) console.info("live_turn_complete", "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       const calls = message?.toolCall?.functionCalls;
       if (Array.isArray(calls) && calls.length) {
-        const phoneActionCalls = calls.filter(call => ["open_phone_app", "search_web", "open_device_settings"].includes(call?.name));
+        const phoneActionCalls = calls.filter(call => ["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings"].includes(call?.name));
         if (phoneActionCalls.length) {
           if (client.readyState === WebSocket.OPEN) client.send(text, { binary: false });
           return;

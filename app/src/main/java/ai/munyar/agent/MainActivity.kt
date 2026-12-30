@@ -3,6 +3,7 @@ package ai.munyar.agent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -97,6 +98,25 @@ private fun MunyarVoiceApp() {
         else voiceStatus = "اسمح بالوصول إلى الميكروفون لتبدأ المحادثة."
     }
 
+    val bluetoothPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) voiceSession?.setBluetoothRoute()
+        else voiceStatus = "اسمح بالوصول إلى أجهزة Bluetooth لاستخدام سماعة الرأس."
+    }
+
+    fun chooseBluetooth() {
+        if (voiceSession == null) {
+            voiceStatus = "ابدأ المحادثة أولاً ثم اختر سماعة Bluetooth."
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            voiceSession?.setBluetoothRoute()
+        }
+    }
+
     fun toggleVoice() {
         if (voiceActive) {
             voiceSession?.stop()
@@ -142,7 +162,7 @@ private fun MunyarVoiceApp() {
                 assistantVolume = value
                 voiceSession?.setAssistantVolume(value)
             },
-            onBluetoothClick = { voiceSession?.setBluetoothRoute() },
+            onBluetoothClick = { chooseBluetooth() },
             onSpeakerToggle = { enabled ->
                 speakerEnabled = enabled
                 voiceSession?.setSpeakerEnabled(enabled)

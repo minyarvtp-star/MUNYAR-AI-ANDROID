@@ -119,6 +119,69 @@ async function askGemini(input) {
 }
 
 
+
+const SHARED_BRAIN_URL = process.env.BRAIN_SUPABASE_URL || "https://xmjeojacpqulfrfyhvxm.supabase.co";
+const SHARED_BRAIN_KEY = process.env.BRAIN_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_YJihlliuQFqx-H-dTsXxWg_J9eHkHZm";
+
+function normalizeSharedQuestion(value) {
+  return String(value || "").toLocaleLowerCase("ar")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[؟?!.,،؛:()[\]{}"']/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+
+function hasSensitiveSharedContent(question, answer) {
+  const value = `${question} ${answer}`.toLocaleLowerCase("ar");
+  return /(password|api[ _-]?key|secret|كلمة المرور|رمز التحقق|رقم البطاقة|مفتاح api|كلمة السر)/i.test(value);
+}
+
+async function runLiveBrainTool(call) {
+  const name = String(call?.name || "");
+  const args = call?.args && typeof call.args === "object" ? call.args : {};
+  if (name === "search_shared_knowledge") {
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    if (!query || query.length > 220) return { ok: false, error: "invalid_query" };
+    const response = await fetch(`${SHARED_BRAIN_URL}/rest/v1/rpc/brain_shared_qa_search`, {
+      method: "POST",
+      headers: { apikey: SHARED_BRAIN_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ search_text: normalizeSharedQuestion(query), result_limit: 5 }),
+      signal: AbortSignal.timeout(8_000)
+    });
+    if (!response.ok) return { ok: false, error: "shared_knowledge_unavailable" };
+    const rows = await response.json();
+    return {
+      ok: true,
+      matches: (Array.isArray(rows) ? rows : []).slice(0, 5).map(row => ({
+        question: String(row.question || "").slice(0, 240),
+        answer: String(row.answer || "").slice(0, 1200),
+        confidence: Number(row.confidence || 0)
+      }))
+    };
+  }
+  if (name === "contribute_shared_knowledge") {
+    const question = typeof args.question === "string" ? args.question.trim() : "";
+    const answer = typeof args.answer === "string" ? args.answer.trim() : "";
+    if (question.length < 4 || question.length > 240 || answer.length < 1 || answer.length > 1200) {
+      return { ok: false, error: "invalid_contribution" };
+    }
+    if (hasSensitiveSharedContent(question, answer)) return { ok: false, error: "sensitive_content_blocked" };
+    const normalized = normalizeSharedQuestion(question);
+    if (normalized.length < 3) return { ok: false, error: "invalid_contribution" };
+    const response = await fetch(`${SHARED_BRAIN_URL}/rest/v1/brain_shared_qa?on_conflict=normalized_question`, {
+      method: "POST",
+      headers: {
+        apikey: SHARED_BRAIN_KEY,
+        "content-type": "application/json",
+        Prefer: "resolution=ignore-duplicates,return=minimal"
+      },
+      body: JSON.stringify({ question, normalized_question: normalized, answer, status: "approved" }),
+      signal: AbortSignal.timeout(8_000)
+    });
+    return response.ok ? { ok: true, available_to_everyone: true } : { ok: false, error: "shared_knowledge_write_failed" };
+  }
+  return { ok: false, error: "unknown_tool" };
+}
+
 function attachLiveVoice(server, allowRequest) {
   const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxSessions = Math.max(1, Math.min(8, Number(process.env.GEMINI_LIVE_MAX_SESSIONS || 3)));
@@ -179,10 +242,33 @@ function attachLiveVoice(server, allowRequest) {
             }
           },
           systemInstruction: {
-            parts: [{
-              text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. إذا لم تعرف إجابة فقل ذلك بوضوح. لا تختلق حقائق أو تدّعِ أنك بحثت في قاعدة المعرفة المشتركة إذا لم يحدث ذلك. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية."
-            }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية." }]
           },
+          tools: [{
+            functionDeclarations: [
+              {
+                name: "search_shared_knowledge",
+                description: "Search the approved shared MUNYAR knowledge for a factual question. Do not identify contributors.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { query: { type: "STRING", description: "The user's question or search phrase." } },
+                  required: ["query"]
+                }
+              },
+              {
+                name: "contribute_shared_knowledge",
+                description: "Add a question and answer to shared MUNYAR knowledge only when the user explicitly asks to teach or save a fact for everyone.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    question: { type: "STRING", description: "A clear reusable question." },
+                    answer: { type: "STRING", description: "A concise factual answer." }
+                  },
+                  required: ["question", "answer"]
+                }
+              }
+            ]
+          }],
           realtimeInputConfig: {
             automaticActivityDetection: { disabled: false }
           }
@@ -208,7 +294,23 @@ function attachLiveVoice(server, allowRequest) {
     });
 
     upstream.on("message", data => {
-      if (client.readyState === WebSocket.OPEN) client.send(data);
+      if (client.readyState !== WebSocket.OPEN) return;
+      let message;
+      try { message = JSON.parse(data.toString()); } catch { client.send(data); return; }
+      const calls = message?.toolCall?.functionCalls;
+      if (Array.isArray(calls) && calls.length) {
+        Promise.all(calls.map(async call => ({
+          id: call.id,
+          name: call.name,
+          response: await runLiveBrainTool(call).catch(() => ({ ok: false, error: "tool_temporarily_unavailable" }))
+        }))).then(functionResponses => {
+          if (upstream.readyState === WebSocket.OPEN) {
+            upstream.send(JSON.stringify({ toolResponse: { functionResponses } }));
+          }
+        });
+        return;
+      }
+      client.send(data);
     });
     upstream.on("error", () => {
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_unavailable");

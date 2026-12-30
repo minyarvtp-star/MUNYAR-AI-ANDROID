@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGatewayServer } from "./index.js";
+
+const nativeFetch = globalThis.fetch;
+
+async function withServer(t) {
+  const server = createGatewayServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return `http://127.0.0.1:${address.port}`;
+}
+
+function setEnv(t, values) {
+  const previous = {};
+  for (const [key, value] of Object.entries(values)) {
+    previous[key] = process.env[key];
+    if (value == null) delete process.env[key];
+    else process.env[key] = value;
+  }
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value == null) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+test("health reports configured Gemini model without exposing credentials", async t => {
+  setEnv(t, { GEMINI_API_KEY: "test-secret", GEMINI_MODEL: "gemini-4-hydrogen" });
+  const base = await withServer(t);
+  const response = await nativeFetch(`${base}/health`);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.configured, true);
+  assert.equal(body.provider, "gemini");
+  assert.equal(body.model, "gemini-4-hydrogen");
+  assert.equal(JSON.stringify(body).includes("test-secret"), false);
+});
+
+test("chat calls Gemini Interactions statelessly and extracts model output", async t => {
+  setEnv(t, {
+    GEMINI_API_KEY: "unit-test-key",
+    GEMINI_MODEL: "gemini-4-hydrogen",
+    GEMINI_INTERACTIONS_URL: "https://mock-gemini.invalid/v1beta/interactions"
+  });
+  const base = await withServer(t);
+  let upstreamRequest;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://mock-gemini.invalid/")) {
+      upstreamRequest = { url: String(url), options };
+      return new Response(JSON.stringify({
+        id: "interaction-test",
+        steps: [{ type: "model_output", content: [{ type: "text", text: "مرحباً من Gemini." }] }]
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return nativeFetch(url, options);
+  };
+  t.after(() => { globalThis.fetch = nativeFetch; });
+
+  const response = await nativeFetch(`${base}/v1/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "مرحبا" })
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.reply, "مرحباً من Gemini.");
+  assert.equal(upstreamRequest.url, "https://mock-gemini.invalid/v1beta/interactions");
+  assert.equal(upstreamRequest.options.headers["x-goog-api-key"], "unit-test-key");
+  const payload = JSON.parse(upstreamRequest.options.body);
+  assert.equal(payload.model, "gemini-4-hydrogen");
+  assert.equal(payload.input, "مرحبا");
+  assert.equal(payload.store, false);
+});
+
+test("chat rejects invalid input without contacting Gemini", async t => {
+  setEnv(t, { GEMINI_API_KEY: "unit-test-key" });
+  const base = await withServer(t);
+  let called = false;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://generativelanguage.googleapis.com/")) called = true;
+    return nativeFetch(url, options);
+  };
+  t.after(() => { globalThis.fetch = nativeFetch; });
+
+  const response = await nativeFetch(`${base}/v1/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "   " })
+  });
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});
+
+test("Gemini quota errors are returned as HTTP 429", async t => {
+  setEnv(t, { GEMINI_API_KEY: "unit-test-key" });
+  const base = await withServer(t);
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
+      return new Response("quota exceeded", { status: 429 });
+    }
+    return nativeFetch(url, options);
+  };
+  t.after(() => { globalThis.fetch = nativeFetch; });
+
+  const response = await nativeFetch(`${base}/v1/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "اختبار الحصة" })
+  });
+  const body = await response.json();
+  assert.equal(response.status, 429);
+  assert.match(body.error, /حصة Gemini/);
+});

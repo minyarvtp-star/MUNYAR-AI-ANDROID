@@ -2,6 +2,13 @@ package ai.munyar.agent
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.provider.Settings
+import android.net.Uri
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -66,77 +73,117 @@ private fun MunyarVoiceApp() {
     var speakerEnabled by remember { mutableStateOf(true) }
     var assistantVolume by remember { mutableFloatStateOf(0.85f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
-    var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
+    var overlayEnabled by remember { mutableStateOf(false) }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val value = intent?.getStringExtra(VoiceForegroundService.EXTRA_VALUE).orEmpty()
+                when (intent?.action) {
+                    VoiceForegroundService.EVENT_STATUS -> {
+                        voiceStatus = value
+                        voiceActive = true
+                    }
+                    VoiceForegroundService.EVENT_ERROR -> {
+                        voiceStatus = value
+                        voiceActive = false
+                        inputLevel = 0f
+                    }
+                    VoiceForegroundService.EVENT_LEVEL -> inputLevel = value.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0f
+                    VoiceForegroundService.EVENT_STOPPED -> {
+                        voiceStatus = value
+                        voiceActive = false
+                        inputLevel = 0f
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(VoiceForegroundService.EVENT_STATUS)
+            addAction(VoiceForegroundService.EVENT_ERROR)
+            addAction(VoiceForegroundService.EVENT_LEVEL)
+            addAction(VoiceForegroundService.EVENT_STOPPED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
 
     fun beginVoice() {
         if (voiceActive) return
-        val session = LiveVoiceSession(
-            context = context,
-            onStatus = { status ->
-                voiceStatus = status
-                if (status.contains("انتهت") || status.contains("متوقفة")) voiceActive = false
-            },
-            onError = { error ->
-                voiceStatus = error
-                voiceActive = false
-            },
-            onAudioLevel = { inputLevel = it },
-            interruptionMode = interruptionMode
-        )
-        session.setSpeakerEnabled(speakerEnabled)
-        session.setAssistantVolume(assistantVolume)
-        voiceSession = session
+        val intent = Intent(context, VoiceForegroundService::class.java)
+            .setAction(VoiceForegroundService.ACTION_START)
+            .putExtra(VoiceForegroundService.EXTRA_MODE, interruptionMode)
+            .putExtra(VoiceForegroundService.EXTRA_VOLUME, assistantVolume)
+            .putExtra(VoiceForegroundService.EXTRA_SPEAKER, speakerEnabled)
+        ContextCompat.startForegroundService(context, intent)
         voiceActive = true
-        voiceStatus = "جارٍ فتح قناة الصوت الآمن..."
-        session.connect()
+        voiceStatus = "جارٍ تشغيل المساعد الصوتي في خدمة آمنة..."
     }
 
-    val micPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) beginVoice()
-        else voiceStatus = "اسمح بالوصول إلى الميكروفون لتبدأ المحادثة."
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.RECORD_AUDIO] == true) beginVoice()
+        else voiceStatus = "الميكروفون مطلوب للمحادثة الصوتية. يمكنك تفعيله من إعدادات التطبيق."
+    }
+
+    val overlayLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Settings.canDrawOverlays(context)) {
+            context.startService(Intent(context, FloatingAssistantService::class.java))
+            overlayEnabled = true
+            voiceStatus = "تم تفعيل زر MUNYAR العائم. اضغطه للعودة إلى المساعد."
+        } else {
+            overlayEnabled = false
+            voiceStatus = "لم تمنح إذن الظهور فوق التطبيقات؛ يمكنك تفعيله لاحقاً."
+        }
     }
 
     val bluetoothPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) voiceSession?.setBluetoothRoute()
-        else voiceStatus = "اسمح بالوصول إلى أجهزة Bluetooth لاستخدام سماعة الرأس."
-    }
-
-    fun chooseBluetooth() {
-        if (voiceSession == null) {
-            voiceStatus = "ابدأ المحادثة أولاً ثم اختر سماعة Bluetooth."
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        ) {
-            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            voiceSession?.setBluetoothRoute()
-        }
+        if (granted) context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
+        else voiceStatus = "لم يتم منح إذن Bluetooth."
     }
 
     fun toggleVoice() {
         if (voiceActive) {
-            voiceSession?.stop()
-            voiceSession = null
+            context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_STOP))
             voiceActive = false
-            inputLevel = 0f
-            voiceStatus = "انتهت الجلسة الصوتية"
-        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            beginVoice()
+            voiceStatus = "جارٍ إيقاف الجلسة..."
         } else {
-            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
+            val missing = permissions.filter {
+                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) beginVoice() else permissionLauncher.launch(missing.toTypedArray())
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            voiceSession?.stop()
-            voiceSession = null
+    fun chooseBluetooth() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
+        }
+    }
+
+    fun toggleOverlay() {
+        if (overlayEnabled) {
+            context.stopService(Intent(context, FloatingAssistantService::class.java))
+            overlayEnabled = false
+            voiceStatus = "تم إخفاء الزر العائم."
+        } else if (Settings.canDrawOverlays(context)) {
+            context.startService(Intent(context, FloatingAssistantService::class.java))
+            overlayEnabled = true
+        } else {
+            overlayLauncher.launch(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            )
         }
     }
 
@@ -157,15 +204,18 @@ private fun MunyarVoiceApp() {
             speakerEnabled = speakerEnabled,
             assistantVolume = assistantVolume,
             interruptionMode = interruptionMode,
+            overlayEnabled = overlayEnabled,
+            onOverlayToggle = { toggleOverlay() },
             onInterruptionModeChange = { mode -> interruptionMode = mode },
-            onAssistantVolumeChange = { value ->
-                assistantVolume = value
-                voiceSession?.setAssistantVolume(value)
-            },
+            onAssistantVolumeChange = { value -> assistantVolume = value },
             onBluetoothClick = { chooseBluetooth() },
             onSpeakerToggle = { enabled ->
                 speakerEnabled = enabled
-                voiceSession?.setSpeakerEnabled(enabled)
+                if (voiceActive) context.startService(
+                    Intent(context, VoiceForegroundService::class.java)
+                        .setAction(VoiceForegroundService.ACTION_ROUTE)
+                        .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled)
+                )
             },
             onToggle = { toggleVoice() }
         )
@@ -180,6 +230,8 @@ private fun VoiceOnlyHome(
     speakerEnabled: Boolean,
     assistantVolume: Float,
     interruptionMode: String,
+    overlayEnabled: Boolean,
+    onOverlayToggle: () -> Unit,
     onInterruptionModeChange: (String) -> Unit,
     onAssistantVolumeChange: (Float) -> Unit,
     onBluetoothClick: () -> Unit,
@@ -337,6 +389,32 @@ private fun VoiceOnlyHome(
 
             Spacer(Modifier.height(18.dp))
             FeatureStrip()
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 340.dp),
+                color = Color(0xFF14233A),
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x335DE4D0))
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("المساعد العائم", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("استدعِ MUNYAR من فوق التطبيقات", color = SoftText, fontSize = 10.sp)
+                    }
+                    Button(
+                        onClick = onOverlayToggle,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (overlayEnabled) Aqua else ElectricBlue,
+                            contentColor = Void
+                        )
+                    ) { Text(if (overlayEnabled) "إيقاف" else "تفعيل", fontWeight = FontWeight.Bold) }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(Icons.Default.Lock, null, tint = Aqua, modifier = Modifier.size(13.dp))

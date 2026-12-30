@@ -39,7 +39,7 @@ class VoiceForegroundService : Service() {
                 if (session != null) sendEvent(EVENT_STATUS, "الجلسة الصوتية تعمل في الخلفية.")
                 else {
                     sendEvent(EVENT_STOPPED, "جاهز للمحادثة")
-                    stopSelf()
+                    stopSelf(startId)
                 }
             }
         }

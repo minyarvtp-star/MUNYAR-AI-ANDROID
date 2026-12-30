@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.provider.Settings
 import android.net.Uri
-import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.os.Build
 import androidx.activity.ComponentActivity

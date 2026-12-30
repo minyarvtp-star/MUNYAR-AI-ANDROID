@@ -63,6 +63,7 @@ private fun MunyarVoiceApp() {
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
+    var assistantVolume by remember { mutableFloatStateOf(0.85f) }
     var voiceSession by remember { mutableStateOf<LiveVoiceSession?>(null) }
 
     fun beginVoice() {
@@ -80,6 +81,7 @@ private fun MunyarVoiceApp() {
             onAudioLevel = { inputLevel = it }
         )
         session.setSpeakerEnabled(speakerEnabled)
+        session.setAssistantVolume(assistantVolume)
         voiceSession = session
         voiceActive = true
         voiceStatus = "جارٍ فتح قناة الصوت الآمن..."
@@ -131,6 +133,11 @@ private fun MunyarVoiceApp() {
             status = voiceStatus,
             inputLevel = inputLevel,
             speakerEnabled = speakerEnabled,
+            assistantVolume = assistantVolume,
+            onAssistantVolumeChange = { value ->
+                assistantVolume = value
+                voiceSession?.setAssistantVolume(value)
+            },
             onSpeakerToggle = { enabled ->
                 speakerEnabled = enabled
                 voiceSession?.setSpeakerEnabled(enabled)
@@ -146,6 +153,8 @@ private fun VoiceOnlyHome(
     status: String,
     inputLevel: Float,
     speakerEnabled: Boolean,
+    assistantVolume: Float,
+    onAssistantVolumeChange: (Float) -> Unit,
     onSpeakerToggle: (Boolean) -> Unit,
     onToggle: () -> Unit
 ) {
@@ -236,6 +245,20 @@ private fun VoiceOnlyHome(
                         disabledContentColor = Void
                     )
                 ) { Text("سماعة المكالمات", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().widthIn(max = 310.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("مستوى صوت المساعد", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${(assistantVolume * 100).toInt()}%", color = Aqua, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = assistantVolume,
+                    onValueChange = onAssistantVolumeChange,
+                    valueRange = 0.15f..1.0f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("يمكنك أيضاً ضبط مستوى صوت المكالمات من أزرار الهاتف أثناء التشغيل.", color = SoftText, fontSize = 10.sp)
             }
             Spacer(Modifier.height(18.dp))
 

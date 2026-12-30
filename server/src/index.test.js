@@ -207,7 +207,7 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     provider.once("error", reject);
   });
   const providerAddress = provider.address();
-  t.after(() => new Promise(resolve => provider.close(resolve)));
+  t.after(() => { for (const peer of provider.clients) peer.terminate(); return new Promise(resolve => provider.close(resolve)); });
 
   let audioForwardedResolve;
   const audioForwarded = new Promise(resolve => { audioForwardedResolve = resolve; });
@@ -270,4 +270,11 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
   const responseFrame = await responseFramePromise;
   assert.equal(responseFrame.isBinary, false, "model audio response must reach Android as a text frame");
   assert.equal(responseFrame.message.serverContent.modelTurn.parts[0].inlineData.mimeType, "audio/pcm;rate=24000");
+
+  client.close();
+  await new Promise(resolve => {
+    if (client.readyState === WebSocket.CLOSED) return resolve();
+    const timeout = setTimeout(() => { client.terminate(); resolve(); }, 1_000);
+    client.once("close", () => { clearTimeout(timeout); resolve(); });
+  });
 });

@@ -1,0 +1,225 @@
+package ai.munyar.agent
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Native speech-to-speech session. Microphone PCM is streamed directly to the
+ * live model; no speech recognizer or transcript is created or persisted.
+ */
+class LiveVoiceSession(
+    context: Context,
+    private val onStatus: (String) -> Unit,
+    private val onError: (String) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val client = OkHttpClient.Builder()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+    private val playback = Executors.newSingleThreadExecutor()
+    private val running = AtomicBoolean(false)
+    @Volatile private var ready = false
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var player: AudioTrack? = null
+    @Volatile private var captureThread: Thread? = null
+
+    fun connect() {
+        if (running.get()) return
+        running.set(true)
+        postStatus("جارٍ الاتصال بالمحادثة الصوتية...")
+        val base = BuildConfig.MUNYAR_API_BASE_URL.trimEnd('/')
+            .replaceFirst("https://", "wss://")
+            .replaceFirst("http://", "ws://")
+        val request = Request.Builder().url("$base/v1/live").build()
+        socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                postStatus("تم الاتصال؛ جارٍ تجهيز الصوت المباشر...")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                handleServerMessage(text)
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                // The gateway speaks JSON control frames; binary frames are ignored.
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                stopInternal()
+                postError("تعذر تشغيل المحادثة الصوتية. تحقق من اتصال الإنترنت وإعداد خدمة الصوت.")
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                stopInternal()
+                postStatus("انتهت المحادثة الصوتية.")
+            }
+        })
+    }
+
+    private fun handleServerMessage(raw: String) {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        if (root.has("setupComplete")) {
+            if (!ready && running.get()) startAudio()
+            return
+        }
+        val error = root.optJSONObject("error")
+        if (error != null) {
+            postError("لم يتمكن محرك الصوت من بدء الجلسة. حاول مرة أخرى لاحقاً.")
+            stop()
+            return
+        }
+        val content = root.optJSONObject("serverContent") ?: return
+        if (content.optBoolean("interrupted")) {
+            playback.execute { player?.pause(); player?.flush(); if (running.get()) player?.play() }
+        }
+        val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts") ?: return
+        for (index in 0 until parts.length()) {
+            val inline = parts.optJSONObject(index)?.optJSONObject("inlineData") ?: continue
+            val encoded = inline.optString("data")
+            if (encoded.isBlank()) continue
+            val pcm = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: continue
+            playback.execute {
+                val track = player ?: return@execute
+                if (!running.get()) return@execute
+                var offset = 0
+                while (offset < pcm.size && running.get()) {
+                    val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                    if (written <= 0) break
+                    offset += written
+                }
+            }
+        }
+        if (content.optBoolean("turnComplete")) postStatus("أنا أسمعك، تفضل بالحديث...")
+    }
+
+    private fun startAudio() {
+        try {
+            val inputRate = 16_000
+            val outputRate = 24_000
+            val inputMin = AudioRecord.getMinBufferSize(
+                inputRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            val outputMin = AudioTrack.getMinBufferSize(
+                outputRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            require(inputMin > 0 && outputMin > 0) { "audio_hardware_unavailable" }
+
+            val audioFormatIn = AudioFormat.Builder()
+                .setSampleRate(inputRate)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                .build()
+            val audioFormatOut = AudioFormat.Builder()
+                .setSampleRate(outputRate)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+
+            val record = AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioFormat(audioFormatIn)
+                .setBufferSizeInBytes(maxOf(inputMin * 2, 6_400))
+                .build()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(audioFormatOut)
+                .setBufferSizeInBytes(maxOf(outputMin * 2, 9_600))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            check(record.state == AudioRecord.STATE_INITIALIZED && track.state == AudioTrack.STATE_INITIALIZED) {
+                "audio_initialization_failed"
+            }
+
+            recorder = record
+            player = track
+            track.play()
+            record.startRecording()
+            ready = true
+            postStatus("المحادثة الصوتية مباشرة — تحدث بشكل طبيعي.")
+            captureThread = Thread({ captureLoop(record) }, "munyar-live-mic").apply {
+                priority = Thread.MAX_PRIORITY
+                start()
+            }
+        } catch (_: SecurityException) {
+            stopInternal()
+            postError("يلزم السماح باستخدام الميكروفون لبدء المحادثة الصوتية.")
+        } catch (_: Exception) {
+            stopInternal()
+            postError("تعذر تهيئة الصوت على هذا الجهاز.")
+        }
+    }
+
+    private fun captureLoop(record: AudioRecord) {
+        val samples = ShortArray(1_600) // 100 ms at 16 kHz
+        while (running.get() && ready) {
+            val count = record.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
+            if (count <= 0) continue
+            val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until count) bytes.putShort(samples[i])
+            val frame = JSONObject()
+                .put("realtimeInput", JSONObject().put("audio", JSONObject()
+                    .put("mimeType", "audio/pcm;rate=16000")
+                    .put("data", Base64.encodeToString(bytes.array(), Base64.NO_WRAP))))
+            if (socket?.send(frame.toString()) != true) break
+        }
+    }
+
+    fun stop() {
+        running.set(false)
+        ready = false
+        socket?.close(1000, "user_ended_session")
+        socket = null
+        releaseAudio()
+        postStatus("المحادثة الصوتية متوقفة.")
+    }
+
+    private fun stopInternal() {
+        running.set(false)
+        ready = false
+        socket = null
+        releaseAudio()
+    }
+
+    private fun releaseAudio() {
+        runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
+        runCatching { recorder?.release() }
+        runCatching { player?.pause(); player?.flush(); player?.release() }
+        recorder = null
+        player = null
+        captureThread = null
+    }
+
+    private fun postStatus(value: String) = main.post { onStatus(value) }
+    private fun postError(value: String) = main.post { onError(value) }
+}

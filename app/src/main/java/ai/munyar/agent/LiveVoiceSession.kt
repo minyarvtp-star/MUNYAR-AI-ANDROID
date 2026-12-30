@@ -183,6 +183,25 @@ class LiveVoiceSession(
                                     "البحث عن ${step.optString("query")}".take(100)
                                 }
                                 "open_device_settings" -> "فتح إعدادات الهاتف"
+                                "set_alarm" -> {
+                                    actionArgs.put("hour", step.optInt("hour", -1))
+                                    actionArgs.put("minute", step.optInt("minute", -1))
+                                    actionArgs.put("label", step.optString("label"))
+                                    "ضبط منبه الساعة ${step.optInt("hour", -1)}:${step.optInt("minute", -1)}"
+                                }
+                                "set_timer" -> {
+                                    actionArgs.put("duration_seconds", step.optInt("duration_seconds", -1))
+                                    actionArgs.put("label", step.optString("label"))
+                                    "ضبط مؤقت لمدة ${step.optInt("duration_seconds", -1)} ثانية"
+                                }
+                                "open_dialer" -> {
+                                    actionArgs.put("phone_number", step.optString("phone_number"))
+                                    "فتح لوحة الاتصال"
+                                }
+                                "navigate_to_place" -> {
+                                    actionArgs.put("place", step.optString("place"))
+                                    "فتح الخرائط إلى ${step.optString("place")}".take(100)
+                                }
                                 else -> ""
                             }
                             if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
@@ -230,6 +249,25 @@ class LiveVoiceSession(
                                     "البحث عن ${step.optString("query")}".take(100)
                                 }
                                 "open_device_settings" -> "فتح إعدادات الهاتف"
+                                "set_alarm" -> {
+                                    actionArgs.put("hour", step.optInt("hour", -1))
+                                    actionArgs.put("minute", step.optInt("minute", -1))
+                                    actionArgs.put("label", step.optString("label"))
+                                    "ضبط منبه الساعة ${step.optInt("hour", -1)}:${step.optInt("minute", -1)}"
+                                }
+                                "set_timer" -> {
+                                    actionArgs.put("duration_seconds", step.optInt("duration_seconds", -1))
+                                    actionArgs.put("label", step.optString("label"))
+                                    "ضبط مؤقت لمدة ${step.optInt("duration_seconds", -1)} ثانية"
+                                }
+                                "open_dialer" -> {
+                                    actionArgs.put("phone_number", step.optString("phone_number"))
+                                    "فتح لوحة الاتصال"
+                                }
+                                "navigate_to_place" -> {
+                                    actionArgs.put("place", step.optString("place"))
+                                    "فتح الخرائط إلى ${step.optString("place")}".take(100)
+                                }
                                 else -> ""
                             }
                             if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)

@@ -186,7 +186,7 @@ class MainActivity:ComponentActivity(){
     }
    }){pad->
     when(page){
-     0->ChatBody(messages,busy,Modifier.padding(pad)){a->val ok=brain.learnExternal(a.title,a.summary,a.url,a.publisher,a.license);messages.add(ChatLine(text=if(ok)"تم تسجيل المعلومة على هذا الجهاز مع مصدرها وترخيصها." else "لم تُحفظ: المعلومة مكررة أو لم تجتز فحص السلامة."))}
+     0->ChatBody(messages,busy,Modifier.padding(pad))
      else->VoiceHome(voiceActive,voiceStatus,{toggleVoice()},{if(voiceActive)toggleVoice();page=0})
     }
    }
@@ -254,7 +254,7 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun Brand(size:Int){Box(Modifier.size(size.dp).clip(RoundedCornerShape((size/3).dp)).background(Blue),contentAlignment=Alignment.Center){Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size((size*.58f).dp))}}
 @Composable private fun NavItem(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,selected:Boolean,onClick:()->Unit){NavigationDrawerItem(label={Text(label,fontSize=14.sp)},selected=selected,onClick=onClick,icon={Icon(icon,null)},modifier=Modifier.padding(vertical=3.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Panel2,selectedTextColor=Color.White,selectedIconColor=Blue,unselectedTextColor=Muted,unselectedIconColor=Muted))}
-@Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier,onLearn:(OnlineKnowledge)->Unit){
+@Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier){
  val uri=LocalUriHandler.current
  val listState=rememberLazyListState()
  LaunchedEffect(messages.size,busy){
@@ -268,7 +268,7 @@ class MainActivity:ComponentActivity(){
    if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}
    else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){Brand(30);Spacer(Modifier.width(9.dp));Column(Modifier.weight(1f)){Text("MUNYAR",fontSize=11.sp,color=Teal,fontWeight=FontWeight.Bold);Text(m.text,Modifier.padding(top=5.dp),color=Color(0xFFE8EDF6),fontSize=15.sp,lineHeight=23.sp)
     m.decision?.let{AssistChip(onClick={},label={Text(when(it){MemoryDecision.LEARN->"تم التعلم";MemoryDecision.IGNORE->"تم التجاهل";MemoryDecision.REVIEW->"للمراجعة"},fontSize=10.sp)})}
-    m.sources.forEach{a->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth().padding(top=9.dp)){Column(Modifier.padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Source,null,tint=Teal,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(a.publisher,color=Teal,fontSize=11.sp,fontWeight=FontWeight.Bold)};Text(a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=5.dp));Text(a.summary,color=Color(0xFFD3DCE9),fontSize=12.sp,lineHeight=18.sp,maxLines=5,modifier=Modifier.padding(top=5.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={if(a.url.isNotBlank())uri.openUri(a.url)}){Icon(Icons.Default.OpenInNew,null,Modifier.size(14.dp));Text("المصدر")};TextButton(onClick={onLearn(a)}){Icon(Icons.Default.BookmarkAdd,null,Modifier.size(14.dp));Text("احفظ")}}}}}
+    m.sources.forEach{a->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth().padding(top=9.dp)){Column(Modifier.padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Source,null,tint=Teal,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(a.publisher,color=Teal,fontSize=11.sp,fontWeight=FontWeight.Bold)};Text(a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=5.dp));Text(a.summary,color=Color(0xFFD3DCE9),fontSize=12.sp,lineHeight=18.sp,maxLines=5,modifier=Modifier.padding(top=5.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={if(a.url.isNotBlank())uri.openUri(a.url)}){Icon(Icons.Default.OpenInNew,null,Modifier.size(14.dp));Text("المصدر")}}}}}
    }}
   }
   if(busy)item{Row(verticalAlignment=Alignment.CenterVertically){Brand(28);Spacer(Modifier.width(9.dp));CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Teal);Spacer(Modifier.width(9.dp));Text("أبحث في الذاكرة والمصادر...",color=Muted,fontSize=12.sp)}}

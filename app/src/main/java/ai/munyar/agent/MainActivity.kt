@@ -250,7 +250,15 @@ private fun MunyarVoiceApp() {
                 planSteps = emptyList()
                 planProgress = ""
             },
-            onToggle = { toggleVoice() }
+            onToggle = { toggleVoice() },
+            speakerEnabled = speakerEnabled,
+            onSpeakerToggle = { enabled ->
+                speakerEnabled = enabled
+                context.startService(Intent(context, VoiceForegroundService::class.java)
+                    .setAction(VoiceForegroundService.ACTION_ROUTE)
+                    .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled))
+            },
+            onBluetoothClick = { chooseBluetooth() }
         )
     }
 }
@@ -265,7 +273,10 @@ private fun VoiceOnlyHome(
     planProgress: String,
     onExecutePlan: () -> Unit,
     onCancelPlan: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    speakerEnabled: Boolean,
+    onSpeakerToggle: (Boolean) -> Unit,
+    onBluetoothClick: () -> Unit
 ) {
     val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
         status.contains("وصل رد MUNYAR") || status.contains("MUNYAR يتحدث الآن")
@@ -317,6 +328,36 @@ private fun VoiceOnlyHome(
                 Text(if (active) "إنهاء المحادثة" else "ابدأ التحدث",
                     fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
+            Row(
+                Modifier.fillMaxWidth().widthIn(max = 340.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { onSpeakerToggle(true) },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (speakerEnabled) Aqua else CardDark,
+                        contentColor = if (speakerEnabled) Void else Ice
+                    )
+                ) { Text("مكبر الهاتف", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { onSpeakerToggle(false) },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (!speakerEnabled) Aqua else CardDark,
+                        contentColor = if (!speakerEnabled) Void else Ice
+                    )
+                ) { Text("سماعة الأذن", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = onBluetoothClick,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF243B58), contentColor = Ice)
+                ) { Text("Bluetooth", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(18.dp))
             if (planSteps.isNotEmpty()) {
                 Spacer(Modifier.height(22.dp))
                 Surface(

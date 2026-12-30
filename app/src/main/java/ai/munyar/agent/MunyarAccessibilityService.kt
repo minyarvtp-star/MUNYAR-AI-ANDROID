@@ -82,6 +82,9 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+    fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+
     fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
@@ -159,5 +162,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
+        fun goHome(): Boolean = serviceRef.get()?.goHome() == true
+        fun pressBack(): Boolean = serviceRef.get()?.pressBack() == true
     }
 }

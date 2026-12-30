@@ -8,14 +8,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,7 +28,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: MunyarAiViewModel = viewModel()
             val state by vm.uiState.collectAsStateWithLifecycle()
-            MunyarAiScreen(state = state, onDraftChange = vm::updateDraft, onSend = vm::sendMessage, onNewChat = vm::newChat)
+            MunyarAiScreen(
+                state = state,
+                onDraftChange = vm::updateDraft,
+                onSend = vm::sendMessage,
+                onNewChat = vm::newChat,
+                onDownloadModel = vm::downloadModel
+            )
         }
     }
 }
@@ -39,54 +44,47 @@ private fun MunyarAiScreen(
     state: MunyarAiUiState,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    onDownloadModel: () -> Unit
 ) {
     val colors = darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF7C9CFF),
-        secondary = androidx.compose.ui.graphics.Color(0xFF53D6C8),
-        background = androidx.compose.ui.graphics.Color(0xFF080D18),
-        surface = androidx.compose.ui.graphics.Color(0xFF111A2A),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF19263B)
+        primary = Color(0xFF7C9CFF),
+        secondary = Color(0xFF53D6C8),
+        background = Color(0xFF080D18),
+        surface = Color(0xFF111A2A),
+        surfaceVariant = Color(0xFF19263B)
     )
-    var showUseNotice by remember { mutableStateOf(true) }
-    var confirmedAdultProfessionalUse by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
                     Column(
-                        Modifier.fillMaxWidth().navigationBarsPadding()
-                            .imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedTextField(
                             value = state.draft,
                             onValueChange = onDraftChange,
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = !state.isSending,
-                            placeholder = { Text("اكتب ما تريد من MUNYAR AI...") },
+                            enabled = state.modelInstalled && !state.isSending,
+                            placeholder = { Text("اكتب رسالتك إلى MUNYAR AI...") },
                             minLines = 1,
                             maxLines = 5,
                             shape = RoundedCornerShape(20.dp)
                         )
                         Button(
                             onClick = onSend,
-                            enabled = !state.isSending && state.draft.isNotBlank(),
+                            enabled = state.modelInstalled && !state.isSending && state.draft.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             if (state.isSending) {
-                                CircularProgressIndicator(
-                                    Modifier.size(19.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
+                                CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                 Spacer(Modifier.width(10.dp))
-                                Text("جارٍ التفكير...")
-                            } else {
-                                Text("إرسال إلى MUNYAR AI", fontWeight = FontWeight.Bold)
-                            }
+                                Text("يفكر محلياً...")
+                            } else Text("إرسال", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -104,23 +102,16 @@ private fun MunyarAiScreen(
                         Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("M", color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                        Text("M", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("MUNYAR AI", style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold)
-                        Text("مساعدك الذكي على أندرويد",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("MUNYAR AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        Text("ذكاء اصطناعي يعمل على هاتفك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Text("HYDROGEN", Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.Bold)
+                            Text("ON-DEVICE", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                         }
                         TextButton(onClick = onNewChat, enabled = !state.isSending) {
                             Text("محادثة جديدة", style = MaterialTheme.typography.labelSmall)
@@ -133,45 +124,63 @@ private fun MunyarAiScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     shape = RoundedCornerShape(22.dp)
                 ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("ذكاء واحد. إمكانيات أوسع.", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold)
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("خصوصيتك أولاً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(if (state.modelInstalled) "جاهز" else "إعداد أولي", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
+                        }
                         Text(
-                            "لا مفاتيح API ولا اختيار مزوّد. يتولى الخادم الآمن الاتصال بـ Gemini وإدارة الطلبات.",
+                            "تُولَّد الإجابات داخل الهاتف. لا نرسل المحادثات إلى Gemini أو إلى خادم خارجي، ولا تحتاج إلى مفتاح API.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(state.modelStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        if (state.isDownloading) {
+                            LinearProgressIndicator(
+                                progress = state.downloadProgress / 100f,
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        if (!state.modelInstalled && !state.isDownloading) {
+                            Button(onClick = onDownloadModel, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                Text("تنزيل نموذج الذكاء الاصطناعي")
+                            }
+                            Text(
+                                "حجم التنزيل التقريبي 1.6 جيجابايت. التنزيل عبر Wi-Fi فقط، وبعده يعمل النموذج دون إنترنت.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(7.dp).background(
-                        if (state.isSending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                        CircleShape
-                    ))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(if (state.isSending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary, CircleShape))
                     Spacer(Modifier.width(8.dp))
-                    Text(state.status, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(state.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 if (state.messages.isEmpty()) {
                     Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 28.dp),
+                        Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("مرحباً بك في MUNYAR AI",
+                        Text(
+                            if (state.modelInstalled) "مرحباً بك في MUNYAR AI" else "جهّز ذكاءك الاصطناعي الخاص",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
                         Spacer(Modifier.height(10.dp))
-                        Text("اكتب سؤالك أو المهمة التي تريد المساعدة فيها، وسيجيبك Gemini 4 Hydrogen.",
+                        Text(
+                            if (state.modelInstalled) "اسأل، تعلّم، اكتب، حلّل، واطلب المساعدة — حتى دون اتصال بالإنترنت."
+                            else "نزّل النموذج مرة واحدة. لن تحتاج بعدها إلى حساب مزوّد ذكاء اصطناعي أو مفتاح API.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center)
+                            textAlign = TextAlign.Center
+                        )
                     }
                 } else {
                     LazyColumn(
@@ -179,37 +188,10 @@ private fun MunyarAiScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(state.messages, key = { it.id }) { message ->
-                            MessageBubble(message)
-                        }
+                        items(state.messages, key = { it.id }) { message -> MessageBubble(message) }
                     }
                 }
             }
-        }
-        if (showUseNotice) {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text("تنبيه قبل استخدام MUNYAR AI") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("يرسل التطبيق رسائلك إلى Google Gemini لمعالجتها. عند استخدام الحصة المجانية، قد تستخدم Google المدخلات والردود لتحسين خدماتها، وقد يراجعها مختصون.")
-                        Text("لا ترسل كلمات مرور أو معلومات شخصية أو سرية. اختيار store=false يمنع حفظ سجل التفاعل لدى واجهة Gemini، لكنه لا يلغي شروط معالجة بيانات الحصة المجانية.")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = confirmedAdultProfessionalUse,
-                                onCheckedChange = { confirmedAdultProfessionalUse = it }
-                            )
-                            Text("أؤكد أن عمري 18 عاماً أو أكثر، وأن استخدامي مهني أو تجاري.")
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { showUseNotice = false },
-                        enabled = confirmedAdultProfessionalUse
-                    ) { Text("أوافق وأتابع") }
-                }
-            )
         }
     }
 }
@@ -228,8 +210,7 @@ private fun MessageBubble(message: ChatMessage) {
                 bottomStart = if (message.fromAssistant) 5.dp else 20.dp
             ),
             colors = CardDefaults.cardColors(
-                containerColor = if (message.fromAssistant)
-                    MaterialTheme.colorScheme.surfaceVariant
+                containerColor = if (message.fromAssistant) MaterialTheme.colorScheme.surfaceVariant
                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
             )
         ) {
@@ -237,8 +218,7 @@ private fun MessageBubble(message: ChatMessage) {
                 Text(
                     if (message.fromAssistant) "MUNYAR AI" else "أنت",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (message.fromAssistant) MaterialTheme.colorScheme.secondary
-                    else MaterialTheme.colorScheme.primary,
+                    color = if (message.fromAssistant) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(6.dp))

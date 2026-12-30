@@ -3,6 +3,11 @@ package ai.munyar.agent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalUriHandler
@@ -190,6 +196,8 @@ class MainActivity:ComponentActivity(){
 }
 
 @Composable private fun VoiceHome(active:Boolean,status:String,onToggle:()->Unit,onTextChat:()->Unit) {
+ val pulse = rememberInfiniteTransition(label="munyar-voice-pulse")
+ val pulseScale by pulse.animateFloat(initialValue=1f,targetValue=1.075f,animationSpec=infiniteRepeatable(tween(1150),repeatMode=RepeatMode.Reverse),label="pulse-scale")
  Column(
   modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal=24.dp, vertical=18.dp),
   horizontalAlignment=Alignment.CenterHorizontally,

@@ -127,6 +127,50 @@ class LiveVoiceSession(
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return
         val toolCalls = root.optJSONObject("toolCall")?.optJSONArray("functionCalls")
         if (toolCalls != null && toolCalls.length() > 0) {
+            // A plan request takes precedence over every other tool in the same provider event.
+            // This guarantees no step can execute before the user reviews and approves the plan.
+            val planCall = (0 until toolCalls.length()).mapNotNull { toolCalls.optJSONObject(it) }
+                .firstOrNull { it.optString("name") == "prepare_phone_task" }
+            if (planCall != null) {
+                val args = planCall.optJSONObject("args") ?: JSONObject()
+                val goal = args.optString("goal").trim().take(240)
+                val rawSteps = args.optJSONArray("steps")
+                val actions = mutableListOf<PlannedPhoneAction>()
+                if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
+                    for (stepIndex in 0 until rawSteps.length()) {
+                        val step = rawSteps.optJSONObject(stepIndex) ?: continue
+                        val actionName = step.optString("action")
+                        val actionArgs = JSONObject()
+                        val label = when (actionName) {
+                            "open_phone_app" -> {
+                                actionArgs.put("app_name", step.optString("app_name"))
+                                "فتح ${step.optString("app_name")}".take(100)
+                            }
+                            "search_web" -> {
+                                actionArgs.put("query", step.optString("query"))
+                                "البحث عن ${step.optString("query")}".take(100)
+                            }
+                            "open_device_settings" -> "فتح إعدادات الهاتف"
+                            else -> ""
+                        }
+                        if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
+                    }
+                }
+                val ok = actions.isNotEmpty()
+                if (ok) onTaskPlan(goal, actions)
+                val response = JSONObject()
+                    .put("ok", ok)
+                    .put("needs_user_confirmation", ok)
+                    .put("steps", actions.size)
+                    .put("message", if (ok) "خطة جاهزة وتنتظر موافقة المستخدم." else "تعذر إنشاء خطة آمنة.")
+                val responses = org.json.JSONArray().put(
+                    JSONObject().put("id", planCall.optString("id"))
+                        .put("name", "prepare_phone_task").put("response", response)
+                )
+                socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
+                postStatus(if (ok) "جهزت خطة من ${actions.size} خطوات. راجعها ثم وافق." else "تعذر إعداد خطة صالحة.")
+                return
+            }
             val responses = org.json.JSONArray()
             val executor = PhoneActionExecutor(appContext)
             for (index in 0 until toolCalls.length()) {

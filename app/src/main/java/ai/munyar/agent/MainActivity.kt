@@ -5,76 +5,123 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.util.UUID
 
-private val Night=Color(0xFF080E1B)
-private val CardBlue=Color(0xFF14233A)
-private val Accent=Color(0xFF789BFF)
-private val Mint=Color(0xFF4EDCC8)
+private val Night=Color(0xFF0A101C)
+private val Panel=Color(0xFF151F30)
+private val Panel2=Color(0xFF20304A)
+private val Blue=Color(0xFF7C9EFF)
+private val Teal=Color(0xFF5CE0CB)
+private val Muted=Color(0xFF9AA9BF)
+private data class ChatLine(val id:String=UUID.randomUUID().toString(),val text:String,val user:Boolean=false,val sources:List<OnlineKnowledge> = emptyList(),val decision:MemoryDecision?=null)
 
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();val brain=MunyarBrain(applicationContext);setContent{BrainHome(brain)}}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();setContent{MunyarApp(MunyarBrain(applicationContext))}}
 }
-@Composable private fun BrainHome(brain:MunyarBrain){
- var tab by remember{mutableIntStateOf(0)}
- var draft by remember{mutableStateOf("")}
- var answer by remember{mutableStateOf("مرحباً، أنا MUNYAR BRAIN. أتعلم المعلومات الواضحة وأبني منها ذاكرة مترابطة، وأصرّح عندما لا أعرف الإجابة.")}
- var decision by remember{mutableStateOf<MemoryDecision?>(null)}
- var refresh by remember{mutableIntStateOf(0)}
- val facts=remember(refresh){brain.facts()}
- val counts=remember(refresh){brain.counts()}
- val total=remember(refresh){brain.count()}
- MaterialTheme(colorScheme=darkColorScheme(primary=Accent,secondary=Mint,background=Night,surface=CardBlue,surfaceVariant=Color(0xFF20324D))){
-  Scaffold(containerColor=Night,bottomBar={NavigationBar(containerColor=CardBlue){
-   NavigationBarItem(tab==0,{tab=0},icon={Text("◉")},label={Text("العقل")})
-   NavigationBarItem(tab==1,{tab=1},icon={Text("⌘")},label={Text("الذاكرة")})
-   NavigationBarItem(tab==2,{tab=2},icon={Text("⛨")},label={Text("التصفية")})
-   NavigationBarItem(tab==3,{tab=3},icon={Text("✦")},label={Text("الهوية")})
-  }}){pad->Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)){
-   Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(bottom=16.dp)){
-    Box(Modifier.size(48.dp).background(Accent,CircleShape),contentAlignment=Alignment.Center){Text("M",fontSize=27.sp,fontWeight=FontWeight.Black,color=Night)}
-    Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("MUNYAR BRAIN",fontSize=20.sp,fontWeight=FontWeight.ExtraBold,color=Color.White);Text("عقل معرفي يتعلم ويتذكر",fontSize=12.sp,color=Mint)}
-    Text("● محلي",color=Mint,fontSize=12.sp)
-   }
-   when(tab){
-    0->{
-     Card(colors=CardDefaults.cardColors(containerColor=CardBlue),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()){
-      Column(Modifier.padding(16.dp)){Text("خريطة الذاكرة",color=Color.White,fontWeight=FontWeight.Bold,fontSize=18.sp);Text(total.toString()+" علاقة معرفية محفوظة",color=Mint);LinearProgressIndicator(progress={(total/100f).coerceIn(0.03f,1f)},modifier=Modifier.fillMaxWidth().padding(top=10.dp),color=Accent)}
-     }
-     Spacer(Modifier.height(12.dp))
-     Card(colors=CardDefaults.cardColors(containerColor=CardBlue),shape=RoundedCornerShape(20.dp),modifier=Modifier.weight(1f).fillMaxWidth()){
-      Column(Modifier.fillMaxSize().padding(14.dp)){
-       Text("المحادثة المعرفية",color=Color.White,fontWeight=FontWeight.Bold)
-       Surface(color=Color(0xFF20324D),shape=RoundedCornerShape(16.dp),modifier=Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp)){
-        Column(Modifier.padding(14.dp)){Text("✦ MUNYAR",color=Mint,fontWeight=FontWeight.Bold);Spacer(Modifier.height(8.dp));Text(answer,color=Color.White,fontSize=15.sp);decision?.let{Text("بوابة التصفية: "+it.name,color=Accent,fontSize=11.sp)}}
-       }
-       OutlinedTextField(draft,{draft=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("اسألني أو علّمني معلومة...")},shape=RoundedCornerShape(15.dp),maxLines=3)
-       Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.padding(top=8.dp)){
-        Button(onClick={val t=draft.trim();if(t.isNotEmpty()){val teach=listOf("علّمني","تعلم","احفظ","تذكّر","معلومة:","learn:","remember:").any{t.startsWith(it,true)};if(teach){val r=brain.process(t);answer=r.text;decision=r.decision}else{answer=brain.answer(t);decision=null};draft="";refresh++}},modifier=Modifier.weight(1f)){Text("إرسال")}
-        OutlinedButton(onClick={draft="علّمني: "}){Text("＋ تعليم")}
-       }
-      }
-     }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun MunyarApp(brain:MunyarBrain){
+ val scope=rememberCoroutineScope();val drawer=rememberDrawerState(DrawerValue.Closed);val online=remember{BrainOnlineRepository()}
+ var page by remember{mutableIntStateOf(0)};var draft by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var web by remember{mutableStateOf(true)};var refresh by remember{mutableIntStateOf(0)}
+ val facts=remember(refresh){brain.facts()};val counts=remember(refresh){brain.counts()};val total=remember(refresh){brain.count()}
+ val messages=remember{mutableStateListOf(ChatLine(text="أهلاً بك في MUNYAR BRAIN. أبحث في ذاكرتي أولاً، ثم في قاعدة المعرفة المشتركة والمصادر المفتوحة عند الحاجة. كل معلومة جديدة تمر عبر بوابة التصفية قبل اعتمادها."))}
+ MaterialTheme(colorScheme=darkColorScheme(primary=Blue,secondary=Teal,background=Night,surface=Panel,surfaceVariant=Panel2)){
+  ModalNavigationDrawer(drawerState=drawer,drawerContent={
+   ModalDrawerSheet(drawerContainerColor=Panel,modifier=Modifier.widthIn(max=320.dp)){
+    Column(Modifier.fillMaxSize().padding(16.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=14.dp)){Brand(52);Spacer(Modifier.width(12.dp));Column{Text("MUNYAR BRAIN",fontWeight=FontWeight.ExtraBold,fontSize=18.sp);Text("العقل المعرفي المستقل",color=Teal,fontSize=11.sp)}}
+     Button(onClick={messages.clear();messages.add(ChatLine(text="محادثة جديدة. ما الذي تريد استكشافه؟"));page=0;scope.launch{drawer.close()}},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("محادثة جديدة")}
+     Text("مساحة العمل",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=20.dp,bottom=7.dp))
+     NavItem("المحادثة",Icons.Default.Chat,page==0){page=0;scope.launch{drawer.close()}}
+     NavItem("الذاكرة المعرفية",Icons.Default.Storage,page==1){page=1;scope.launch{drawer.close()}}
+     NavItem("بوابة التصفية",Icons.Default.FilterAlt,page==2){page=2;scope.launch{drawer.close()}}
+     NavItem("الخريطة الذهنية",Icons.Default.AccountTree,page==3){page=3;scope.launch{drawer.close()}}
+     NavItem("هوية العقل",Icons.Default.Psychology,page==4){page=4;scope.launch{drawer.close()}}
+     Spacer(Modifier.weight(1f));HorizontalDivider(color=Panel2)
+     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=14.dp)){Icon(Icons.Default.CloudDone,null,tint=Teal);Spacer(Modifier.width(8.dp));Column{Text("قاعدة معرفة متصلة",fontSize=13.sp);Text("Supabase + Wikipedia",fontSize=11.sp,color=Muted)}}
     }
-    1->{Text("الذاكرة طويلة الأمد",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("معارف محفوظة محلياً على هذا الجهاز.",color=Color.LightGray,fontSize=12.sp);Spacer(Modifier.height(12.dp));if(facts.isEmpty())Text("لا توجد معلومات بعد. جرّب: علّمني: الأرض كوكب",color=Color.LightGray)else LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(facts,key={it.id}){f->Card(colors=CardDefaults.cardColors(containerColor=CardBlue),shape=RoundedCornerShape(15.dp)){Column(Modifier.padding(13.dp)){Text(f.subject,color=Mint,fontWeight=FontWeight.Bold);Text(f.predicate+" "+f.value,color=Color.White);Text("المصدر: "+f.source+" • الثقة: "+(f.confidence*100).toInt()+"%",color=Color.LightGray,fontSize=11.sp)}}}}}
-    2->{Text("بوابة التصفية الذكية",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("ثلاثة مسارات قبل اعتماد أي معلومة.",color=Color.LightGray,fontSize=12.sp);Spacer(Modifier.height(16.dp));Gate("✓","يتعلم ويحفظ","المعلومات الواضحة والمفيدة وغير الحساسة.",Mint,counts[MemoryDecision.LEARN]?:0);Gate("⊘","يتجاهل","الإساءات والمحتوى المزعج.",Color(0xFFFF8290),counts[MemoryDecision.IGNORE]?:0);Gate("◷","يراجع","الغامض أو الحساس أو الذي يحتاج تحققاً.",Color(0xFFFFC56B),counts[MemoryDecision.REVIEW]?:0);Text("التصفية الحالية قواعد أولية وليست تحققاً علمياً مستقلاً من صحة كل معلومة.",color=Color.LightGray,fontSize=12.sp)}
-    else->{Text("الهوية الأساسية",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("حقائق تأسيسية منفصلة عن الذاكرة المكتسبة.",color=Color.LightGray,fontSize=12.sp);Spacer(Modifier.height(12.dp));brain.identity().forEach{(k,v)->Card(colors=CardDefaults.cardColors(containerColor=CardBlue),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().padding(bottom=8.dp)){Column(Modifier.padding(12.dp)){Text(k.replace('_',' '),color=Mint,fontWeight=FontWeight.Bold,fontSize=12.sp);Text(v,color=Color.White,fontSize=14.sp)}}}}
    }
-  }}
+  }){
+   Scaffold(containerColor=Night,topBar={
+    CenterAlignedTopAppBar(
+     title={Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(page==0)"MUNYAR BRAIN" else listOf("","الذاكرة المعرفية","بوابة التصفية","الخريطة الذهنية","هوية العقل")[page],fontSize=17.sp,fontWeight=FontWeight.Bold);Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).background(if(web)Teal else Muted,CircleShape));Spacer(Modifier.width(5.dp));Text(if(web)"متصل بالمعرفة" else "الذاكرة المحلية",fontSize=10.sp,color=Muted)}}},
+     navigationIcon={IconButton(onClick={scope.launch{drawer.open()}}){Icon(Icons.Default.Menu,"القائمة")}},
+     actions={IconButton(onClick={web=!web}){Icon(if(web)Icons.Default.Public else Icons.Default.CloudOff,"تبديل الإنترنت",tint=if(web)Teal else Muted)};IconButton(onClick={messages.clear().also{page=0}}){Icon(Icons.Default.EditNote,"محادثة جديدة")}},
+     colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=Night,titleContentColor=Color.White,navigationIconContentColor=Color.White,actionIconContentColor=Color.White)
+    )
+   },bottomBar={
+    if(page==0) Column(Modifier.fillMaxWidth().background(Night).padding(horizontal=12.dp,vertical=8.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(start=5.dp,bottom=6.dp)){
+      AssistChip(onClick={draft="علّمني: "},label={Text("علّمني")},leadingIcon={Icon(Icons.Default.Lightbulb,null,Modifier.size(16.dp))})
+      Spacer(Modifier.width(7.dp));AssistChip(onClick={web=true},label={Text("بحث الإنترنت")},leadingIcon={Icon(Icons.Default.TravelExplore,null,Modifier.size(16.dp))})
+      Spacer(Modifier.weight(1f));Text("تصفية قبل الحفظ",fontSize=10.sp,color=Muted)
+     }
+     Row(verticalAlignment=Alignment.Bottom,modifier=Modifier.clip(RoundedCornerShape(25.dp)).background(Panel).padding(5.dp)){
+      IconButton(onClick={draft="علّمني: "}){Icon(Icons.Default.Add,color=Muted)}
+      OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("اسأل أو علّم MUNYAR...",fontSize=13.sp,color=Muted)},maxLines=5,shape=RoundedCornerShape(22.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Color.Transparent,unfocusedBorderColor=Color.Transparent,focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedTextColor=Color.White,unfocusedTextColor=Color.White,cursorColor=Blue))
+      IconButton(enabled=draft.isNotBlank()&&!busy,onClick={
+       val prompt=draft.trim();messages.add(ChatLine(text=prompt,user=true));draft="";busy=true
+       scope.launch{
+        val teaching=listOf("علّمني","تعلم","احفظ","تذكّر","معلومة:","learn:","remember:").any{prompt.startsWith(it,true)}
+        if(teaching){val r=brain.process(prompt);messages.add(ChatLine(text=r.text,decision=r.decision))}
+        else {val local=brain.answer(prompt);if(web&&local.startsWith("لم أتعلم")){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="لم أجد جواباً كافياً في الذاكرة المحلية، فبحثت في قاعدة المعرفة المشتركة والمصادر المفتوحة. هذه النتائج تحتاج مراجعة المصدر:",sources=hits))else messages.add(ChatLine(text="لم أعثر على نتيجة مناسبة الآن. جرّب صياغة السؤال بطريقة أخرى."))}else messages.add(ChatLine(text=local))}
+        refresh++;busy=false
+       }
+      },modifier=Modifier.size(43.dp).clip(CircleShape).background(if(draft.isNotBlank()&&!busy)Blue else Panel2)){Icon(Icons.Default.ArrowUpward,null,tint=if(draft.isNotBlank()&&!busy)Night else Muted)}
+     }
+     Text("المصادر المفتوحة قد تحتوي أخطاء؛ راجع الإسناد قبل اعتماد المعلومة.",modifier=Modifier.fillMaxWidth().padding(top=5.dp),fontSize=10.sp,color=Muted,textAlign=TextAlign.Center)
+    }
+   }){pad->
+    when(page){
+     0->ChatBody(messages,busy,Modifier.padding(pad)){a->val ok=brain.learnExternal(a.title,a.summary,a.url,a.publisher,a.license);refresh++;messages.add(ChatLine(text=if(ok)"حُفظت المعلومة في الذاكرة المحلية مع مصدرها وترخيصها." else "لم تُحفظ: المعلومة مكررة أو لم تجتز فحص السلامة."))}
+     1->MemoryBody(facts,total,Modifier.padding(pad))
+     2->FiltersBody(counts,Modifier.padding(pad))
+     3->MapBody(facts,Modifier.padding(pad))
+     else->IdentityBody(brain.identity(),Modifier.padding(pad))
+    }
+   }
+  }
  }
 }
-@Composable private fun Gate(icon:String,title:String,description:String,color:Color,count:Int){
- Card(colors=CardDefaults.cardColors(containerColor=CardBlue),shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){Text(icon,color=color,fontSize=25.sp);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,color=Color.White,fontWeight=FontWeight.Bold);Text(description,color=Color.LightGray,fontSize=12.sp)};Text(count.toString(),color=color,fontWeight=FontWeight.Bold,fontSize=20.sp)}}
+@Composable private fun Brand(size:Int){Box(Modifier.size(size.dp).clip(RoundedCornerShape((size/3).dp)).background(Blue),contentAlignment=Alignment.Center){Icon(Icons.Default.Hub,null,tint=Night,modifier=Modifier.size((size*.58f).dp))}}
+@Composable private fun NavItem(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,selected:Boolean,onClick:()->Unit){NavigationDrawerItem(label={Text(label,fontSize=14.sp)},selected=selected,onClick=onClick,icon={Icon(icon,null)},modifier=Modifier.padding(vertical=3.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Panel2,selectedTextColor=Color.White,selectedIconColor=Blue,unselectedTextColor=Muted,unselectedIconColor=Muted))}
+@Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier,onLearn:(OnlineKnowledge)->Unit){
+ val uri=LocalUriHandler.current
+ LazyColumn(modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
+  if(messages.size==1)item{Column(Modifier.fillMaxWidth().padding(top=28.dp,bottom=16.dp),horizontalAlignment=Alignment.CenterHorizontally){Brand(78);Spacer(Modifier.height(15.dp));Text("كيف أقدر أساعدك اليوم؟",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("اسأل، استكشف، أو علّمني معرفة جديدة.",color=Muted,fontSize=13.sp);Spacer(Modifier.height(17.dp));Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){QuickCard(Icons.Default.Science,"استكشف العلوم","مفاهيم وحقائق");QuickCard(Icons.Default.Language,"اكتشف العالم","مصادر مفتوحة")}}}
+  items(messages,key={it.id}){m->
+   if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}
+   else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){Brand(30);Spacer(Modifier.width(9.dp));Column(Modifier.weight(1f)){Text("MUNYAR",fontSize=11.sp,color=Teal,fontWeight=FontWeight.Bold);Text(m.text,Modifier.padding(top=5.dp),color=Color(0xFFE8EDF6),fontSize=15.sp,lineHeight=23.sp)
+    m.decision?.let{AssistChip(onClick={},label={Text(when(it){MemoryDecision.LEARN->"تم التعلم";MemoryDecision.IGNORE->"تم التجاهل";MemoryDecision.REVIEW->"للمراجعة"},fontSize=10.sp)})}
+    m.sources.forEach{a->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth().padding(top=9.dp)){Column(Modifier.padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Source,null,tint=Teal,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(a.publisher,color=Teal,fontSize=11.sp,fontWeight=FontWeight.Bold)};Text(a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=5.dp));Text(a.summary,color=Color(0xFFD3DCE9),fontSize=12.sp,lineHeight=18.sp,maxLines=5,modifier=Modifier.padding(top=5.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={if(a.url.isNotBlank())uri.openUri(a.url)}){Icon(Icons.Default.OpenInNew,null,Modifier.size(14.dp));Text("المصدر")};TextButton(onClick={onLearn(a)}){Icon(Icons.Default.BookmarkAdd,null,Modifier.size(14.dp));Text("احفظ")}}}}}
+   }}
+  }
+  if(busy)item{Row(verticalAlignment=Alignment.CenterVertically){Brand(28);Spacer(Modifier.width(9.dp));CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Teal);Spacer(Modifier.width(9.dp));Text("أبحث في الذاكرة والمصادر...",color=Muted,fontSize=12.sp)}}
+ }
 }
+@Composable private fun QuickCard(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,subtitle:String){Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.width(145.dp)){Column(Modifier.padding(12.dp)){Icon(icon,null,tint=Blue);Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=12.sp);Text(subtitle,color=Muted,fontSize=10.sp)}}}
+@Composable private fun MemoryBody(facts:List<MemoryNode>,total:Int,modifier:Modifier=Modifier){Column(modifier.fillMaxSize().padding(16.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("ذاكرتك المعرفية",fontSize=22.sp,fontWeight=FontWeight.Bold);Text("معرفة محفوظة محلياً على هذا الجهاز",color=Muted,fontSize=12.sp)};Text("$total",color=Teal,fontSize=25.sp,fontWeight=FontWeight.Bold)};Spacer(Modifier.height(14.dp));if(facts.isEmpty())EmptyBox("الذاكرة فارغة","ابدأ بتعليم MUNYAR معلومة.")else LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(facts,key={it.id}){f->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){Column(Modifier.padding(14.dp)){Text(f.subject,color=Teal,fontWeight=FontWeight.Bold);Text(f.predicate+" "+f.value,color=Color.White,fontSize=14.sp);Text(f.source,color=Muted,fontSize=10.sp,modifier=Modifier.padding(top=7.dp));Text("الثقة: "+(f.confidence*100).toInt()+"%",color=Blue,fontSize=10.sp)}}}}}}
+@Composable private fun FiltersBody(counts:Map<MemoryDecision,Int>,modifier:Modifier=Modifier){Column(modifier.fillMaxSize().padding(16.dp)){Text("بوابة التصفية الذكية",fontSize=22.sp,fontWeight=FontWeight.Bold);Text("ثلاثة مسارات قبل أن تصبح المعلومة جزءاً من الذاكرة.",color=Muted,fontSize=12.sp);Spacer(Modifier.height(20.dp));Gate(Icons.Default.CheckCircle,"يتعلم ويحفظ","المعلومات الواضحة والمفيدة وغير الحساسة.",Teal,counts[MemoryDecision.LEARN]?:0);Gate(Icons.Default.Block,"يتجاهل","الإساءات والمحتوى المزعج أو الضجيج.",Color(0xFFFF8290),counts[MemoryDecision.IGNORE]?:0);Gate(Icons.Default.ManageSearch,"يراجع","الغامض أو الحساس أو المتعارض أو ناقص المصدر.",Color(0xFFFFC56B),counts[MemoryDecision.REVIEW]?:0);Text("هذه قواعد حماية أولية وليست تحققاً علمياً مستقلاً.",color=Muted,fontSize=11.sp)}}
+@Composable private fun Gate(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,desc:String,color:Color,count:Int){Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)){Row(Modifier.padding(15.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=color,modifier=Modifier.size(27.dp));Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,color=Color.White,fontWeight=FontWeight.Bold);Text(desc,color=Muted,fontSize=12.sp,lineHeight=17.sp)};Text("$count",color=color,fontSize=21.sp,fontWeight=FontWeight.Bold)}}}
+@Composable private fun MapBody(facts:List<MemoryNode>,modifier:Modifier=Modifier){Column(modifier.fillMaxSize().padding(16.dp)){Text("الخريطة الذهنية",fontSize=22.sp,fontWeight=FontWeight.Bold);Text("شبكة العلاقات التي اكتسبها العقل.",color=Muted,fontSize=12.sp);Spacer(Modifier.height(15.dp));if(facts.isEmpty())EmptyBox("بانتظار أول عقدة","ستظهر المعلومات هنا على شكل عقد وروابط.")else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(facts,key={it.id}){f->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Surface(color=Panel2,shape=RoundedCornerShape(10.dp)){Text(f.subject,Modifier.padding(9.dp),color=Blue,fontWeight=FontWeight.Bold,fontSize=12.sp)};Column(Modifier.weight(1f).padding(horizontal=9.dp)){Text("↓ "+f.predicate,color=Muted,fontSize=10.sp);Text(f.value,color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold)};Icon(Icons.Default.AccountTree,null,tint=Teal)}}}}}}
+@Composable private fun IdentityBody(identity:Map<String,String>,modifier:Modifier=Modifier){Column(modifier.fillMaxSize().padding(16.dp)){Text("هوية العقل",fontSize=22.sp,fontWeight=FontWeight.Bold);Text("حقائق تأسيسية لا تتغير بالتعلم.",color=Muted,fontSize=12.sp);Spacer(Modifier.height(14.dp));identity.forEach{(k,v)->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().padding(bottom=8.dp)){Column(Modifier.padding(13.dp)){Text(k.replace('_',' ').uppercase(),color=Teal,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(v,color=Color.White,fontSize=13.sp,lineHeight=19.sp,modifier=Modifier.padding(top=4.dp))}}}}}
+@Composable private fun EmptyBox(title:String,sub:String){Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.Psychology,null,tint=Blue,modifier=Modifier.size(48.dp));Text(title,color=Color.White,fontWeight=FontWeight.Bold);Text(sub,color=Muted,fontSize=12.sp,textAlign=TextAlign.Center)}}}

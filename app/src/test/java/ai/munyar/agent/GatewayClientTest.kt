@@ -14,10 +14,10 @@ class GatewayClientTest {
 
     @Test fun mapsServerErrorMessage() {
         val error = assertThrows(GatewayException::class.java) {
-            GatewayClient.decodeGatewayResponse("""{"error":"تم بلوغ حصة Gemini"}""", 429, false)
+            GatewayClient.decodeGatewayResponse("""{"error":"تم بلوغ الحصة المجانية"}""", 429, false)
         }
         assertEquals(429, error.statusCode)
-        assertEquals("تم بلوغ حصة Gemini", error.message)
+        assertEquals("تم بلوغ الحصة المجانية", error.message)
     }
 
     @Test fun rejectsEmptySuccessfulReply() {

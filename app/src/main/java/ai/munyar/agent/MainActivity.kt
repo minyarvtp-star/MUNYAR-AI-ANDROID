@@ -74,6 +74,9 @@ private fun MunyarVoiceApp() {
     var assistantVolume by remember { mutableFloatStateOf(0.85f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
+    var planGoal by remember { mutableStateOf("") }
+    var planSteps by remember { mutableStateOf(emptyList<String>()) }
+    var planProgress by remember { mutableStateOf("") }
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -95,6 +98,25 @@ private fun MunyarVoiceApp() {
                         voiceActive = false
                         inputLevel = 0f
                     }
+                    VoiceForegroundService.EVENT_PLAN -> {
+                        if (value.isBlank()) {
+                            planGoal = ""
+                            planSteps = emptyList()
+                            planProgress = ""
+                        } else {
+                            val json = runCatching { org.json.JSONObject(value) }.getOrNull()
+                            planGoal = json?.optString("goal").orEmpty()
+                            val steps = json?.optJSONArray("steps")
+                            planSteps = if (steps == null) emptyList() else (0 until steps.length()).mapNotNull {
+                                steps.optJSONObject(it)?.optString("label")?.takeIf(String::isNotBlank)
+                            }
+                            planProgress = "الخطة جاهزة وتنتظر موافقتك."
+                        }
+                    }
+                    VoiceForegroundService.EVENT_PLAN_PROGRESS -> {
+                        val json = runCatching { org.json.JSONObject(value) }.getOrNull()
+                        if (json != null) planProgress = "الخطوة ${json.optInt("index")} من ${json.optInt("total")}: ${json.optString("message")}"
+                    }
                 }
             }
         }
@@ -103,6 +125,8 @@ private fun MunyarVoiceApp() {
             addAction(VoiceForegroundService.EVENT_ERROR)
             addAction(VoiceForegroundService.EVENT_LEVEL)
             addAction(VoiceForegroundService.EVENT_STOPPED)
+            addAction(VoiceForegroundService.EVENT_PLAN)
+            addAction(VoiceForegroundService.EVENT_PLAN_PROGRESS)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_QUERY))
@@ -209,6 +233,19 @@ private fun MunyarVoiceApp() {
             interruptionMode = interruptionMode,
             overlayEnabled = overlayEnabled,
             onOverlayToggle = { toggleOverlay() },
+            planGoal = planGoal,
+            planSteps = planSteps,
+            planProgress = planProgress,
+            onExecutePlan = {
+                context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_EXECUTE_PLAN))
+                planProgress = "جارٍ تنفيذ الخطة التي وافقت عليها..."
+            },
+            onCancelPlan = {
+                context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_CANCEL_PLAN))
+                planGoal = ""
+                planSteps = emptyList()
+                planProgress = ""
+            },
             onInterruptionModeChange = { mode -> interruptionMode = mode },
             onAssistantVolumeChange = { value -> assistantVolume = value },
             onBluetoothClick = { chooseBluetooth() },
@@ -235,6 +272,11 @@ private fun VoiceOnlyHome(
     interruptionMode: String,
     overlayEnabled: Boolean,
     onOverlayToggle: () -> Unit,
+    planGoal: String,
+    planSteps: List<String>,
+    planProgress: String,
+    onExecutePlan: () -> Unit,
+    onCancelPlan: () -> Unit,
     onInterruptionModeChange: (String) -> Unit,
     onAssistantVolumeChange: (Float) -> Unit,
     onBluetoothClick: () -> Unit,
@@ -416,6 +458,41 @@ private fun VoiceOnlyHome(
                             contentColor = Void
                         )
                     ) { Text(if (overlayEnabled) "إيقاف" else "تفعيل", fontWeight = FontWeight.Bold) }
+                }
+            }
+            if (planSteps.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 340.dp),
+                    color = Color(0xFF172B43),
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Aqua.copy(alpha = 0.55f))
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("خطة المهمة", color = Aqua, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(planGoal, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        planSteps.forEachIndexed { index, step ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Text("${index + 1}.", color = Aqua, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(8.dp))
+                                Text(step, color = Ice, fontSize = 12.sp)
+                            }
+                        }
+                        Text(planProgress, color = SoftText, fontSize = 10.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onExecutePlan,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Aqua, contentColor = Void)
+                            ) { Text("موافقة وتنفيذ", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(
+                                onClick = onCancelPlan,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("إلغاء", color = Ice) }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(20.dp))

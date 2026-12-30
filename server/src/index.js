@@ -269,7 +269,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. الإجراءات المتاحة: فتح تطبيق مسموح، البحث في الويب، فتح الإعدادات، ضبط منبه، ضبط مؤقت، فتح لوحة الاتصال دون بدء المكالمة، وفتح الخرائط لوجهة. إذا طلب عدة خطوات، أنشئ خطة عبر prepare_phone_task فقط، واجعلها من الإجراءات المسموحة، ولا تنفذ أي خطوة قبل موافقة المستخدم من واجهة التطبيق. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، وعند طلب التحكم بتطبيق مدعوم، استخدم prepare_phone_task فقط، وابدأ بفحص الشاشة ثم اقترح خطوة واحدة واضحة في كل مرة. لا تنقر أو تكتب في حقول كلمات المرور أو رموز التحقق أو الدفع أو البيانات المالية. لا تنفذ إرسال رسالة أو نشر محتوى أو شراء أو تغيير حساب. لا تطلب إجراءات غير مدعومة ولا تدّعِ نجاح خطوة لم تؤكدها نتيجة الجهاز." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. يمكنك فتح أي تطبيق مثبت يظهر في قائمة تطبيقات الهاتف، والبحث في الويب، وفحص واجهة التطبيق الحالي، والنقر على عنصر ظاهر غير حساس، والكتابة في حقل آمن، والتمرير، والرجوع، والعودة للشاشة الرئيسية، وفتح الإعدادات، وضبط منبه أو مؤقت، وفتح لوحة الاتصال أو الخرائط. إذا طلب عدة خطوات، أنشئ خطة عبر prepare_phone_task فقط، واجعلها من الإجراءات المسموحة، ولا تنفذ أي خطوة قبل موافقة المستخدم من واجهة التطبيق. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، وعند طلب التحكم بأي تطبيق مثبت، استخدم prepare_phone_task فقط. ابدأ بفحص الشاشة، ثم نفّذ خطوة آمنة واحدة في كل خطة؛ بعد موافقة المستخدم الأولى، تابع الخطوات الآمنة تلقائياً مع إعادة فحص الشاشة والتحقق من النتيجة. توقف واطلب تأكيداً مستقلاً قبل إرسال رسالة أو نشر أو شراء أو حذف أو اتصال أو أي إجراء لا يمكن التراجع عنه. لا تنقر أو تكتب في حقول كلمات المرور أو رموز التحقق أو الدفع أو البيانات المالية. لا تنفذ إرسال رسالة أو نشر محتوى أو شراء أو تغيير حساب. لا تطلب إجراءات غير مدعومة ولا تدّعِ نجاح خطوة لم تؤكدها نتيجة الجهاز." }]
           },
           tools: [{
             functionDeclarations: [
@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, type_into_focused_field, scroll_visible_screen. UI actions are limited to the app allowlist, require explicit user approval, and must never target passwords, OTPs, payment or financial fields. Do not send messages, publish content, purchase, or change accounts.",
+                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, type_into_focused_field, scroll_visible_screen. UI actions work with the current foreground app after the user enables Accessibility. Inspect the screen before choosing each next action. Do not type into password, OTP, payment, or financial fields. Never send, publish, purchase, delete, or make calls without a dedicated confirmation step.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -306,7 +306,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "type_into_focused_field", "scroll_visible_screen"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -327,7 +327,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "open_phone_app",
-                description: "Open a common installed app on the user's Android phone when explicitly requested. Supported apps: Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, and Maps.",
+                description: "Open a common installed app on the user's Android phone when explicitly requested. Any installed app with a launcher activity; match the user-visible app name.",
                 parameters: {
                   type: "OBJECT",
                   properties: { app_name: { type: "STRING", description: "The app name in Arabic or English." } },

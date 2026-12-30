@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: MunyarAiViewModel = viewModel()
             val state by vm.uiState.collectAsStateWithLifecycle()
-            MunyarAiScreen(state = state, onDraftChange = vm::updateDraft, onSend = vm::sendMessage)
+            MunyarAiScreen(state = state, onDraftChange = vm::updateDraft, onSend = vm::sendMessage, onNewChat = vm::newChat)
         }
     }
 }
@@ -38,7 +38,8 @@ class MainActivity : ComponentActivity() {
 private fun MunyarAiScreen(
     state: MunyarAiUiState,
     onDraftChange: (String) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    onNewChat: () -> Unit
 ) {
     val colors = darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF7C9CFF),
@@ -114,11 +115,16 @@ private fun MunyarAiScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Text("HYDROGEN", Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Bold)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Text("HYDROGEN", Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = onNewChat, enabled = !state.isSending) {
+                            Text("محادثة جديدة", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
 

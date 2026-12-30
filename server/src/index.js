@@ -92,7 +92,7 @@ function extractInteractionText(data) {
   return chunks.join("\n").trim();
 }
 
-async function askGemini(message) {
+async function askGemini(input) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw Object.assign(new Error("provider_not_configured"), { status: 503 });
   const model = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
@@ -105,7 +105,7 @@ async function askGemini(message) {
     },
     body: JSON.stringify({
       model,
-      input: message,
+      input,
       store: false
     }),
     signal: AbortSignal.timeout(75_000)
@@ -139,11 +139,37 @@ export function createGatewayServer() {
 
     try {
       const body = await readJson(req);
-      const message = typeof body?.message === "string" ? body.message.trim() : "";
-      if (!message || message.length > 12_000) {
-        return send(res, 400, { error: "الطلب فارغ أو يتجاوز الحد المسموح." });
+      let input;
+      if (Array.isArray(body?.messages)) {
+        if (body.messages.length < 1 || body.messages.length > 30) {
+          return send(res, 400, { error: "عدد رسائل المحادثة غير صالح." });
+        }
+        let totalLength = 0;
+        input = [];
+        for (const item of body.messages) {
+          const role = item?.role;
+          const text = typeof item?.content === "string" ? item.content.trim() : "";
+          if (!["user", "assistant"].includes(role) || !text || text.length > 12_000) {
+            return send(res, 400, { error: "صيغة سجل المحادثة غير صحيحة." });
+          }
+          totalLength += text.length;
+          if (totalLength > 30_000) return send(res, 400, { error: "سجل المحادثة أكبر من الحد المسموح." });
+          input.push({
+            type: role === "assistant" ? "model_output" : "user_input",
+            content: [{ type: "text", text }]
+          });
+        }
+        if (body.messages.at(-1)?.role !== "user") {
+          return send(res, 400, { error: "يجب أن تنتهي المحادثة برسالة من المستخدم." });
+        }
+      } else {
+        const message = typeof body?.message === "string" ? body.message.trim() : "";
+        if (!message || message.length > 12_000) {
+          return send(res, 400, { error: "الطلب فارغ أو يتجاوز الحد المسموح." });
+        }
+        input = [{ type: "user_input", content: [{ type: "text", text: message }] }];
       }
-      const reply = await askGemini(message);
+      const reply = await askGemini(input);
       return send(res, 200, { reply, model: process.env.GEMINI_MODEL || "gemini-4-hydrogen" });
     } catch (error) {
       if (error?.status === 400) return send(res, 400, { error: "صيغة الطلب غير صحيحة." });

@@ -20,9 +20,9 @@ test("health reports the configured free inference adapter", async () => {
 });
 
 test("chat accepts the Android multi-turn contract and returns model text", async () => {
-  let seen;
+  const seen = [];
   const env = envWithAI(async (model, input) => {
-    seen = { model, input };
+    seen.push({ model, input });
     return { response: "أهلاً! أنا MUNYAR AI." };
   });
   const response = await worker.fetch(new Request("https://example.test/v1/chat", {
@@ -37,10 +37,10 @@ test("chat accepts the Android multi-turn contract and returns model text", asyn
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.match(body.reply, /MUNYAR AI/);
-  assert.equal(seen.input.messages.length, 4);
-  assert.match(seen.input.messages[0].content, /You are MUNYAR AI/);
-  assert.equal(seen.input.messages.at(-1).content, "من أنت؟");
-  assert.equal(seen.input.tools.length, 3);
+  assert.equal(seen[0].input.messages.length, 4);
+  assert.match(seen[0].input.messages[0].content, /You are MUNYAR AI/);
+  assert.equal(seen[0].input.messages.at(-1).content, "من أنت؟");
+  assert.equal(seen[0].input.tools.length, 3);
 });
 
 
@@ -48,12 +48,10 @@ test("agent executes only a registered calculator tool and returns the model's f
   const calls = [];
   const env = envWithAI(async (model, input) => {
     calls.push(input);
-    if (calls.length === 1) return { choices: [{ message: {
-      role: "assistant",
-      content: "",
-      tool_calls: [{ id: "call-1", type: "function", function: { name: "calculator", arguments: JSON.stringify({ operation: "add", a: 19, b: 23 }) } }]
-    } }] };
-    return { choices: [{ message: { role: "assistant", content: "الناتج هو 42." } }] };
+    if (calls.length === 1) return { tool_calls: [
+      { name: "calculator", arguments: { operation: "add", a: 19, b: 23 } }
+    ] };
+    return { response: "الناتج هو 42." };
   });
   const response = await worker.fetch(new Request("https://example.test/v1/chat", {
     method: "POST",

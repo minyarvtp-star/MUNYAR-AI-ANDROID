@@ -6,6 +6,7 @@ import kotlin.math.max
 
 object LearnedQaEngine {
     private val prefixes = listOf("علّمني", "علمني", "تعلم", "احفظ", "تذكر", "remember", "learn")
+    private val sensitiveMarkers = listOf("كلمة المرور", "password", "api key", "مفتاح api", "رقم البطاقة", "رمز التحقق", "بطاقة الائتمان")
     private val stopWords = setOf("شو", "ما", "ماذا", "من", "هو", "هي", "هل", "كيف", "متى", "وين", "أين", "يعني", "ممكن", "لو", "سمحت", "عن")
 
     fun normalize(raw: String): String {
@@ -16,6 +17,11 @@ object LearnedQaEngine {
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ").trim()
         return cleaned.split(' ').filter { it.isNotBlank() && it !in stopWords }.joinToString(" ")
+    }
+
+    fun containsSensitiveData(question: String, answer: String): Boolean {
+        val content = (question + " " + answer).lowercase(Locale.ROOT)
+        return sensitiveMarkers.any { content.contains(it) }
     }
 
     fun parseTeaching(raw: String): Pair<String, String>? {

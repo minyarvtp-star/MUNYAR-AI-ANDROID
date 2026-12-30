@@ -184,26 +184,50 @@ class LiveVoiceSession(
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             track.play()
             record.startRecording()
+            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                "microphone_start_failed"
+            }
             ready = true
-            postStatus("المحادثة الصوتية مباشرة — تحدث بشكل طبيعي.")
+            postStatus("الميكروفون يعمل الآن — تكلّم وسأستمع إليك.")
             captureThread = Thread({ captureLoop(record) }, "munyar-live-mic").apply {
                 priority = Thread.MAX_PRIORITY
                 start()
             }
         } catch (_: SecurityException) {
             stopInternal()
-            postError("يلزم السماح باستخدام الميكروفون لبدء المحادثة الصوتية.")
-        } catch (_: Exception) {
+            postError("إذن الميكروفون غير متاح. اسمح للتطبيق باستخدام الميكروفون من إعدادات الهاتف.")
+        } catch (failure: Exception) {
             stopInternal()
-            postError("تعذر تهيئة الصوت على هذا الجهاز.")
+            val reason = when (failure.message) {
+                "audio_hardware_unavailable" -> "نظام الهاتف لا يوفر إعداد الصوت المطلوب."
+                "audio_initialization_failed" -> "فشل تهيئة جهاز تسجيل أو تشغيل الصوت."
+                "microphone_start_failed" -> "النظام لم يبدأ تسجيل الميكروفون رغم نجاح التهيئة."
+                else -> "تعذر بدء الميكروفون على هذا الجهاز: ${failure.javaClass.simpleName}."
+            }
+            postError(reason)
         }
     }
 
     private fun captureLoop(record: AudioRecord) {
         val samples = ShortArray(1_600) // 100 ms at 16 kHz
+        var firstFrameSent = false
         while (running.get() && ready) {
             val count = record.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
-            if (count <= 0) continue
+            if (count < 0) {
+                val reason = when (count) {
+                    AudioRecord.ERROR_INVALID_OPERATION -> "تعذر تشغيل تسجيل الميكروفون (INVALID_OPERATION)."
+                    AudioRecord.ERROR_BAD_VALUE -> "إعدادات تسجيل الميكروفون غير مدعومة على هذا الجهاز."
+                    AudioRecord.ERROR_DEAD_OBJECT -> "انقطع اتصال الميكروفون بالنظام. أعد تشغيل المحادثة."
+                    else -> "حدث خطأ أثناء قراءة الميكروفون (رمز $count)."
+                }
+                ready = false
+                running.set(false)
+                runCatching { socket?.close(1011, "microphone_read_failed") }
+                releaseAudio()
+                postError(reason)
+                return
+            }
+            if (count == 0) continue
             val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
             var energy = 0.0
             for (i in 0 until count) {
@@ -218,7 +242,17 @@ class LiveVoiceSession(
                 .put("realtimeInput", JSONObject().put("audio", JSONObject()
                     .put("mimeType", "audio/pcm;rate=16000")
                     .put("data", Base64.encodeToString(bytes.array(), Base64.NO_WRAP))))
-            if (socket?.send(frame.toString()) != true) break
+            if (socket?.send(frame.toString()) != true) {
+                ready = false
+                running.set(false)
+                releaseAudio()
+                postError("الميكروفون يلتقط صوتك، لكن تعذر إرسال الصوت إلى الخادم. تحقق من الاتصال.")
+                return
+            }
+            if (!firstFrameSent) {
+                firstFrameSent = true
+                postStatus("وصل صوت الميكروفون إلى قناة MUNYAR — استمر بالكلام.")
+            }
         }
     }
 

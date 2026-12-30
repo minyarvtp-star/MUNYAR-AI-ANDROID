@@ -340,7 +340,9 @@ export function createGatewayServer() {
         service: "munyar-ai-gateway",
         configured: Boolean(process.env.GEMINI_API_KEY),
         provider: "gemini",
-        model: process.env.GEMINI_MODEL || "gemini-4-hydrogen"
+        model: process.env.GEMINI_MODEL || "gemini-4-hydrogen",
+        liveVoiceConfigured: Boolean(process.env.GEMINI_API_KEY),
+        liveVoiceModel: process.env.GEMINI_LIVE_MODEL || "gemini-live-2.5-flash-native-audio"
       });
     }
     if (req.method !== "POST" || url.pathname !== "/v1/chat") {

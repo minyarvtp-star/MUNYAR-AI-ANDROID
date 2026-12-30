@@ -9,12 +9,15 @@ import java.util.UUID
 enum class MemoryDecision { LEARN, IGNORE, REVIEW }
 data class MemoryNode(val id: String, val subject: String, val predicate: String, val value: String, val source: String, val confidence: Double)
 data class BrainReply(val text: String, val decision: MemoryDecision? = null)
+data class StoredChatMessage(val id: String, val role: String, val text: String)
 
-class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db", null, 2) {
+class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts(id TEXT PRIMARY KEY, subject TEXT NOT NULL, predicate TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX facts_unique ON facts(subject COLLATE NOCASE,predicate COLLATE NOCASE,value COLLATE NOCASE)")
         db.execSQL("CREATE TABLE decisions(id TEXT PRIMARY KEY, category TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE chat_messages(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX chat_messages_conversation_time ON chat_messages(conversation_id, created_at)")
         db.execSQL("CREATE TABLE core_identity(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
         listOf(
             "product_name" to "MUNYAR BRAIN",
@@ -30,6 +33,10 @@ class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db"
             db.execSQL("INSERT OR REPLACE INTO core_identity(key,value) VALUES(?,?)", arrayOf("architecture", "Local-first persistent memory, online open-knowledge retrieval, PostgreSQL knowledge graph and deterministic reasoning"))
             db.execSQL("INSERT OR REPLACE INTO core_identity(key,value) VALUES(?,?)", arrayOf("provenance", "Every shared knowledge relation must retain source attribution and licensing metadata"))
         }
+        if (oldVersion < 3) {
+            db.execSQL("CREATE TABLE chat_messages(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX chat_messages_conversation_time ON chat_messages(conversation_id, created_at)")
+        }
     }
     fun save(s:String,p:String,v:String,source:String):Boolean {
         val st=writableDatabase.compileStatement("INSERT OR IGNORE INTO facts VALUES(?,?,?,?,?,?,?)")
@@ -44,6 +51,16 @@ class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db"
         }; return out
     }
     fun count():Int=readableDatabase.rawQuery("SELECT COUNT(*) FROM facts",null).use { if(it.moveToFirst()) it.getInt(0) else 0 }
+    fun saveChatMessage(id:String,conversationId:String,role:String,text:String) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO chat_messages(id,conversation_id,role,text,created_at) VALUES(?,?,?,?,?)", arrayOf(id,conversationId,role,text,System.currentTimeMillis()))
+    }
+    fun chatMessages(conversationId:String):List<StoredChatMessage> {
+        val out=mutableListOf<StoredChatMessage>()
+        readableDatabase.rawQuery("SELECT id,role,text FROM chat_messages WHERE conversation_id=? ORDER BY created_at ASC",arrayOf(conversationId)).use { c ->
+            while(c.moveToNext()) out += StoredChatMessage(c.getString(0),c.getString(1),c.getString(2))
+        }
+        return out
+    }
     fun log(d:MemoryDecision,t:String,reason:String) { writableDatabase.execSQL("INSERT INTO decisions VALUES(?,?,?,?,?)",arrayOf(UUID.randomUUID().toString(),d.name,t.take(1200),reason,System.currentTimeMillis())) }
     fun counts():Map<MemoryDecision,Int> = MemoryDecision.values().associateWith { d ->
         readableDatabase.rawQuery("SELECT COUNT(*) FROM decisions WHERE category=?",arrayOf(d.name)).use { if(it.moveToFirst()) it.getInt(0) else 0 }
@@ -100,6 +117,8 @@ class MunyarBrain(context:Context) {
         return "لم أتعلم هذه المعلومة بعد. أستطيع حفظ الحقائق الواضحة بعد تصفيتها، ولا أختلق إجابة لا تدعمها ذاكرتي."
     }
     fun facts()=db.facts()
+    fun saveChatMessage(id:String,conversationId:String,role:String,text:String)=db.saveChatMessage(id,conversationId,role,text)
+    fun chatMessages(conversationId:String)=db.chatMessages(conversationId)
     fun count()=db.count()
     fun counts()=db.counts()
     fun identity()=db.identity()

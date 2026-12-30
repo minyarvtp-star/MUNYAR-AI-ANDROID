@@ -95,6 +95,7 @@ class VoiceForegroundService : Service() {
             actions.forEachIndexed { index, action ->
                 if (cancelPlan.get()) {
                     sendEvent(EVENT_STATUS, "تم إيقاف تنفيذ الخطة بناءً على طلبك.")
+                    session?.sendFollowUpText("أوقف المستخدم تنفيذ الخطة. لا تتابع أي إجراء آخر.")
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
@@ -111,12 +112,16 @@ class VoiceForegroundService : Service() {
                     .put("message", result.optString("message"))
                 sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
                 if (!result.optBoolean("ok")) {
-                    sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: ${result.optString("message")}")
+                    val failure = result.optString("message", "تعذر تنفيذ الإجراء.")
+                    sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: $failure")
+                    session?.sendFollowUpText("تعذر إكمال المهمة. توقفت عند الخطوة ${index + 1}: $failure لا تدّعِ أن المهمة اكتملت.")
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
             }
-            sendEvent(EVENT_STATUS, if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت خطوات الخطة. تحقق من النتائج الظاهرة.")
+            val summary = if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت جميع خطوات المهمة بنجاح."
+            sendEvent(EVENT_STATUS, summary)
+            session?.sendFollowUpText(summary + " أخبر المستخدم بالنتيجة باختصار.")
             sendEvent(EVENT_PLAN, "")
         }
     }

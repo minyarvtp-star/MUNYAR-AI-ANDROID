@@ -21,7 +21,7 @@ Default: @cf/google/gemma-4-26b-a4b-it. Recheck Free-plan availability before de
 A Cloudflare account connection is required to publish. Committing these files does not deploy the Worker.
 
 ## Free-tier policy
-Workers AI documents a finite daily free Neuron allocation. This is not unlimited inference. The Worker never enables paid billing or upgrades automatically; when the provider quota is exhausted, requests must stop until it resets. Recheck current model availability and pricing before release.
+Workers AI documents a finite daily free Neuron allocation. This is not unlimited inference. The Worker never enables paid billing or upgrades automatically; when the provider quota is exhausted, requests must stop until it resets. A Cloudflare Rate Limiting binding also applies an approximate per-IP budget of 40 weighted units per 60 seconds (chat=4, plan=2). Cloudflare documents that these limits are approximate and local to each Cloudflare location, so this is abuse friction rather than a strict global quota. Recheck current model availability and pricing before release.
 
 ## Agent safety
 The planner returns pending steps only. Chat tool calling is restricted to calculator, word counter, and Wikipedia search with validated arguments and a bounded number of tool turns. It does not run arbitrary generated code or commands. Tool execution, Android permissions, per-user identity, durable quota enforcement, and approval records must be implemented before autonomous actions are advertised.

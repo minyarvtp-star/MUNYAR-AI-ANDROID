@@ -6,7 +6,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
-import android.media.AudioManager
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
@@ -39,10 +38,7 @@ class LiveVoiceSession(
     private val onAudioLevel: (Float) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val routeController = AudioRouteController(context) { route -> postStatus(route) }
-    private val previousAudioMode = audioManager.mode
-    private val previousSpeakerphoneOn = audioManager.isSpeakerphoneOn
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(75, TimeUnit.SECONDS)

@@ -2,8 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./index.js";
 
-function envWithAI(handler) {
-  return { AI: { run: async (model, input) => handler(model, input) }, ALLOWED_ORIGINS: "" };
+function envWithAI(handler, rateLimit = async () => ({ success: true })) {
+  return {
+    AI: { run: async (model, input) => handler(model, input) },
+    MUNYAR_RATE_LIMITER: { limit: rateLimit },
+    ALLOWED_ORIGINS: ""
+  };
 }
 
 test("health reports the configured free inference adapter", async () => {
@@ -108,7 +112,19 @@ test("invalid chat input is rejected before inference", async () => {
   assert.equal(called, false);
 });
 
-test("disallowed browser origin is rejected", async () => {
+
+test("rate limiter rejects a request before model inference", async () => {
+  let called = false;
+  const env = envWithAI(async () => { called = true; return { response: "should not run" }; }, async () => ({ success: false }));
+  const response = await worker.fetch(new Request("https://example.test/v1/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.4" },
+    body: JSON.stringify({ message: "مرحبا" })
+  }), env);
+  assert.equal(response.status, 429);
+  assert.equal(called, false);
+});
+\ntest("disallowed browser origin is rejected", async () => {
   const env = { ...envWithAI(() => ({})), ALLOWED_ORIGINS: "https://app.example" };
   const response = await worker.fetch(new Request("https://example.test/health", {
     headers: { Origin: "https://evil.example" }

@@ -21,6 +21,29 @@ MUNYAR BRAIN is a voice-native conversational assistant. The user interface is i
 
 No provider secret is embedded in the APK. The gateway owns GEMINI_API_KEY, GEMINI_LIVE_MODEL, and GEMINI_LIVE_VOICE. Provider quotas and availability apply; the app does not promise unlimited free usage.
 
+## MUNYAR BRAIN 0.11.0 — major phone-agent upgrade
+
+This development phase adds:
+- A dedicated Android microphone foreground service with an ongoing session notification and stop action.
+- Runtime permission flow for microphone and Android 13+ notifications.
+- Bluetooth permission requested only when the user selects a Bluetooth headset.
+- An optional floating MUNYAR launcher; Android's overlay special access is requested only when enabled.
+- One-tap voice start from the floating launcher (subject to microphone permission).
+- Model-generated multi-step task plans, shown to the user for review and explicit approval before execution.
+- Sequential allowlisted actions, progress reporting, and cancellation between steps.
+- Task plan lifecycle tests and a documented least-privilege permission model.
+
+Current actions remain deliberately limited to opening supported apps, web search, and Android Settings. This release does not automate arbitrary taps, read other apps' screens, send messages, publish content, make purchases, or alter accounts.
+
+## Phone agent capabilities
+
+The voice agent can request a constrained set of native Android actions:
+- Open supported installed apps (Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, Maps).
+- Open a web search in the default browser.
+- Open Android Settings.
+
+Actions are executed locally by the Android app through explicit Intents. Unknown actions and unsupported apps are rejected. This phase does not use AccessibilityService, arbitrary screen tapping, screen scraping, text injection, or silent message/post/purchase actions. See [Phone Agent Architecture](docs/PHONE_AGENT_ARCHITECTURE.md).
+
 ## Shared knowledge
 
 - The voice agent can search shared approved Q&A before answering knowledge questions.
@@ -43,3 +66,5 @@ CI creates a debug-signed APK for installation and testing. It is not a Play Sto
 - A real upstream Gemini Live handshake and two-way audio test still require a configured provider key and a deployed gateway.
 - Microphone routing, speaker playback, echo cancellation, interruptions, network recovery, and long-session behavior must be verified on physical Android devices before production release.
 - Provider usage is subject to the selected model's current quotas and terms.
+
+MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved native actions for alarms, timers, dialer handoff, and map destination lookup.

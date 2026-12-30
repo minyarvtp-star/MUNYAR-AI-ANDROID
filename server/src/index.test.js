@@ -199,16 +199,101 @@ test("live voice endpoint stays unavailable when the Gemini key is absent", asyn
 });
 
 
+test("live gateway bridges phone action tool calls to Android and relays the result", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key" });
+
+  class MockUpstream extends EventEmitter {
+    readyState = WebSocket.OPEN;
+    receivedToolResponse = null;
+    send(payload) {
+      const message = JSON.parse(String(payload));
+      if (message.setup) {
+        queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
+      } else if (message.toolResponse) {
+        this.receivedToolResponse = message.toolResponse;
+      }
+      return true;
+    }
+    close() {
+      if (this.readyState === WebSocket.CLOSED) return;
+      this.readyState = WebSocket.CLOSED;
+      this.emit("close", 1000);
+    }
+  }
+
+  let upstream;
+  const base = await withServer(t, {
+    upstreamFactory: () => {
+      upstream = new MockUpstream();
+      queueMicrotask(() => upstream.emit("open"));
+      return upstream;
+    }
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  t.after(() => { if (client.readyState !== WebSocket.CLOSED) client.terminate(); });
+
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("timed out waiting for setup")), 5_000);
+    client.on("message", data => {
+      if (JSON.parse(data.toString()).setupComplete) {
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+    client.once("error", reject);
+  });
+
+  const actionCall = {
+    toolCall: {
+      functionCalls: [
+        { id: "phone-call-1", name: "open_phone_app", args: { app_name: "Instagram" } },
+        { id: "phone-call-2", name: "prepare_phone_task", args: { goal: "Open Instagram", steps: [{ action: "open_phone_app", app_name: "Instagram" }] } }
+      ]
+    }
+  };
+  const forwarded = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("phone tool call was not forwarded")), 5_000);
+    client.on("message", (data, isBinary) => {
+      const message = JSON.parse(data.toString());
+      if (message.toolCall) {
+        clearTimeout(timeout);
+        resolve({ message, isBinary });
+      }
+    });
+  });
+  upstream.emit("message", Buffer.from(JSON.stringify(actionCall)), false);
+  const frame = await forwarded;
+  assert.equal(frame.isBinary, false);
+  assert.equal(frame.message.toolCall.functionCalls[0].name, "open_phone_app");
+  assert.equal(frame.message.toolCall.functionCalls[1].name, "prepare_phone_task");
+
+  client.send(JSON.stringify({
+    toolResponse: {
+      functionResponses: [{
+        id: "phone-call-1",
+        name: "open_phone_app",
+        response: { ok: true, code: "launched", message: "تم فتح التطبيق." }
+      }]
+    }
+  }));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(upstream.receivedToolResponse.functionResponses[0].id, "phone-call-1");
+  assert.equal(upstream.receivedToolResponse.functionResponses[0].response.code, "launched");
+  client.close();
+});
+
 test("live gateway relays Gemini JSON frames as WebSocket text and forwards microphone audio", async t => {
   setEnv(t, { GEMINI_API_KEY: "live-test-key" });
 
   class MockUpstream extends EventEmitter {
     readyState = WebSocket.OPEN;
     receivedAudio = false;
+    setupConfig = null;
 
     send(payload) {
       const message = JSON.parse(String(payload));
       if (message.setup) {
+        this.setupConfig = message.setup;
         queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
       } else if (message.realtimeInput?.audio) {
         this.receivedAudio = true;
@@ -252,6 +337,11 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     client.once("error", reject);
   });
   assert.equal(setupFrame.isBinary, false, "setupComplete must reach Android as a text frame");
+  const detection = upstream.setupConfig?.realtimeInputConfig?.automaticActivityDetection;
+  assert.equal(detection?.startOfSpeechSensitivity, "START_SENSITIVITY_LOW");
+  assert.equal(detection?.endOfSpeechSensitivity, "END_SENSITIVITY_LOW");
+  assert.equal(detection?.prefixPaddingMs, 120);
+  assert.equal(detection?.silenceDurationMs, 700);
 
   const responseFramePromise = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("timed out waiting for model response")), 5_000);
@@ -279,4 +369,92 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     const timeout = setTimeout(() => { client.terminate(); resolve(); }, 1_000);
     client.once("close", () => { clearTimeout(timeout); resolve(); });
   });
+});
+
+
+test("live gateway reports a provider setup timeout instead of leaving a connected silent session", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key", LIVE_SETUP_TIMEOUT_MS: "100" });
+
+  class StalledUpstream extends EventEmitter {
+    readyState = WebSocket.OPEN;
+    send() { return true; }
+    close(code = 1000, reason = "") {
+      if (this.readyState === WebSocket.CLOSED) return;
+      this.readyState = WebSocket.CLOSED;
+      this.emit("close", code, Buffer.from(reason));
+    }
+  }
+
+  let upstream;
+  const base = await withServer(t, {
+    upstreamFactory: () => {
+      upstream = new StalledUpstream();
+      queueMicrotask(() => upstream.emit("open"));
+      return upstream;
+    }
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  const closed = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("setup timeout was not surfaced")), 3_000);
+    client.once("close", (code, reason) => {
+      clearTimeout(timeout);
+      resolve({ code, reason: reason.toString() });
+    });
+    client.once("error", reject);
+  });
+  assert.equal(closed.code, 1011);
+  assert.equal(closed.reason, "provider_setup_timeout");
+  assert.equal(upstream.readyState, WebSocket.CLOSED);
+});
+
+
+test("live gateway forwards bounded ephemeral task results into the voice conversation", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key" });
+  class MockUpstream extends EventEmitter {
+    readyState = WebSocket.OPEN;
+    receivedClientContent = null;
+    send(payload) {
+      const message = JSON.parse(String(payload));
+      if (message.setup) {
+        queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
+      } else if (message.clientContent) {
+        this.receivedClientContent = message.clientContent;
+      }
+      return true;
+    }
+    close(code = 1000, reason = "") {
+      if (this.readyState === WebSocket.CLOSED) return;
+      this.readyState = WebSocket.CLOSED;
+      this.emit("close", code, Buffer.from(reason));
+    }
+  }
+  let upstream;
+  const base = await withServer(t, {
+    upstreamFactory: () => {
+      upstream = new MockUpstream();
+      queueMicrotask(() => upstream.emit("open"));
+      return upstream;
+    }
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  t.after(() => { if (client.readyState !== WebSocket.CLOSED) client.terminate(); });
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("timed out waiting for setup")), 5_000);
+    client.on("message", data => {
+      if (JSON.parse(data.toString()).setupComplete) {
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+    client.once("error", reject);
+  });
+  client.send(JSON.stringify({
+    clientContent: {
+      turns: [{ role: "user", parts: [{ text: "اكتملت المهمة بنجاح." }] }],
+      turnComplete: true
+    }
+  }));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(upstream.receivedClientContent.turns[0].parts[0].text, "اكتملت المهمة بنجاح.");
+  client.close();
 });

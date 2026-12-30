@@ -217,7 +217,14 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
     });
   });
 
-  liveServer.on("connection", client => {
+  liveServer.on("connection", (client, request) => {
+    const requestedMode = new URL(request?.url || "/v1/live", "http://localhost").searchParams.get("mode");
+    const mode = ["quiet", "balanced", "fast"].includes(requestedMode) ? requestedMode : "balanced";
+    const vad = {
+      quiet: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 220, silence: 1000 },
+      balanced: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 120, silence: 700 },
+      fast: { start: "START_SENSITIVITY_HIGH", end: "END_SENSITIVITY_HIGH", prefix: 60, silence: 500 }
+    }[mode];
     const apiKey = process.env.GEMINI_API_KEY;
     const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
     const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
@@ -235,8 +242,22 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
 
     let clientAudioFrames = 0;
     let modelAudioChunks = 0;
+    let setupCompleted = false;
+    let setupTimer = null;
+    client.on("close", (code, reason) => {
+      const safeReason = reason?.toString?.() || "";
+      console.info("live_client_closed", "code", code, "reason", /^[a-zA-Z0-9_.:-]{0,80}$/.test(safeReason) ? (safeReason || "none") : "other",
+        "setup", setupCompleted, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+    });
     upstream.on("open", () => {
       console.info("live_upstream_open", "model", model);
+      const timeoutMs = Math.max(100, Math.min(30_000, Number(process.env.LIVE_SETUP_TIMEOUT_MS) || 15_000));
+      setupTimer = setTimeout(() => {
+        if (setupCompleted || client.readyState !== WebSocket.OPEN) return;
+        console.error("live_setup_timeout", "model", model, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+        client.close(1011, "provider_setup_timeout");
+        if (upstream.readyState === WebSocket.OPEN) upstream.close();
+      }, timeoutMs);
       upstream.send(JSON.stringify({
         setup: {
           model: `models/${model}`,
@@ -248,7 +269,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. الإجراءات المتاحة: فتح تطبيق مسموح، البحث في الويب، فتح الإعدادات، ضبط منبه، ضبط مؤقت، فتح لوحة الاتصال دون بدء المكالمة، وفتح الخرائط لوجهة. إذا طلب عدة خطوات، أنشئ خطة عبر prepare_phone_task فقط، واجعلها من الإجراءات المسموحة، ولا تنفذ أي خطوة قبل موافقة المستخدم من واجهة التطبيق. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة." }]
           },
           tools: [{
             functionDeclarations: [
@@ -272,13 +293,114 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                   },
                   required: ["question", "answer"]
                 }
+              },
+              {
+                name: "prepare_phone_task",
+                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place. Do not include tapping, typing, posting, messaging, purchases, or account changes.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    goal: { type: "STRING", description: "A short summary of the user's requested task." },
+                    steps: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"] },
+                          app_name: { type: "STRING" },
+                          query: { type: "STRING" },
+                          hour: { type: "INTEGER" },
+                          minute: { type: "INTEGER" },
+                          duration_seconds: { type: "INTEGER" },
+                          label: { type: "STRING" },
+                          phone_number: { type: "STRING" },
+                          place: { type: "STRING" }
+                        },
+                        required: ["action"]
+                      }
+                    }
+                  },
+                  required: ["goal", "steps"]
+                }
+              },
+              {
+                name: "open_phone_app",
+                description: "Open a common installed app on the user's Android phone when explicitly requested. Supported apps: Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, and Maps.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { app_name: { type: "STRING", description: "The app name in Arabic or English." } },
+                  required: ["app_name"]
+                }
+              },
+              {
+                name: "search_web",
+                description: "Open a web search in the phone's browser when the user asks to search the web.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { query: { type: "STRING", description: "A concise search query." } },
+                  required: ["query"]
+                }
+              },
+              {
+                name: "open_device_settings",
+                description: "Open the Android Settings app when the user explicitly asks to open phone settings.",
+                parameters: { type: "OBJECT", properties: {} }
+              },
+              {
+                name: "set_alarm",
+                description: "Send an Android alarm intent with the requested time when the user explicitly asks to set an alarm.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    hour: { type: "INTEGER", description: "Hour from 0 to 23." },
+                    minute: { type: "INTEGER", description: "Minute from 0 to 59." },
+                    label: { type: "STRING" }
+                  },
+                  required: ["hour", "minute"]
+                }
+              },
+              {
+                name: "set_timer",
+                description: "Start an Android timer for the requested duration when the user explicitly asks.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    duration_seconds: { type: "INTEGER", description: "Duration from 1 to 86400 seconds." },
+                    label: { type: "STRING" }
+                  },
+                  required: ["duration_seconds"]
+                }
+              },
+              {
+                name: "open_dialer",
+                description: "Open the Android dialer with a number filled in. Never place a call.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { phone_number: { type: "STRING" } },
+                  required: ["phone_number"]
+                }
+              },
+              {
+                name: "navigate_to_place",
+                description: "Open a maps app with a destination search. Do not start navigation automatically.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { place: { type: "STRING" } },
+                  required: ["place"]
+                }
               }
             ]
           }],
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           realtimeInputConfig: {
-            automaticActivityDetection: { disabled: false }
+            automaticActivityDetection: {
+              disabled: false,
+              startOfSpeechSensitivity: vad.start,
+              endOfSpeechSensitivity: vad.end,
+              prefixPaddingMs: vad.prefix,
+              silenceDurationMs: vad.silence
+            }
           }
         }
       }));
@@ -292,15 +414,41 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       const hasOnlyAudio = message && Object.keys(message).length === 1 &&
         message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&
         audio && Object.keys(audio).every(key => key === "mimeType" || key === "data");
-      if (!hasOnlyAudio || audio.mimeType !== "audio/pcm;rate=16000" ||
-          typeof audio.data !== "string" || audio.data.length > 12_000 ||
-          !/^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
-        client.close(1008, "invalid_audio_frame");
+      if (hasOnlyAudio && audio.mimeType === "audio/pcm;rate=16000" &&
+          typeof audio.data === "string" && audio.data.length <= 12_000 &&
+          /^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
+        clientAudioFrames += 1;
+        if (clientAudioFrames === 1) console.info("live_first_input_audio_frame");
+        upstream.send(raw.toString());
         return;
       }
-      clientAudioFrames += 1;
-      if (clientAudioFrames === 1) console.info("live_first_input_audio_frame");
-      upstream.send(raw.toString());
+
+      const clientTurns = message?.clientContent?.turns;
+      const clientText = clientTurns?.[0]?.parts?.[0]?.text;
+      const validClientText = message && Object.keys(message).length === 1 &&
+        message.clientContent && Object.keys(message.clientContent).every(key => key === "turns" || key === "turnComplete") &&
+        Array.isArray(clientTurns) && clientTurns.length === 1 &&
+        clientTurns[0]?.role === "user" && Array.isArray(clientTurns[0]?.parts) &&
+        clientTurns[0].parts.length === 1 && typeof clientText === "string" &&
+        clientText.trim().length > 0 && clientText.length <= 1200 &&
+        message.clientContent.turnComplete === true;
+      if (validClientText) {
+        upstream.send(raw.toString());
+        return;
+      }
+
+      const toolResponse = message?.toolResponse?.functionResponses;
+      const allowedPhoneTools = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
+      const validToolResponse = message && Object.keys(message).length === 1 &&
+        Array.isArray(toolResponse) && toolResponse.length > 0 && toolResponse.length <= 3 &&
+        toolResponse.every(item => item && typeof item.id === "string" && item.id.length <= 128 &&
+          allowedPhoneTools.has(item.name) && item.response && typeof item.response === "object" &&
+          JSON.stringify(item.response).length <= 4000);
+      if (validToolResponse) {
+        upstream.send(raw.toString());
+        return;
+      }
+      client.close(1008, "invalid_live_message");
     });
 
     upstream.on("message", (data, isBinary) => {
@@ -315,7 +463,12 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       const text = data.toString();
       let message;
       try { message = JSON.parse(text); } catch { client.send(text, { binary: false }); return; }
-      if (message?.setupComplete) console.info("live_setup_complete");
+      if (message?.setupComplete) {
+        setupCompleted = true;
+        if (setupTimer) clearTimeout(setupTimer);
+        setupTimer = null;
+        console.info("live_setup_complete", "model", model);
+      }
       if (message?.error) console.error("live_provider_setup_error", String(message.error.code || "unknown"));
       const modelParts = message?.serverContent?.modelTurn?.parts;
       if (Array.isArray(modelParts)) {
@@ -329,15 +482,24 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (message?.serverContent?.turnComplete) console.info("live_turn_complete", "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       const calls = message?.toolCall?.functionCalls;
       if (Array.isArray(calls) && calls.length) {
-        Promise.all(calls.map(async call => ({
-          id: call.id,
-          name: call.name,
-          response: await runLiveBrainTool(call).catch(() => ({ ok: false, error: "tool_temporarily_unavailable" }))
-        }))).then(functionResponses => {
-          if (upstream.readyState === WebSocket.OPEN) {
-            upstream.send(JSON.stringify({ toolResponse: { functionResponses } }));
-          }
-        });
+        const phoneToolNames = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
+        const phoneActionCalls = calls.filter(call => phoneToolNames.has(call?.name));
+        const brainToolCalls = calls.filter(call => !phoneToolNames.has(call?.name));
+        if (phoneActionCalls.length && client.readyState === WebSocket.OPEN) {
+          // Forward only native phone actions. Keep shared-knowledge tools on the server.
+          client.send(JSON.stringify({ toolCall: { functionCalls: phoneActionCalls } }), { binary: false });
+        }
+        if (brainToolCalls.length) {
+          Promise.all(brainToolCalls.map(async call => ({
+            id: call.id,
+            name: call.name,
+            response: await runLiveBrainTool(call).catch(() => ({ ok: false, error: "tool_temporarily_unavailable" }))
+          }))).then(functionResponses => {
+            if (upstream.readyState === WebSocket.OPEN) {
+              upstream.send(JSON.stringify({ toolResponse: { functionResponses } }));
+            }
+          });
+        }
         return;
       }
       client.send(text, { binary: false });
@@ -346,11 +508,18 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       console.error("live_provider_socket_error", error?.code || error?.name || "unknown");
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_unavailable");
     });
-    upstream.on("close", code => {
-      console.info("live_provider_socket_closed", "code", code, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
+    upstream.on("close", (code, reason) => {
+      if (setupTimer) clearTimeout(setupTimer);
+      setupTimer = null;
+      const safeReason = reason?.toString?.() || "";
+      console.info("live_provider_socket_closed", "code", code,
+        "reason", /^[a-zA-Z0-9_.:-]{0,80}$/.test(safeReason) ? (safeReason || "none") : "other",
+        "setup", setupCompleted, "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       if (client.readyState === WebSocket.OPEN) client.close(1011, "voice_provider_closed");
     });
     client.on("close", () => {
+      if (setupTimer) clearTimeout(setupTimer);
+      setupTimer = null;
       if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
     });
     client.on("error", () => {

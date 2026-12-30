@@ -217,7 +217,14 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
     });
   });
 
-  liveServer.on("connection", client => {
+  liveServer.on("connection", (client, request) => {
+    const requestedMode = new URL(request?.url || "/v1/live", "http://localhost").searchParams.get("mode");
+    const mode = ["quiet", "balanced", "fast"].includes(requestedMode) ? requestedMode : "balanced";
+    const vad = {
+      quiet: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 220, silence: 1000 },
+      balanced: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 120, silence: 700 },
+      fast: { start: "START_SENSITIVITY_HIGH", end: "END_SENSITIVITY_HIGH", prefix: 60, silence: 500 }
+    }[mode];
     const apiKey = process.env.GEMINI_API_KEY;
     const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
     const voice = process.env.GEMINI_LIVE_VOICE || "Aoede";
@@ -248,7 +255,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. إذا طلب عدة خطوات، أنشئ خطة عبر prepare_phone_task فقط، واجعلها من الإجراءات المسموحة، ولا تنفذ أي خطوة قبل موافقة المستخدم من واجهة التطبيق. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة." }]
           },
           tools: [{
             functionDeclarations: [
@@ -272,13 +279,65 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                   },
                   required: ["question", "answer"]
                 }
+              },
+              {
+                name: "prepare_phone_task",
+                description: "Prepare a short plan of safe Android actions for the user to review and approve before any step is executed. Supported actions: open_phone_app, search_web, open_device_settings. Do not include tapping, typing, posting, messaging, purchases, or account changes.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    goal: { type: "STRING", description: "A short summary of the user's requested task." },
+                    steps: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings"] },
+                          app_name: { type: "STRING" },
+                          query: { type: "STRING" }
+                        },
+                        required: ["action"]
+                      }
+                    }
+                  },
+                  required: ["goal", "steps"]
+                }
+              },
+              {
+                name: "open_phone_app",
+                description: "Open a common installed app on the user's Android phone when explicitly requested. Supported apps: Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, and Maps.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { app_name: { type: "STRING", description: "The app name in Arabic or English." } },
+                  required: ["app_name"]
+                }
+              },
+              {
+                name: "search_web",
+                description: "Open a web search in the phone's browser when the user asks to search the web.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: { query: { type: "STRING", description: "A concise search query." } },
+                  required: ["query"]
+                }
+              },
+              {
+                name: "open_device_settings",
+                description: "Open the Android Settings app when the user explicitly asks to open phone settings.",
+                parameters: { type: "OBJECT", properties: {} }
               }
             ]
           }],
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           realtimeInputConfig: {
-            automaticActivityDetection: { disabled: false }
+            automaticActivityDetection: {
+              disabled: false,
+              startOfSpeechSensitivity: vad.start,
+              endOfSpeechSensitivity: vad.end,
+              prefixPaddingMs: vad.prefix,
+              silenceDurationMs: vad.silence
+            }
           }
         }
       }));
@@ -292,15 +351,27 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       const hasOnlyAudio = message && Object.keys(message).length === 1 &&
         message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&
         audio && Object.keys(audio).every(key => key === "mimeType" || key === "data");
-      if (!hasOnlyAudio || audio.mimeType !== "audio/pcm;rate=16000" ||
-          typeof audio.data !== "string" || audio.data.length > 12_000 ||
-          !/^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
-        client.close(1008, "invalid_audio_frame");
+      if (hasOnlyAudio && audio.mimeType === "audio/pcm;rate=16000" &&
+          typeof audio.data === "string" && audio.data.length <= 12_000 &&
+          /^[A-Za-z0-9+/]*={0,2}$/.test(audio.data)) {
+        clientAudioFrames += 1;
+        if (clientAudioFrames === 1) console.info("live_first_input_audio_frame");
+        upstream.send(raw.toString());
         return;
       }
-      clientAudioFrames += 1;
-      if (clientAudioFrames === 1) console.info("live_first_input_audio_frame");
-      upstream.send(raw.toString());
+
+      const toolResponse = message?.toolResponse?.functionResponses;
+      const allowedPhoneTools = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings"]);
+      const validToolResponse = message && Object.keys(message).length === 1 &&
+        Array.isArray(toolResponse) && toolResponse.length > 0 && toolResponse.length <= 3 &&
+        toolResponse.every(item => item && typeof item.id === "string" && item.id.length <= 128 &&
+          allowedPhoneTools.has(item.name) && item.response && typeof item.response === "object" &&
+          JSON.stringify(item.response).length <= 4000);
+      if (validToolResponse) {
+        upstream.send(raw.toString());
+        return;
+      }
+      client.close(1008, "invalid_live_message");
     });
 
     upstream.on("message", (data, isBinary) => {
@@ -329,6 +400,11 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (message?.serverContent?.turnComplete) console.info("live_turn_complete", "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       const calls = message?.toolCall?.functionCalls;
       if (Array.isArray(calls) && calls.length) {
+        const phoneActionCalls = calls.filter(call => ["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings"].includes(call?.name));
+        if (phoneActionCalls.length) {
+          if (client.readyState === WebSocket.OPEN) client.send(text, { binary: false });
+          return;
+        }
         Promise.all(calls.map(async call => ({
           id: call.id,
           name: call.name,

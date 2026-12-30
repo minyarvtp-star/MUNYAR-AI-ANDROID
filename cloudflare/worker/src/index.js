@@ -68,7 +68,7 @@ async function executeSafeTool(name, rawArgs) {
   if (name === "search_wikipedia") {
     const query = typeof args?.query === "string" ? args.query.trim() : "";
     if (!query || query.length > 160) throw new Error("search_query_invalid");
-    const url = new URL("https://en.wikipedia.org/w/api.php");
+    const wikiHost = /[\\u0600-\\u06FF]/u.test(query) ? "https://ar.wikipedia.org/w/api.php" : "https://en.wikipedia.org/w/api.php";\n    const url = new URL(wikiHost);
     url.search = new URLSearchParams({ action: "opensearch", search: query, limit: "5", namespace: "0", format: "json" }).toString();
     const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("wikipedia_unavailable");
@@ -129,9 +129,9 @@ export default { async fetch(request, env) {
     if (path === "/v1/agent/plan") return withCors(await plan(request, env), allow);
     return json({ error: "المسار غير موجود." }, 404, allow);
   } catch (error) {
-    const status = Number.isInteger(error?.status) ? error.status : 502;
+    const status = Number.isInteger(error?.status) ? error.status : /quota|limit|neuron/i.test(String(error?.message || "")) ? 429 : 502;
     if (status >= 500) console.error("munyar_request_failed", error?.message || "unknown");
-    const msg = status === 400 ? "صيغة الطلب غير صحيحة." : status === 413 ? "حجم الطلب أكبر من الحد المسموح." : status === 415 ? "يجب إرسال الطلب بصيغة JSON." : status === 503 && error?.message === "ai_binding_missing" ? "خدمة النموذج غير مهيأة بعد." : status === 502 && error?.message === "invalid_model_plan" ? "لم يتمكن النموذج من إنشاء خطة صالحة. حاول مجدداً." : status === 502 ? "تعذر الوصول إلى نموذج MUNYAR AI حالياً. حاول مجدداً." : "تعذر معالجة الطلب.";
+    const msg = status === 400 ? "صيغة الطلب غير صحيحة." : status === 413 ? "حجم الطلب أكبر من الحد المسموح." : status === 415 ? "يجب إرسال الطلب بصيغة JSON." : status === 429 ? "تم استهلاك الحصة المجانية الحالية. حاول بعد تجددها." : status === 503 && error?.message === "ai_binding_missing" ? "خدمة النموذج غير مهيأة بعد." : status === 502 && error?.message === "invalid_model_plan" ? "لم يتمكن النموذج من إنشاء خطة صالحة. حاول مجدداً." : status === 502 ? "تعذر الوصول إلى نموذج MUNYAR AI حالياً. حاول مجدداً." : "تعذر معالجة الطلب.";
     return json({ error: msg }, status, allow);
   }
 } };

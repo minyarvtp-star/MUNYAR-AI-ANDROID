@@ -278,7 +278,13 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           realtimeInputConfig: {
-            automaticActivityDetection: { disabled: false }
+            automaticActivityDetection: {
+              disabled: false,
+              startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
+              endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+              prefixPaddingMs: 120,
+              silenceDurationMs: 700
+            }
           }
         }
       }));

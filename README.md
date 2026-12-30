@@ -4,7 +4,7 @@ Native Android AI-agent project built with Kotlin and Jetpack Compose.
 
 ## Product direction
 
-End users do not enter provider API keys or select AI vendors. The Android app talks to the MUNYAR AI gateway, which owns provider selection, credentials, quotas, abuse controls, and model routing on the server side.
+End users do not enter provider API keys or select AI vendors. The Android app talks to the MUNYAR AI gateway. The gateway owns the Gemini credential and model configuration.
 
 ## Android
 
@@ -14,17 +14,31 @@ End users do not enter provider API keys or select AI vendors. The Android app t
 - HTTPS-only gateway communication
 - No provider credentials embedded in the APK
 
-## Backend requirement
+## Gemini gateway
 
-The app expects the MUNYAR AI gateway at `https://munyar-ai-api.onrender.com` with a `POST /v1/chat` endpoint. The gateway must be deployed and configured with operator-managed provider credentials before live AI requests can succeed. Those credentials must never be shipped in the APK or requested from end users.
+The deployed gateway is:
 
-## Android permissions
+- Base URL: `https://munyar-ai-api.onrender.com`
+- Chat: `POST /v1/chat`
+- Health: `GET /health`
+- Provider: Google Gemini
+- Model: `gemini-4-hydrogen`
+- API: Gemini Interactions API
+- Privacy: requests use `store: false` by default
 
-Microphone, screen capture, and accessibility automation are separate opt-in capabilities. Android requires explicit runtime/system consent for these features. The app must request permissions in context and must not attempt to bypass OS controls.
+Configure `GEMINI_API_KEY`, `GEMINI_MODEL`, and optionally `GEMINI_INTERACTIONS_URL` only in Render's environment settings. Never commit credentials or embed them in the Android app.
+
+## Android permissions and automation
+
+Microphone, screen capture, and accessibility automation are separate opt-in capabilities. Android requires explicit runtime/system consent. The app must request permissions in context and must not bypass OS controls. These capabilities are not advertised as complete until their Android services and end-to-end tests are implemented.
 
 ## Build and tests
 
 ```bash
+cd server
+npm test
+npm run check
+cd ..
 gradle testDebugUnitTest
 gradle assembleDebug
 ```

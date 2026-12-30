@@ -34,7 +34,9 @@ test("chat accepts the Android multi-turn contract and returns model text", asyn
   assert.equal(response.status, 200);
   assert.match(body.reply, /MUNYAR AI/);
   assert.equal(seen.input.length, 4);
-  assert.match(seen.input[0].content, /You are MUNYAR AI/);\n  assert.equal(seen.input.at(-1).content, "من أنت؟");\n  assert.ok(seen.input.some(message => Array.isArray(message.tool_calls) || message.role === "system"));
+  assert.match(seen.input[0].content, /You are MUNYAR AI/);
+  assert.equal(seen.input.at(-1).content, "من أنت؟");
+  assert.equal(seen.input.tools.length, 3);
 });
 
 test("planner validates model output and marks every step pending for approval", async () => {
@@ -96,7 +98,7 @@ test("provider quota errors fail closed with no paid fallback", async () => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ message: "اختبار" })
   }), env);
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 429);
   const body = await response.json();
-  assert.equal(body.error, "تعذر الوصول إلى نموذج MUNYAR AI حالياً. حاول مجدداً.");
+  assert.match(body.error, /الحصة المجانية/);
 });

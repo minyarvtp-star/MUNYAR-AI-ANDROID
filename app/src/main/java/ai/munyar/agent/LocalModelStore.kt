@@ -103,7 +103,7 @@ class LocalModelStore(private val context: Context) {
 
     fun removeInvalidModel() {
         verifiedLastModified = -1L
-        removeInvalidModel()
+        if (modelFile.exists()) modelFile.delete()
     }
 
     fun startDownload(): Long {

@@ -199,6 +199,85 @@ test("live voice endpoint stays unavailable when the Gemini key is absent", asyn
 });
 
 
+test("live gateway bridges phone action tool calls to Android and relays the result", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key" });
+
+  class MockUpstream extends EventEmitter {
+    readyState = WebSocket.OPEN;
+    receivedToolResponse = null;
+    send(payload) {
+      const message = JSON.parse(String(payload));
+      if (message.setup) {
+        queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
+      } else if (message.toolResponse) {
+        this.receivedToolResponse = message.toolResponse;
+      }
+      return true;
+    }
+    close() {
+      if (this.readyState === WebSocket.CLOSED) return;
+      this.readyState = WebSocket.CLOSED;
+      this.emit("close", 1000);
+    }
+  }
+
+  let upstream;
+  const base = await withServer(t, {
+    upstreamFactory: () => {
+      upstream = new MockUpstream();
+      queueMicrotask(() => upstream.emit("open"));
+      return upstream;
+    }
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  t.after(() => { if (client.readyState !== WebSocket.CLOSED) client.terminate(); });
+
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("timed out waiting for setup")), 5_000);
+    client.on("message", data => {
+      if (JSON.parse(data.toString()).setupComplete) {
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+    client.once("error", reject);
+  });
+
+  const actionCall = {
+    toolCall: {
+      functionCalls: [{ id: "phone-call-1", name: "open_phone_app", args: { app_name: "Instagram" } }]
+    }
+  };
+  const forwarded = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("phone tool call was not forwarded")), 5_000);
+    client.on("message", (data, isBinary) => {
+      const message = JSON.parse(data.toString());
+      if (message.toolCall) {
+        clearTimeout(timeout);
+        resolve({ message, isBinary });
+      }
+    });
+  });
+  upstream.emit("message", Buffer.from(JSON.stringify(actionCall)), false);
+  const frame = await forwarded;
+  assert.equal(frame.isBinary, false);
+  assert.equal(frame.message.toolCall.functionCalls[0].name, "open_phone_app");
+
+  client.send(JSON.stringify({
+    toolResponse: {
+      functionResponses: [{
+        id: "phone-call-1",
+        name: "open_phone_app",
+        response: { ok: true, code: "launched", message: "تم فتح التطبيق." }
+      }]
+    }
+  }));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(upstream.receivedToolResponse.functionResponses[0].id, "phone-call-1");
+  assert.equal(upstream.receivedToolResponse.functionResponses[0].response.code, "launched");
+  client.close();
+});
+
 test("live gateway relays Gemini JSON frames as WebSocket text and forwards microphone audio", async t => {
   setEnv(t, { GEMINI_API_KEY: "live-test-key" });
 

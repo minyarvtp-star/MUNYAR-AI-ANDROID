@@ -129,10 +129,11 @@ class LiveVoiceSession(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 val wasReady = ready
+                val wasRunning = running.get()
                 setupWatchdog?.let { main.removeCallbacks(it) }
                 setupWatchdog = null
                 stopInternal()
-                if (!wasReady && running.get()) {
+                if (!wasReady && wasRunning) {
                     postError("أُغلق اتصال محرك الصوت قبل أن يصبح جاهزاً (رمز $code). أعد المحاولة؛ إذا تكرر ذلك فالمشكلة في تهيئة الخدمة الخلفية.")
                 } else {
                     postStatus("انتهت المحادثة الصوتية.")

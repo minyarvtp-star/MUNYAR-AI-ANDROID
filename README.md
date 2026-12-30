@@ -6,6 +6,12 @@ Native Android AI-agent project built with Kotlin and Jetpack Compose.
 
 End users do not enter provider API keys or select AI vendors. The Android app talks to the MUNYAR AI gateway. The gateway owns the Gemini credential and model configuration.
 
+## Free open-weight agent migration (in progress)
+
+A separate development branch is building a no-model-download, no-provider-key client using Cloudflare Workers AI, IBM Granite 4.0 H Micro (Apache-2.0), and Cloudflare's open-source ai-utils agent tool runner (Apache-2.0). The Worker includes a bounded task planner and allowlisted safe tools.
+
+This migration is **not deployed yet**. Until the Worker is deployed and verified, the published Android app and Render gateway continue using the Gemini configuration described below. See [the free/open-source architecture](docs/FREE_OPEN_SOURCE_ARCHITECTURE.md) and [the Worker deployment notes](cloudflare/worker/README.md).
+
 ## Android
 
 - Minimum Android: 8.0 (API 26)

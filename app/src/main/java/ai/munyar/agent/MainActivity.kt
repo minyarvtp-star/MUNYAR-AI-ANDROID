@@ -267,7 +267,8 @@ private fun VoiceOnlyHome(
     onCancelPlan: () -> Unit,
     onToggle: () -> Unit
 ) {
-    val isSpeaking = status.contains("تشغيل الصوت") || status.contains("وصل رد MUNYAR")
+    val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
+        status.contains("وصل رد MUNYAR") || status.contains("MUNYAR يتحدث الآن")
     val isThinking = status.contains("أجهّز") || status.contains("جارٍ") || status.contains("تجهيز")
     val headline = when {
         !active -> "أنا MUNYAR"

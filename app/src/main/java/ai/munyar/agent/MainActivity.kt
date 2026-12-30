@@ -47,6 +47,8 @@ private fun MunyarAiScreen(
         surface = androidx.compose.ui.graphics.Color(0xFF111A2A),
         surfaceVariant = androidx.compose.ui.graphics.Color(0xFF19263B)
     )
+    var showUseNotice by remember { mutableStateOf(true) }
+    var confirmedAdultProfessionalUse by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -177,6 +179,31 @@ private fun MunyarAiScreen(
                     }
                 }
             }
+        }
+        if (showUseNotice) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("تنبيه قبل استخدام MUNYAR AI") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("يرسل التطبيق رسائلك إلى Google Gemini لمعالجتها. عند استخدام الحصة المجانية، قد تستخدم Google المدخلات والردود لتحسين خدماتها، وقد يراجعها مختصون.")
+                        Text("لا ترسل كلمات مرور أو معلومات شخصية أو سرية. اختيار store=false يمنع حفظ سجل التفاعل لدى واجهة Gemini، لكنه لا يلغي شروط معالجة بيانات الحصة المجانية.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = confirmedAdultProfessionalUse,
+                                onCheckedChange = { confirmedAdultProfessionalUse = it }
+                            )
+                            Text("أؤكد أن عمري 18 عاماً أو أكثر، وأن استخدامي مهني أو تجاري.")
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { showUseNotice = false },
+                        enabled = confirmedAdultProfessionalUse
+                    ) { Text("أوافق وأتابع") }
+                }
+            )
         }
     }
 }

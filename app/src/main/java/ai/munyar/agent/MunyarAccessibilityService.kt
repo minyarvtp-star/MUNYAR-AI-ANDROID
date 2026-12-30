@@ -21,6 +21,12 @@ class MunyarAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
     override fun onDestroy() { serviceRef.compareAndSet(this, null); super.onDestroy() }
 
+    fun isCurrentScreenSafe(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try { isAllowedRoot(root) && !containsSensitiveContent(root, 0) }
+        finally { root.recycle() }
+    }
+
     fun visibleSummary(): String {
         val root = rootInActiveWindow ?: return "لا توجد شاشة تطبيق قابلة للفحص حالياً."
         return try {
@@ -175,6 +181,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             "com.android.permissioncontroller", "com.google.android.permissioncontroller",
             "com.android.packageinstaller", "com.google.android.packageinstaller", "com.google.android.gms")
         fun isEnabled(): Boolean = serviceRef.get() != null
+        fun isCurrentScreenSafe(): Boolean = serviceRef.get()?.isCurrentScreenSafe() == true
         fun inspect(): String? = serviceRef.get()?.visibleSummary()
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true

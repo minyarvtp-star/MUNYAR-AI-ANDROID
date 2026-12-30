@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
 android {
     namespace = "ai.munyar.agent"
     compileSdk = 35
@@ -15,6 +16,11 @@ android {
         buildConfigField("String", "MUNYAR_API_BASE_URL", "\"https://munyar-ai-api.onrender.com\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -25,6 +31,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
 dependencies {
     implementation(project(":core:agent"))
     implementation(project(":core:android-control"))
@@ -40,4 +47,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    // Android's org.json stubs throw "Method not mocked" in local JVM tests.
+    testImplementation("org.json:json:20240303")
 }

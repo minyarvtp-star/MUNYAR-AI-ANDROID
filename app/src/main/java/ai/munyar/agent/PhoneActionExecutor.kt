@@ -24,7 +24,7 @@ class PhoneActionExecutor(context: Context) {
         "set_timer" -> setTimer(args)
         "open_dialer" -> openDialer(args.optString("phone_number"))
         "navigate_to_place" -> navigateToPlace(args.optString("place"))
-        "inspect_visible_screen" -> accessibilityResult(MunyarAccessibilityService.inspect())
+        "inspect_visible_screen" -> inspectVisibleScreen()
         "tap_visible_text" -> accessibilityResult(if (MunyarAccessibilityService.click(args.optString("text"))) "تم النقر على العنصر الظاهر." else null)
         "type_into_focused_field" -> accessibilityResult(if (MunyarAccessibilityService.type(args.optString("text"))) "تم إدخال النص في الحقل المحدد." else null)
         "scroll_visible_screen" -> accessibilityResult(if (MunyarAccessibilityService.scroll(args.optBoolean("forward", true))) "تم تمرير الشاشة." else null)
@@ -109,6 +109,20 @@ class PhoneActionExecutor(context: Context) {
     private fun launchIntent(intent: Intent, code: String, message: String): JSONObject = try {
         appContext.startActivity(intent); result(true, code, message)
     } catch (_: Exception) { result(false, "activity_unavailable", "لا يوجد تطبيق مناسب لتنفيذ هذا الإجراء على الهاتف.") }
+
+    private fun inspectVisibleScreen(): JSONObject {
+        val accessibility = MunyarAccessibilityService.inspect().orEmpty()
+        val visualText = ScreenVisionService.latestVisibleText()
+        val sections = buildList {
+            if (accessibility.isNotBlank()) add("شجرة عناصر التطبيق (قد تتضمن العربية):\\n$accessibility")
+            if (visualText.isNotBlank()) add("نص مستخرج محلياً من الصورة (OCR):\\n$visualText")
+        }
+        if (sections.isEmpty()) {
+            return result(false, "screen_observation_unavailable",
+                "لم أتمكن من قراءة الشاشة. فعّل خدمة إمكانية الوصول أو وافق على مشاركة الشاشة.")
+        }
+        return result(true, "screen_observed", sections.joinToString("\\n\\n").take(5200))
+    }
 
     private fun accessibilityResult(message: String?): JSONObject =
         if (message != null) result(true, "accessibility_action_complete", message)

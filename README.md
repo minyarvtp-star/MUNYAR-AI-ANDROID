@@ -28,6 +28,10 @@ The deployed gateway is:
 
 Configure `GEMINI_API_KEY`, `GEMINI_MODEL`, and optionally `GEMINI_INTERACTIONS_URL` only in Render's environment settings. Never commit credentials or embed them in the Android app.
 
+## Privacy and release restrictions
+
+See [PRIVACY.md](PRIVACY.md). The current free Gemini API quota may be used by Google to improve its services and may be reviewed by humans. Do not send sensitive or confidential content. Google's Gemini API terms restrict use to professional/business purposes and prohibit API clients directed to or likely to be accessed by people under 18. The in-app adult/professional confirmation is self-attestation only. Confirm the intended audience and terms compliance before public release.
+
 ## Android permissions and automation
 
 Microphone, screen capture, and accessibility automation are separate opt-in capabilities. Android requires explicit runtime/system consent. The app must request permissions in context and must not bypass OS controls. These capabilities are not advertised as complete until their Android services and end-to-end tests are implemented.

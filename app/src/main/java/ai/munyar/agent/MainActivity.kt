@@ -362,7 +362,10 @@ private fun VoiceOnlyHome(
                     onClick = onBluetoothClick,
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(13.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF243B58), contentColor = Ice)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (bluetoothEnabled) Aqua else Color(0xFF243B58),
+                        contentColor = if (bluetoothEnabled) Void else Ice
+                    )
                 ) { Text("Bluetooth", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(18.dp))

@@ -61,6 +61,8 @@ class LiveVoiceSession(
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var speakerEnabled = true
+    private val firstOutputChunkReceived = AtomicBoolean(false)
+    private val firstOutputPcmPlayed = AtomicBoolean(false)
     @Volatile private var assistantVolume = 0.85f
     private var outputRmsEnvelope = 0.12
 
@@ -252,6 +254,9 @@ class LiveVoiceSession(
             val pcm = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: continue
             // Bounded PCM ring queue prevents an unbounded executor backlog when
             // network chunks arrive in bursts. Prefer fresh speech over stale latency.
+            if (firstOutputChunkReceived.compareAndSet(false, true)) {
+                postStatus("وصلني الرد الصوتي من MUNYAR — جارٍ تشغيله...")
+            }
             if (!playbackQueue.offer(pcm)) {
                 playbackQueue.poll()
                 playbackQueue.offer(pcm)
@@ -277,7 +282,17 @@ class LiveVoiceSession(
                 var offset = 0
                 while (offset < boosted.size && running.get() && ready) {
                     val written = track.write(boosted, offset, boosted.size - offset, AudioTrack.WRITE_BLOCKING)
-                    if (written <= 0) break
+                    if (written < 0) {
+                        postError("وصل الرد الصوتي، لكن نظام الهاتف رفض تشغيله (AudioTrack: $written). افحص مخرج الصوت ثم أعد المحاولة.")
+                        return@execute
+                    }
+                    if (written == 0) {
+                        Thread.yield()
+                        continue
+                    }
+                    if (firstOutputPcmPlayed.compareAndSet(false, true)) {
+                        postStatus("MUNYAR يتحدث الآن — يمكنك مقاطعتي في أي وقت.")
+                    }
                     offset += written
                 }
             }

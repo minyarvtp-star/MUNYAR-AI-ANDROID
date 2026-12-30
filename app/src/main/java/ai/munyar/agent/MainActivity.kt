@@ -237,11 +237,6 @@ private fun MunyarVoiceApp() {
             active = voiceActive,
             status = voiceStatus,
             inputLevel = inputLevel,
-            speakerEnabled = speakerEnabled,
-            assistantVolume = assistantVolume,
-            interruptionMode = interruptionMode,
-            overlayEnabled = overlayEnabled,
-            onOverlayToggle = { toggleOverlay() },
             planGoal = planGoal,
             planSteps = planSteps,
             planProgress = planProgress,
@@ -255,17 +250,6 @@ private fun MunyarVoiceApp() {
                 planSteps = emptyList()
                 planProgress = ""
             },
-            onInterruptionModeChange = { mode -> interruptionMode = mode },
-            onAssistantVolumeChange = { value -> assistantVolume = value },
-            onBluetoothClick = { chooseBluetooth() },
-            onSpeakerToggle = { enabled ->
-                speakerEnabled = enabled
-                if (voiceActive) context.startService(
-                    Intent(context, VoiceForegroundService::class.java)
-                        .setAction(VoiceForegroundService.ACTION_ROUTE)
-                        .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled)
-                )
-            },
             onToggle = { toggleVoice() }
         )
     }
@@ -276,253 +260,94 @@ private fun VoiceOnlyHome(
     active: Boolean,
     status: String,
     inputLevel: Float,
-    speakerEnabled: Boolean,
-    assistantVolume: Float,
-    interruptionMode: String,
-    overlayEnabled: Boolean,
-    onOverlayToggle: () -> Unit,
     planGoal: String,
     planSteps: List<String>,
     planProgress: String,
     onExecutePlan: () -> Unit,
     onCancelPlan: () -> Unit,
-    onInterruptionModeChange: (String) -> Unit,
-    onAssistantVolumeChange: (Float) -> Unit,
-    onBluetoothClick: () -> Unit,
-    onSpeakerToggle: (Boolean) -> Unit,
     onToggle: () -> Unit
 ) {
+    val isSpeaking = status.contains("تشغيل الصوت") || status.contains("وصل رد MUNYAR")
+    val isThinking = status.contains("أجهّز") || status.contains("جارٍ") || status.contains("تجهيز")
+    val headline = when {
+        !active -> "أنا MUNYAR"
+        isSpeaking -> "عم برد عليك"
+        isThinking -> "عم فكّر بالجواب"
+        else -> "عم بسمعك"
+    }
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF101D36), Void, Color(0xFF080D19))))
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF101D36), Void, Color(0xFF080D19)))
+        ),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            Modifier.size(290.dp).align(Alignment.TopEnd).offset(x = 135.dp, y = (-105).dp)
-                .background(Brush.radialGradient(listOf(Color(0x333B82F6), Color.Transparent)), CircleShape)
-        )
-        Box(
-            Modifier.size(260.dp).align(Alignment.BottomStart).offset(x = (-130).dp, y = 95.dp)
-                .background(Brush.radialGradient(listOf(Color(0x225DE4D0), Color.Transparent)), CircleShape)
-        )
-
         Column(
-            modifier = Modifier.fillMaxSize().navigationBarsPadding().statusBarsPadding()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 15.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().statusBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             BrandHeader(active)
-            Spacer(Modifier.height(24.dp))
-
-            Surface(
-                color = Color(0xFF17243A),
-                shape = RoundedCornerShape(30.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x334E78B8))
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (active) Aqua else ElectricBlue))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (active) "LIVE VOICE SESSION" else "VOICE INTELLIGENCE",
-                        color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(52.dp))
             VoiceOrb(active, inputLevel)
-            Spacer(Modifier.height(18.dp))
-
+            Spacer(Modifier.height(28.dp))
+            Text(headline, color = Color.White, fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
             Text(
-                if (active) "أنا معك، تفضّل." else "خلّينا نحكي.",
-                color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (active) "تحدث بطبيعتك. اسأل، ناقش، قاطعني أو غيّر الموضوع في أي لحظة."
-                else "فكّر بصوتك، اسأل بحرية، واكتشف المعرفة في حوار طبيعي مباشر.",
-                color = SoftText, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
+                if (active) status else "اضغط الزر وابدأ الحديث. سأستمع إليك وأجيبك بالصوت.",
+                color = if (active) Aqua else SoftText, fontSize = 13.sp,
+                lineHeight = 21.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 310.dp)
             )
-
-            Spacer(Modifier.height(18.dp))
-            Text(
-                status, color = if (active) Aqua else SoftText, fontSize = 12.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 320.dp)
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { onSpeakerToggle(true) },
-                    enabled = !speakerEnabled,
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (speakerEnabled) Aqua else CardDark,
-                        contentColor = if (speakerEnabled) Void else Color.White,
-                        disabledContainerColor = Aqua,
-                        disabledContentColor = Void
-                    )
-                ) { Text("مكبر الصوت", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                Button(
-                    onClick = { onSpeakerToggle(false) },
-                    enabled = speakerEnabled,
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (!speakerEnabled) Aqua else CardDark,
-                        contentColor = if (!speakerEnabled) Void else Color.White,
-                        disabledContainerColor = Aqua,
-                        disabledContentColor = Void
-                    )
-                ) { Text("سماعة المكالمات", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                Button(
-                    onClick = onBluetoothClick,
-                    modifier = Modifier.weight(0.82f).height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CardDark, contentColor = Ice)
-                ) { Text("Bluetooth", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Column(Modifier.fillMaxWidth().widthIn(max = 310.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("مستوى صوت المساعد", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${(assistantVolume * 100).toInt()}%", color = Aqua, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                Slider(
-                    value = assistantVolume,
-                    onValueChange = onAssistantVolumeChange,
-                    valueRange = 0.15f..1.0f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("يمكنك أيضاً ضبط مستوى صوت المكالمات من أزرار الهاتف أثناء التشغيل.", color = SoftText, fontSize = 10.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("حساسية المقاطعة", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                listOf("quiet" to "هادئ", "balanced" to "متوازن", "fast" to "سريع").forEach { (mode, label) ->
-                    Button(
-                        onClick = { onInterruptionModeChange(mode) },
-                        enabled = !active,
-                        modifier = Modifier.weight(1f).height(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (interruptionMode == mode) Aqua else CardDark,
-                            contentColor = if (interruptionMode == mode) Void else Ice,
-                            disabledContainerColor = if (interruptionMode == mode) Aqua else CardDark,
-                            disabledContentColor = if (interruptionMode == mode) Void else SoftText
-                        )
-                    ) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                }
-            }
-            Text("يتغير الوضع عند بدء الجلسة التالية.", color = SoftText, fontSize = 10.sp,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp))
-            Spacer(Modifier.height(18.dp))
-
+            Spacer(Modifier.height(34.dp))
             Button(
                 onClick = onToggle,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 310.dp).height(62.dp)
-                    .shadow(if (active) 0.dp else 18.dp, RoundedCornerShape(22.dp)),
+                modifier = Modifier.fillMaxWidth().height(66.dp)
+                    .shadow(18.dp, RoundedCornerShape(22.dp)),
                 shape = RoundedCornerShape(22.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (active) Color(0xFFB94F62) else ElectricBlue,
                     contentColor = if (active) Color.White else Color(0xFF07101E)
                 )
             ) {
-                Icon(if (active) Icons.Default.CallEnd else Icons.Default.Mic, null, modifier = Modifier.size(23.dp))
-                Spacer(Modifier.width(11.dp))
-                Text(if (active) "إنهاء المحادثة" else "ابدأ المحادثة الصوتية", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(Modifier.height(18.dp))
-            FeatureStrip()
-            Spacer(Modifier.height(14.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 340.dp),
-                color = Color(0xFF14233A),
-                shape = RoundedCornerShape(18.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x335DE4D0))
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("المساعد العائم", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("استدعِ MUNYAR من فوق التطبيقات", color = SoftText, fontSize = 10.sp)
-                    }
-                    Button(
-                        onClick = onOverlayToggle,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (overlayEnabled) Aqua else ElectricBlue,
-                            contentColor = Void
-                        )
-                    ) { Text(if (overlayEnabled) "إيقاف" else "تفعيل", fontWeight = FontWeight.Bold) }
-                }
+                Icon(if (active) Icons.Default.CallEnd else Icons.Default.Mic, null,
+                    modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(if (active) "إنهاء المحادثة" else "ابدأ التحدث",
+                    fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
             if (planSteps.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(22.dp))
                 Surface(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 340.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     color = Color(0xFF172B43),
-                    shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Aqua.copy(alpha = 0.55f))
+                    shape = RoundedCornerShape(18.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Aqua.copy(alpha = 0.5f))
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text("خطة المهمة", color = Aqua, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(planGoal, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("طلب يحتاج موافقتك", color = Aqua, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold)
+                        Text(planGoal, color = Color.White, fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold)
                         planSteps.forEachIndexed { index, step ->
-                            Row(verticalAlignment = Alignment.Top) {
-                                Text("${index + 1}.", color = Aqua, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(8.dp))
-                                Text(step, color = Ice, fontSize = 12.sp)
-                            }
+                            Text("${index + 1}. $step", color = Ice, fontSize = 12.sp)
                         }
-                        Text(planProgress, color = SoftText, fontSize = 10.sp)
+                        Text(planProgress, color = SoftText, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = onExecutePlan,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Aqua, contentColor = Void)
-                            ) { Text("موافقة وتنفيذ", fontWeight = FontWeight.Bold) }
-                            OutlinedButton(
-                                onClick = onCancelPlan,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) { Text("إلغاء", color = Ice) }
+                            Button(onClick = onExecutePlan, modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Aqua, contentColor = Void)) {
+                                Text("موافقة وتنفيذ")
+                            }
+                            OutlinedButton(onClick = onCancelPlan, modifier = Modifier.weight(1f)) {
+                                Text("إلغاء", color = Ice)
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(Icons.Default.Lock, null, tint = Aqua, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("الصوت مباشر — لا تُنشأ محادثة نصية أو نسخة تفريغ", color = SoftText, fontSize = 10.sp, textAlign = TextAlign.Center)
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "يُرسل الصوت إلى مزوّد المعالجة الصوتية لتوليد الرد. لا ترسل كلمات مرور أو بيانات شديدة الحساسية.",
-                color = Color(0xFF75849B), fontSize = 10.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 320.dp)
-            )
-            Spacer(Modifier.height(9.dp))
-            Text(
-                "تنويه: قد تتضمن المعرفة مساهمات من مستخدمين آخرين؛ أصحاب المشروع غير مسؤولين عن أي إساءة ناتجة عنها.",
-                color = Color(0xFF75849B), fontSize = 10.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 320.dp)
-            )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(28.dp))
+            Text("محادثة صوتية مباشرة • لا تظهر محادثات مكتوبة",
+                color = Color(0xFF75849B), fontSize = 10.sp, textAlign = TextAlign.Center)
         }
     }
 }

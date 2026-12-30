@@ -9,8 +9,6 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -18,7 +16,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -207,7 +204,9 @@ class LiveVoiceSession(
     private fun stopInternal() {
         running.set(false)
         ready = false
+        val current = socket
         socket = null
+        if (current != null && current.queueSize() >= 0) current.close(1000, "session_stopped")
         releaseAudio()
     }
 

@@ -126,7 +126,7 @@ async function plan(request, env) {
   if (!task || task.length > 8000) throw Object.assign(new Error("invalid_task"), { status: 400 });
   const prompt = "Return ONLY valid JSON: {\"goal\":\"...\",\"steps\":[{\"title\":\"...\",\"description\":\"...\"}]}. Create 1-8 safe, realistic steps. Do not claim execution. No destructive, external, or sensitive action without explicit user approval. Task:\n" + task;
   const generated = await infer(env, [{ role: "system", content: "You are the MUNYAR AI planning component. Return JSON only." }, { role: "user", content: prompt }], 900);
-  const raw = generated.response;
+  const raw = generated;
   let result; try { result = validatePlan(raw); } catch { throw Object.assign(new Error("invalid_model_plan"), { status: 502 }); }
   return json({ ...result, model: MODEL, executed: false });
 }

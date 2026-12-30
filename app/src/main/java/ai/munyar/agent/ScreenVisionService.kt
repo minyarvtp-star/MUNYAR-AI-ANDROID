@@ -159,15 +159,16 @@ class ScreenVisionService : Service() {
                         .take(MAX_LINES)
                         .joinToString("\n")
                         .take(MAX_CHARS)
-                    if (!containsSensitiveMarker(text)) {
+                    val safeAccessibilityTree = MunyarAccessibilityService.isCurrentScreenSafe()
+                    if (!containsSensitiveMarker(text) && safeAccessibilityTree) {
                         latestSummary.set(text)
-                        // Stream a small, transient JPEG only after the local sensitive-content
-                        // gate passes. The callback is present only while voice is connected.
+                        // Fail closed: stream pixels only when Accessibility can inspect the
+                        // active app and confirm that the visible tree is not sensitive.
                         streamFrame(frame)
                         sendStatus(if (text.isBlank()) "مشاركة الشاشة تعمل؛ لم يظهر نص قابل للقراءة." else "تم تحديث فهم الشاشة.")
                     } else {
                         latestSummary.set("")
-                        sendStatus("ظهرت مؤشرات بيانات حساسة؛ تم تجاهل محتوى الشاشة.")
+                        sendStatus("تعذر التحقق من أمان الشاشة أو ظهرت بيانات حساسة؛ تم حظر إرسال اللقطة.")
                     }
                 }
                 .addOnFailureListener {

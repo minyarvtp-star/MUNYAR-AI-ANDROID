@@ -38,7 +38,7 @@ jobs:
           npm run check
           npm test
 
-      - name: Set up JDK 17
+      - name: Test free AI worker\n        run: node --test cloudflare/worker/src/index.test.js\n\n      - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin

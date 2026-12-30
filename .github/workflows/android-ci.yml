@@ -41,6 +41,10 @@ jobs:
       - name: Test free AI worker
         run: node --test cloudflare/worker/src/index.test.js
 
+      - name: Validate Cloudflare Worker configuration
+        working-directory: cloudflare/worker
+        run: npx --yes wrangler@4.36.0 deploy --dry-run --outdir /tmp/munyar-ai-worker-build
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:

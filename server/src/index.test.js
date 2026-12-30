@@ -208,7 +208,7 @@ test("live gateway bridges phone action tool calls to Android and relays the res
     send(payload) {
       const message = JSON.parse(String(payload));
       if (message.setup) {
-        queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
+        queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), true));
       } else if (message.toolResponse) {
         this.receivedToolResponse = message.toolResponse;
       }
@@ -302,7 +302,7 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
             modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: "AQIDBA==" } }] },
             turnComplete: true
           }
-        })), false));
+        })), true));
       }
       return true;
     }

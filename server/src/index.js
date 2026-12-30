@@ -423,6 +423,20 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
         return;
       }
 
+      const clientTurns = message?.clientContent?.turns;
+      const clientText = clientTurns?.[0]?.parts?.[0]?.text;
+      const validClientText = message && Object.keys(message).length === 1 &&
+        message.clientContent && Object.keys(message.clientContent).every(key => key === "turns" || key === "turnComplete") &&
+        Array.isArray(clientTurns) && clientTurns.length === 1 &&
+        clientTurns[0]?.role === "user" && Array.isArray(clientTurns[0]?.parts) &&
+        clientTurns[0].parts.length === 1 && typeof clientText === "string" &&
+        clientText.trim().length > 0 && clientText.length <= 1200 &&
+        message.clientContent.turnComplete === true;
+      if (validClientText) {
+        upstream.send(raw.toString());
+        return;
+      }
+
       const toolResponse = message?.toolResponse?.functionResponses;
       const allowedPhoneTools = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
       const validToolResponse = message && Object.keys(message).length === 1 &&

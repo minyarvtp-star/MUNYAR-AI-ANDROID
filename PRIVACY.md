@@ -1,34 +1,36 @@
-# MUNYAR AI — Privacy Notice (development draft)
+# MUNYAR AI — Privacy Notice (on-device development build)
 
 Last updated: 2026-12-30
 
-## What the app sends
+## How AI processing works
 
-When you submit a prompt, MUNYAR AI sends the conversation turns needed for that response to the MUNYAR AI gateway at `https://munyar-ai-api.onrender.com`. The gateway forwards the text to Google Gemini using the operator-managed API key. The Android app does not ask end users for provider credentials.
+MUNYAR AI uses the LiteRT-LM runtime to run the Qwen2.5-1.5B-Instruct language model locally on the Android device. After the model is installed, prompts and generated responses are processed on-device. The app does not send chat messages to Google Gemini, the MUNYAR gateway, Hugging Face inference providers, or another cloud inference API.
 
-## Google Gemini free-tier processing
+No provider API key, provider account, or cloud AI subscription is required.
 
-This development build uses unpaid Gemini API quota. Under Google's Gemini API Additional Terms, Google may use submitted prompts and generated responses to improve its products and machine-learning technologies, and human reviewers may read or process API inputs and outputs. Do not submit passwords, personal information, confidential business information, or other sensitive content while using unpaid quota.
+## First model download
 
-The gateway sets `store: false` on Interactions API requests. This disables Gemini's server-side interaction history for those requests; it does not override Google's separate unpaid-service data-use terms.
+On first use, the user explicitly starts downloading the model artifact from the public LiteRT Community repository on Hugging Face. The download is approximately 1.6 GB and is configured for unmetered Wi-Fi. During this download, Hugging Face and network operators may receive ordinary connection metadata such as IP address, request timing, and transferred bytes. No chat prompts are sent as part of the model download.
 
-## Storage and logs
+The model is distributed under the Apache-2.0 license. Users should review the model card and license before use:
+https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct
 
-The app keeps the visible conversation in memory while the app process is running; it does not currently provide persistent chat history. The gateway does not intentionally log prompts, API keys, or provider response bodies. Hosting infrastructure may process connection metadata such as IP addresses and request timing.
+## Storage
 
-## Permissions and features
+The model file is stored in the app-specific external files directory. The current app keeps visible chat messages in memory for the active app process; persistent chat history and cloud synchronization are not implemented. Android removes app-specific files when the app is uninstalled.
 
-This build currently provides text chat only. Microphone, screen capture, and Accessibility automation are not yet implemented. Future versions must request each Android permission only when the user explicitly starts the related feature and must describe what data is shared.
+## Permissions and network
 
-## Age and intended use
+The app currently requests Internet access only for downloading the model. Microphone permission has been removed from this text-only build. The app does not currently implement screen capture or Accessibility automation.
 
-This integration is intended only for adults aged 18 or older and professional/business workflows, subject to Google's Gemini API Additional Terms. The in-app confirmation is a self-attestation, not verified age assurance. Public distribution must not target or be likely to be accessed by people under 18.
+## Device processing
+
+Local inference consumes device storage, RAM, CPU resources, and battery. The model may not load on devices with insufficient available memory. No model or device performance guarantee is made until physical-device testing is complete.
+
+## Legacy service
+
+The repository still contains a legacy Gemini gateway and an existing Render service for migration/audit purposes. The current Android app does not call that service. The legacy service is not required for AI chat in this build.
 
 ## Contact and publication
 
-This is a development draft, not a complete legal privacy policy. Before public release, replace this section with the operator's legal name, contact email, applicable jurisdiction, and any additional disclosures required by law and by the app distribution platform.
-
-## Provider terms
-
-- Google Gemini API Additional Terms: https://ai.google.dev/gemini-api/terms
-- Google Privacy Policy: https://policies.google.com/privacy
+This is a development privacy notice, not a complete legal privacy policy. Before public release, replace this section with the operator's legal name, contact email, applicable jurisdiction, retention details, and any disclosures required by law and by the app distribution platform.

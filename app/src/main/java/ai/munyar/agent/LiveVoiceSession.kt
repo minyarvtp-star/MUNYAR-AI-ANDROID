@@ -39,6 +39,7 @@ class LiveVoiceSession(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val routeController = AudioRouteController(context) { route -> postStatus(route) }
     private val previousAudioMode = audioManager.mode
     private val previousSpeakerphoneOn = audioManager.isSpeakerphoneOn
     private val client = OkHttpClient.Builder()
@@ -57,11 +58,17 @@ class LiveVoiceSession(
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var speakerEnabled = true
+    @Volatile private var assistantVolume = 0.85f
 
     fun setSpeakerEnabled(enabled: Boolean) {
         speakerEnabled = enabled
-        runCatching { audioManager.isSpeakerphoneOn = enabled }
-        postStatus(if (enabled) "الصوت يخرج من مكبر الهاتف." else "الصوت يخرج من سماعة المكالمات العلوية.")
+        val selected = if (enabled) routeController.selectSpeaker() else routeController.selectEarpiece()
+        if (!selected) postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
+    }
+
+    fun setAssistantVolume(volume: Float) {
+        assistantVolume = volume.coerceIn(0.15f, 1.0f)
+        runCatching { player?.setVolume(assistantVolume) }
     }
 
     fun connect() {
@@ -138,7 +145,7 @@ class LiveVoiceSession(
                 // Gentle speech loudness enhancement with a soft limiter.
                 // This raises quieter speech while avoiding harsh digital clipping.
                 val boosted = enhanceSpeechLoudness(pcm)
-                track.setVolume(1.0f)
+                track.setVolume(assistantVolume)
                 var offset = 0
                 while (offset < boosted.size && running.get()) {
                     val written = track.write(boosted, offset, boosted.size - offset, AudioTrack.WRITE_BLOCKING)
@@ -217,8 +224,8 @@ class LiveVoiceSession(
 
             recorder = record
             player = track
-            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            audioManager.isSpeakerphoneOn = speakerEnabled
+            routeController.refresh()
+            if (speakerEnabled) routeController.selectSpeaker() else routeController.selectEarpiece()
             echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
@@ -333,7 +340,7 @@ class LiveVoiceSession(
         noiseSuppressor = null
         automaticGainControl = null
         runCatching { player?.pause(); player?.flush(); player?.release() }
-        runCatching { audioManager.isSpeakerphoneOn = previousSpeakerphoneOn; audioManager.mode = previousAudioMode }
+        routeController.close()
         recorder = null
         player = null
         captureThread = null

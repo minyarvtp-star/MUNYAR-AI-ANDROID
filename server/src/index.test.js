@@ -337,6 +337,10 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     client.once("error", reject);
   });
   assert.equal(setupFrame.isBinary, false, "setupComplete must reach Android as a text frame");
+  assert.equal(upstream.setupConfig?.inputAudioTranscription, undefined,
+    "input transcription must stay disabled for native speech-to-speech");
+  assert.equal(upstream.setupConfig?.outputAudioTranscription, undefined,
+    "output transcription must stay disabled for native speech-to-speech");
   const detection = upstream.setupConfig?.realtimeInputConfig?.automaticActivityDetection;
   assert.equal(detection?.startOfSpeechSensitivity, "START_SENSITIVITY_LOW");
   assert.equal(detection?.endOfSpeechSensitivity, "END_SENSITIVITY_LOW");

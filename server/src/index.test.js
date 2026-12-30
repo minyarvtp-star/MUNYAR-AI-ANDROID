@@ -5,8 +5,8 @@ import WebSocket from "ws";
 
 const nativeFetch = globalThis.fetch;
 
-async function withServer(t) {
-  const server = createGatewayServer();
+async function withServer(t, options = {}) {
+  const server = createGatewayServer(options);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -195,4 +195,78 @@ test("live voice endpoint stays unavailable when the Gemini key is absent", asyn
     socket.on("error", () => {});
   });
   assert.equal(status, 503);
+});
+
+
+test("live gateway relays Gemini JSON frames as WebSocket text and forwards microphone audio", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key" });
+
+  const provider = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await new Promise((resolve, reject) => {
+    provider.once("listening", resolve);
+    provider.once("error", reject);
+  });
+  const providerAddress = provider.address();
+  t.after(() => new Promise(resolve => provider.close(resolve)));
+
+  let audioForwardedResolve;
+  const audioForwarded = new Promise(resolve => { audioForwardedResolve = resolve; });
+  provider.on("connection", socket => {
+    socket.on("message", raw => {
+      const message = JSON.parse(raw.toString());
+      if (message.setup) {
+        socket.send(JSON.stringify({ setupComplete: {} }));
+      } else if (message.realtimeInput?.audio) {
+        audioForwardedResolve(message);
+        socket.send(JSON.stringify({
+          serverContent: {
+            modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: "AQIDBA==" } }] },
+            turnComplete: true
+          }
+        }));
+      }
+    });
+  });
+
+  const base = await withServer(t, {
+    upstreamFactory: () => new WebSocket(`ws://127.0.0.1:${providerAddress.port}`)
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  t.after(() => { if (client.readyState === WebSocket.OPEN) client.close(); });
+
+  const setupFrame = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("timed out waiting for setupComplete")), 5_000);
+    client.on("message", (data, isBinary) => {
+      const message = JSON.parse(data.toString());
+      if (message.setupComplete) {
+        clearTimeout(timeout);
+        resolve({ message, isBinary });
+      }
+    });
+    client.once("error", reject);
+  });
+  assert.equal(setupFrame.isBinary, false, "setupComplete must reach Android as a text frame");
+
+  client.send(JSON.stringify({
+    realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: "AQIDBA==" } }
+  }));
+  const forwarded = await Promise.race([
+    audioForwarded,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("microphone audio was not forwarded")), 5_000))
+  ]);
+  assert.equal(forwarded.realtimeInput.audio.mimeType, "audio/pcm;rate=16000");
+
+  const responseFrame = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("timed out waiting for model response")), 5_000);
+    client.on("message", (data, isBinary) => {
+      const message = JSON.parse(data.toString());
+      if (message.serverContent?.modelTurn) {
+        clearTimeout(timeout);
+        resolve({ message, isBinary });
+      }
+    });
+    client.once("error", reject);
+  });
+  assert.equal(responseFrame.isBinary, false, "model audio response must reach Android as a text frame");
+  assert.equal(responseFrame.message.serverContent.modelTurn.parts[0].inlineData.mimeType, "audio/pcm;rate=24000");
 });

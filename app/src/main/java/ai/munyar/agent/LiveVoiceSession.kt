@@ -66,7 +66,11 @@ class LiveVoiceSession(
         if (!selected) postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
     }
 
-    fun setBluetoothRoute(): Boolean = routeController.selectBluetooth()
+    fun setBluetoothRoute(): Boolean {
+        val selected = routeController.selectBluetooth()
+        if (!selected) postStatus("لم يتم العثور على سماعة Bluetooth متوافقة أو تعذر تفعيلها.")
+        return selected
+    }
 
     fun setAssistantVolume(volume: Float) {
         assistantVolume = volume.coerceIn(0.15f, 1.0f)

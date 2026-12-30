@@ -64,7 +64,7 @@ test("agent executes only a registered calculator tool and returns the model's f
   assert.ok(toolMessage);
   assert.match(toolMessage.content, /42/);
 });
-\ntest("planner validates model output and marks every step pending for approval", async () => {
+test("planner validates model output and marks every step pending for approval", async () => {
   const env = envWithAI(async () => ({
     response: JSON.stringify({ goal: "تنظيم مشروع", steps: [
       { title: "فهم المتطلبات", description: "جمع المتطلبات وتحديد القيود." },

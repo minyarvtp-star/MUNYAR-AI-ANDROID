@@ -135,15 +135,41 @@ class LiveVoiceSession(
             playback.execute {
                 val track = player ?: return@execute
                 if (!running.get()) return@execute
+                // Gentle speech loudness enhancement with a soft limiter.
+                // This raises quieter speech while avoiding harsh digital clipping.
+                val boosted = enhanceSpeechLoudness(pcm)
+                track.setVolume(1.0f)
                 var offset = 0
-                while (offset < pcm.size && running.get()) {
-                    val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                while (offset < boosted.size && running.get()) {
+                    val written = track.write(boosted, offset, boosted.size - offset, AudioTrack.WRITE_BLOCKING)
                     if (written <= 0) break
                     offset += written
                 }
             }
         }
         if (content.optBoolean("turnComplete")) postStatus("أنا أسمعك، تفضل بالحديث...")
+    }
+
+    /**
+     * Applies modest make-up gain to incoming PCM16 speech and a smooth limiter.
+     * Audio is processed in-place copy; raw audio is never stored or logged.
+     */
+    private fun enhanceSpeechLoudness(input: ByteArray): ByteArray {
+        val output = input.copyOf()
+        val gain = 1.45
+        val limiter = 0.32
+        var i = 0
+        while (i + 1 < output.size) {
+            val sample = ((output[i].toInt() and 0xff) or (output[i + 1].toInt() shl 8)).toShort().toInt()
+            val normalized = sample / 32768.0
+            val amplified = normalized * gain
+            val limited = amplified / (1.0 + kotlin.math.abs(amplified) * limiter)
+            val value = (limited * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            output[i] = value.toByte()
+            output[i + 1] = (value shr 8).toByte()
+            i += 2
+        }
+        return output
     }
 
     private fun startAudio() {

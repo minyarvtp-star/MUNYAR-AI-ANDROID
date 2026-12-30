@@ -33,6 +33,25 @@ private val Panel2=Color(0xFF20304A)
 private val Blue=Color(0xFF7C9EFF)
 private val Teal=Color(0xFF5CE0CB)
 private val Muted=Color(0xFF9AA9BF)
+private enum class InteractionKind { QUESTION, SEARCH, CHAT }
+private fun classifyInteraction(raw:String):InteractionKind {
+ val q=raw.trim().lowercase()
+ val searchSignals=listOf("ابحث عن","ابحثلي","ابحث لي","دورلي على","دور لي على","هات معلومات","معلومات عن","تفاصيل عن","ما الجديد","آخر أخبار","اخر اخبار","مصادر عن","search for","look up","find information")
+ if(searchSignals.any{q.contains(it)}) return InteractionKind.SEARCH
+ val questionSignals=listOf("؟","?","ما هو","ما هي","من هو","من هي","متى","أين","وين","ليش","لماذا","كيف","كم","هل ","شو يعني","ما معنى","what ","who ","when ","where ","why ","how ")
+ if(questionSignals.any{q.contains(it)}) return InteractionKind.QUESTION
+ return InteractionKind.CHAT
+}
+private fun chatFallback(raw:String):String {
+ val q=raw.trim().lowercase()
+ return when {
+  listOf("مرحبا","مرحباً","اهلا","أهلا","هلا","السلام عليكم").any{q.startsWith(it)} -> "أهلاً وسهلاً! سعيد بوجودك. كيف يومك؟"
+  listOf("كيفك","كيف حالك","شو أخبارك","كيف امورك","كيف أمورك").any{q.contains(it)} -> "أنا بخير وجاهز للدردشة معك. وأنت كيف حالك؟"
+  listOf("شكرا","شكراً","يسلمو","مشكور").any{q.contains(it)} -> "العفو! أنا موجود إذا حبيت نكمل الحديث."
+  listOf("باي","مع السلامة","تصبح على خير").any{q.contains(it)} -> "إلى اللقاء! أتمنى لك يوماً جميلاً."
+  else -> "أنا معك، احكيلي أكثر 😊 وإذا بدك معلومة محددة أو بحث عنها، اكتبها بطريقتك المعتادة وسأحاول مساعدتك."
+ }
+}
 private data class ChatLine(val id:String=UUID.randomUUID().toString(),val text:String,val user:Boolean=false,val sources:List<OnlineKnowledge> = emptyList(),val decision:MemoryDecision?=null)
 
 class MainActivity:ComponentActivity(){
@@ -83,7 +102,24 @@ class MainActivity:ComponentActivity(){
        scope.launch{
         val teaching=listOf("علّمني","تعلم","احفظ","تذكّر","معلومة:","learn:","remember:").any{prompt.startsWith(it,true)}
         if(teaching){val r=brain.process(prompt);messages.add(ChatLine(text=r.text,decision=r.decision))}
-        else {val local=brain.answer(prompt);if(web&&local.startsWith("لم أتعلم")){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="لم أجد جواباً كافياً في الذاكرة المحلية، فبحثت في قاعدة المعرفة المشتركة والمصادر المفتوحة. هذه النتائج تحتاج مراجعة المصدر:",sources=hits))else messages.add(ChatLine(text="لم أعثر على نتيجة مناسبة الآن. جرّب صياغة السؤال بطريقة أخرى."))}else messages.add(ChatLine(text=local))}
+        else {
+         val local=brain.answer(prompt)
+         when(classifyInteraction(prompt)){
+          InteractionKind.SEARCH -> {
+           if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="وجدت هذه المعلومات من مصادر متاحة:",sources=hits))else messages.add(ChatLine(text="لم أعثر على مصدر مناسب الآن. جرّب كلمات بحث أوضح."))}
+           else messages.add(ChatLine(text=if(local.startsWith("لم أتعلم"))"البحث عبر الإنترنت متوقف حالياً. أستطيع الإجابة مما تعلمته محلياً إذا كانت المعلومة محفوظة." else local))
+          }
+          InteractionKind.QUESTION -> {
+           if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
+           else if(web){val hits=online.search(prompt);if(hits.isNotEmpty())messages.add(ChatLine(text="بحثت عن إجابة موثوقة قدر الإمكان. هذه المصادر قد تساعدك:",sources=hits))else messages.add(ChatLine(text="ما زلت لا أملك إجابة كافية لهذا السؤال. يمكنك تعليمي الإجابة أو تجربة صياغة أخرى."))}
+           else messages.add(ChatLine(text="لا أملك إجابة محفوظة لهذا السؤال حتى الآن. يمكنك تعليمي المعلومة لأتذكرها لاحقاً."))
+          }
+          InteractionKind.CHAT -> {
+           if(!local.startsWith("لم أتعلم"))messages.add(ChatLine(text=local))
+           else messages.add(ChatLine(text=chatFallback(prompt)))
+          }
+         }
+        }
         refresh++;busy=false
        }
       },modifier=Modifier.size(43.dp).clip(CircleShape).background(if(draft.isNotBlank()&&!busy)Blue else Panel2)){Icon(Icons.Default.ArrowUpward,null,tint=if(draft.isNotBlank()&&!busy)Night else Muted)}
@@ -107,7 +143,7 @@ class MainActivity:ComponentActivity(){
 @Composable private fun ChatBody(messages:List<ChatLine>,busy:Boolean,modifier:Modifier=Modifier,onLearn:(OnlineKnowledge)->Unit){
  val uri=LocalUriHandler.current
  LazyColumn(modifier.fillMaxSize().padding(horizontal=13.dp),verticalArrangement=Arrangement.spacedBy(17.dp),contentPadding=PaddingValues(top=16.dp,bottom=22.dp)){
-  if(messages.size==1)item{Column(Modifier.fillMaxWidth().padding(top=28.dp,bottom=16.dp),horizontalAlignment=Alignment.CenterHorizontally){Brand(78);Spacer(Modifier.height(15.dp));Text("كيف أقدر أساعدك اليوم؟",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("اسأل، استكشف، أو علّمني معرفة جديدة.",color=Muted,fontSize=13.sp);Spacer(Modifier.height(17.dp));Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){QuickCard(Icons.Default.Science,"استكشف العلوم","مفاهيم وحقائق");QuickCard(Icons.Default.Language,"اكتشف العالم","مصادر مفتوحة")}}}
+  if(messages.size==1)item{Column(Modifier.fillMaxWidth().padding(top=28.dp,bottom=16.dp),horizontalAlignment=Alignment.CenterHorizontally){Brand(78);Spacer(Modifier.height(15.dp));Text("كيف أقدر أساعدك اليوم؟",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White);Text("اسأل، استكشف، أو علّمني معرفة جديدة.",color=Muted,fontSize=13.sp);Spacer(Modifier.height(17.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){QuickCard(Icons.Default.Science,"استكشف العلوم","مفاهيم وحقائق",Modifier.weight(1f));QuickCard(Icons.Default.Language,"اكتشف العالم","مصادر مفتوحة",Modifier.weight(1f))}}}
   items(messages,key={it.id}){m->
    if(m.user)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){Surface(color=Panel2,shape=RoundedCornerShape(topStart=20.dp,topEnd=6.dp,bottomEnd=20.dp,bottomStart=20.dp),modifier=Modifier.widthIn(max=330.dp)){Text(m.text,Modifier.padding(horizontal=16.dp,vertical=12.dp),color=Color.White,fontSize=15.sp)}}
    else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){Brand(30);Spacer(Modifier.width(9.dp));Column(Modifier.weight(1f)){Text("MUNYAR",fontSize=11.sp,color=Teal,fontWeight=FontWeight.Bold);Text(m.text,Modifier.padding(top=5.dp),color=Color(0xFFE8EDF6),fontSize=15.sp,lineHeight=23.sp)
@@ -118,7 +154,7 @@ class MainActivity:ComponentActivity(){
   if(busy)item{Row(verticalAlignment=Alignment.CenterVertically){Brand(28);Spacer(Modifier.width(9.dp));CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Teal);Spacer(Modifier.width(9.dp));Text("أبحث في الذاكرة والمصادر...",color=Muted,fontSize=12.sp)}}
  }
 }
-@Composable private fun QuickCard(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,subtitle:String){Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=Modifier.width(145.dp)){Column(Modifier.padding(12.dp)){Icon(icon,null,tint=Blue);Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=12.sp);Text(subtitle,color=Muted,fontSize=10.sp)}}}
+@Composable private fun QuickCard(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,subtitle:String,modifier:Modifier=Modifier){Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp),modifier=modifier){Column(Modifier.padding(12.dp)){Icon(icon,null,tint=Blue);Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=12.sp,maxLines=1);Text(subtitle,color=Muted,fontSize=10.sp,maxLines=2)}}}
 @Composable private fun MemoryBody(facts:List<MemoryNode>,total:Int,modifier:Modifier=Modifier){Column(modifier.fillMaxSize().padding(16.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("ذاكرتك المعرفية",fontSize=22.sp,fontWeight=FontWeight.Bold);Text("معرفة محفوظة محلياً على هذا الجهاز",color=Muted,fontSize=12.sp)};Text("$total",color=Teal,fontSize=25.sp,fontWeight=FontWeight.Bold)};Spacer(Modifier.height(14.dp));if(facts.isEmpty())EmptyBox("الذاكرة فارغة","ابدأ بتعليم MUNYAR معلومة.")else LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)){items(facts,key={it.id}){f->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){Column(Modifier.padding(14.dp)){Text(f.subject,color=Teal,fontWeight=FontWeight.Bold);Text(f.predicate+" "+f.value,color=Color.White,fontSize=14.sp);Text(f.source,color=Muted,fontSize=10.sp,modifier=Modifier.padding(top=7.dp));Text("الثقة: "+(f.confidence*100).toInt()+"%",color=Blue,fontSize=10.sp)}}}}}}
 @Composable private fun FiltersBody(counts:Map<MemoryDecision,Int>,modifier:Modifier=Modifier){Column(modifier.fillMaxSize().padding(16.dp)){Text("بوابة التصفية الذكية",fontSize=22.sp,fontWeight=FontWeight.Bold);Text("ثلاثة مسارات قبل أن تصبح المعلومة جزءاً من الذاكرة.",color=Muted,fontSize=12.sp);Spacer(Modifier.height(20.dp));Gate(Icons.Default.CheckCircle,"يتعلم ويحفظ","المعلومات الواضحة والمفيدة وغير الحساسة.",Teal,counts[MemoryDecision.LEARN]?:0);Gate(Icons.Default.Block,"يتجاهل","الإساءات والمحتوى المزعج أو الضجيج.",Color(0xFFFF8290),counts[MemoryDecision.IGNORE]?:0);Gate(Icons.Default.ManageSearch,"يراجع","الغامض أو الحساس أو المتعارض أو ناقص المصدر.",Color(0xFFFFC56B),counts[MemoryDecision.REVIEW]?:0);Text("هذه قواعد حماية أولية وليست تحققاً علمياً مستقلاً.",color=Muted,fontSize=11.sp)}}
 @Composable private fun Gate(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,desc:String,color:Color,count:Int){Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(17.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)){Row(Modifier.padding(15.dp),verticalAlignment=Alignment.CenterVertically){Icon(icon,null,tint=color,modifier=Modifier.size(27.dp));Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(title,color=Color.White,fontWeight=FontWeight.Bold);Text(desc,color=Muted,fontSize=12.sp,lineHeight=17.sp)};Text("$count",color=color,fontSize=21.sp,fontWeight=FontWeight.Bold)}}}

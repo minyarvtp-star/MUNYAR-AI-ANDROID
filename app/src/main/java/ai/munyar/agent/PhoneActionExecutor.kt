@@ -45,6 +45,10 @@ class PhoneActionExecutor(context: Context) {
             "set_timer" -> setTimer(args)
             "open_dialer" -> openDialer(args.optString("phone_number"))
             "navigate_to_place" -> navigateToPlace(args.optString("place"))
+            "inspect_visible_screen" -> accessibilityResult(MunyarAccessibilityService.inspect())
+            "tap_visible_text" -> accessibilityResult(if (MunyarAccessibilityService.click(args.optString("text"))) "تم النقر على العنصر الظاهر." else null)
+            "type_into_focused_field" -> accessibilityResult(if (MunyarAccessibilityService.type(args.optString("text"))) "تم إدخال النص في الحقل المحدد." else null)
+            "scroll_visible_screen" -> accessibilityResult(if (MunyarAccessibilityService.scroll(args.optBoolean("forward", true))) "تم تمرير الشاشة." else null)
             else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")
         }
     }
@@ -149,6 +153,8 @@ class PhoneActionExecutor(context: Context) {
             result(false, "activity_unavailable", "لا يوجد تطبيق مناسب لتنفيذ هذا الإجراء على الهاتف.")
         }
     }
+
+    private fun accessibilityResult(message: String?): JSONObject = if (message != null) result(true, "accessibility_action_complete", message) else result(false, "accessibility_unavailable", "خدمة التحكم غير مفعّلة أو أن الشاشة غير مدعومة أو أن العنصر غير ظاهر.")
 
     private fun result(ok: Boolean, code: String, message: String) = JSONObject()
         .put("ok", ok)

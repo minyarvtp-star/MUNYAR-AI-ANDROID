@@ -6,6 +6,10 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -21,6 +25,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
 
 /**
  * Native speech-to-speech session. Microphone PCM is streamed directly to the
@@ -29,9 +34,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class LiveVoiceSession(
     context: Context,
     private val onStatus: (String) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onAudioLevel: (Float) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val previousAudioMode = audioManager.mode
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(75, TimeUnit.SECONDS)
@@ -44,6 +52,9 @@ class LiveVoiceSession(
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var player: AudioTrack? = null
     @Volatile private var captureThread: Thread? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    @Volatile private var noiseSuppressor: NoiseSuppressor? = null
+    @Volatile private var automaticGainControl: AutomaticGainControl? = null
 
     fun connect() {
         if (running.get()) return
@@ -160,6 +171,10 @@ class LiveVoiceSession(
 
             recorder = record
             player = track
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+            automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             track.play()
             record.startRecording()
             ready = true
@@ -183,7 +198,15 @@ class LiveVoiceSession(
             val count = record.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
             if (count <= 0) continue
             val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
-            for (i in 0 until count) bytes.putShort(samples[i])
+            var energy = 0.0
+            for (i in 0 until count) {
+                bytes.putShort(samples[i])
+                val normalized = samples[i].toDouble() / 32768.0
+                energy += normalized * normalized
+            }
+            val rms = sqrt(energy / count.coerceAtLeast(1)).toFloat()
+            val level = (rms * 4.5f).coerceIn(0f, 1f)
+            main.post { if (running.get()) onAudioLevel(level) }
             val frame = JSONObject()
                 .put("realtimeInput", JSONObject().put("audio", JSONObject()
                     .put("mimeType", "audio/pcm;rate=16000")
@@ -198,6 +221,7 @@ class LiveVoiceSession(
         socket?.close(1000, "user_ended_session")
         socket = null
         releaseAudio()
+        main.post { onAudioLevel(0f) }
         postStatus("المحادثة الصوتية متوقفة.")
     }
 
@@ -213,7 +237,14 @@ class LiveVoiceSession(
     private fun releaseAudio() {
         runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
         runCatching { recorder?.release() }
+        runCatching { echoCanceler?.release() }
+        runCatching { noiseSuppressor?.release() }
+        runCatching { automaticGainControl?.release() }
+        echoCanceler = null
+        noiseSuppressor = null
+        automaticGainControl = null
         runCatching { player?.pause(); player?.flush(); player?.release() }
+        runCatching { audioManager.mode = previousAudioMode }
         recorder = null
         player = null
         captureThread = null

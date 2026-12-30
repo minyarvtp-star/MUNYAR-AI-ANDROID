@@ -111,6 +111,19 @@ class VoiceForegroundService : Service() {
                     .put("ok", result.optBoolean("ok"))
                     .put("message", result.optString("message"))
                 sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
+                if (action.name == "inspect_visible_screen" && result.optBoolean("ok")) {
+                    // Inspection is a decision boundary: send the ephemeral result to the
+                    // live model, then wait for a fresh user-approved plan before acting again.
+                    session?.sendFollowUpText(
+                        "نتيجة فحص الشاشة الحالية (محتوى مؤقت لا تحفظه): " +
+                            result.optString("message").take(1000) +
+                            ". حلّل النتيجة واقترح خطوة واحدة تالية فقط عبر خطة جديدة تنتظر موافقة المستخدم. " +
+                            "لا تنفذ أي نقرة أو كتابة تلقائياً."
+                    )
+                    sendEvent(EVENT_STATUS, "تم فحص الشاشة؛ أنتظر توجيهك للخطوة التالية.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
                 if (!result.optBoolean("ok")) {
                     val failure = result.optString("message", "تعذر تنفيذ الإجراء.")
                     sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: $failure")

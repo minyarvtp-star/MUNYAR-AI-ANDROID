@@ -306,7 +306,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "type_into_focused_field", "scroll_visible_screen"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -314,7 +314,9 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                           duration_seconds: { type: "INTEGER" },
                           label: { type: "STRING" },
                           phone_number: { type: "STRING" },
-                          place: { type: "STRING" }
+                          place: { type: "STRING" },
+                          text: { type: "STRING", description: "Visible UI label or user-provided text; never passwords or one-time codes." },
+                          forward: { type: "BOOLEAN", description: "True to scroll forward, false to scroll backward." }
                         },
                         required: ["action"]
                       }

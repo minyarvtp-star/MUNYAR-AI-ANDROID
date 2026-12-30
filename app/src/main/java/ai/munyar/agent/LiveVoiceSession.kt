@@ -35,7 +35,8 @@ class LiveVoiceSession(
     context: Context,
     private val onStatus: (String) -> Unit,
     private val onError: (String) -> Unit,
-    private val onAudioLevel: (Float) -> Unit = {}
+    private val onAudioLevel: (Float) -> Unit = {},
+    private val interruptionMode: String = "balanced"
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val routeController = AudioRouteController(context) { route -> postStatus(route) }
@@ -79,7 +80,8 @@ class LiveVoiceSession(
         val base = BuildConfig.MUNYAR_API_BASE_URL.trimEnd('/')
             .replaceFirst("https://", "wss://")
             .replaceFirst("http://", "ws://")
-        val request = Request.Builder().url("$base/v1/live").build()
+        val mode = interruptionMode.takeIf { it in setOf("quiet", "balanced", "fast") } ?: "balanced"
+        val request = Request.Builder().url("$base/v1/live?mode=$mode").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 postStatus("تم الاتصال؛ جارٍ تجهيز الصوت المباشر...")

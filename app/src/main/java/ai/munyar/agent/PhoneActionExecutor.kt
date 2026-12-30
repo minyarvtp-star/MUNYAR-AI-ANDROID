@@ -107,7 +107,7 @@ class PhoneActionExecutor(context: Context) {
             .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (label.isNotBlank()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
-        return launchIntent(intent, "alarm_opened", "فتحت تطبيق الساعة لضبط المنبه؛ أكّد الحفظ هناك.")
+        return launchIntent(intent, "alarm_opened", "أرسلت طلب ضبط المنبه إلى تطبيق الساعة؛ تحقق من ظهوره هناك.")
     }
 
     private fun setTimer(args: JSONObject): JSONObject {
@@ -121,7 +121,7 @@ class PhoneActionExecutor(context: Context) {
             .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (label.isNotBlank()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
-        return launchIntent(intent, "timer_opened", "فتحت تطبيق الساعة بالمؤقت المطلوب؛ أكّد التشغيل هناك.")
+        return launchIntent(intent, "timer_opened", "أرسلت طلب تشغيل المؤقت إلى تطبيق الساعة.")
     }
 
     private fun openDialer(rawNumber: String): JSONObject {

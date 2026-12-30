@@ -45,15 +45,36 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun clickVisibleText(raw: String): Boolean {
         val target = raw.trim().take(100)
         if (target.length < 2) return false
+        val blockedLabels = listOf(
+            "send", "submit", "post", "publish", "share", "buy", "purchase", "pay",
+            "transfer", "delete", "confirm", "call", "إرسال", "ارسال", "نشر",
+            "مشاركة", "شراء", "دفع", "تحويل", "حذف", "تأكيد", "اتصال"
+        )
+        if (blockedLabels.any { target.equals(it, ignoreCase = true) }) return false
         val root = rootInActiveWindow ?: return false
-        if (!isAllowedRoot(root)) return false
-        val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
-        val node = matches.firstOrNull { candidate ->
-            candidate.isVisibleToUser && candidate.isEnabled && !candidate.isPassword &&
-                (candidate.isClickable || candidate.parent?.isClickable == true)
-        } ?: return false
-        return if (node.isClickable) node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        else node.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        try {
+            if (!isAllowedRoot(root)) return false
+            val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
+            try {
+                val candidates = matches.filter { candidate ->
+                    candidate.isVisibleToUser && candidate.isEnabled && !candidate.isPassword &&
+                        (candidate.isClickable || candidate.parent?.isClickable == true)
+                }
+                // Refuse ambiguous labels rather than guessing which control the user meant.
+                if (candidates.size != 1) return false
+                val node = candidates.single()
+                if (node.isClickable) node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                else {
+                    val parent = node.parent ?: return false
+                    try { parent.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                    finally { parent.recycle() }
+                }
+            } finally {
+                matches.forEach { it.recycle() }
+            }
+        } finally {
+            root.recycle()
+        }
     }
 
     fun setFocusedText(raw: String): Boolean {

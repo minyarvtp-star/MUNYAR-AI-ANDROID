@@ -13,24 +13,31 @@ class LocalAiEngine {
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
+    private fun conversationConfig() = ConversationConfig(
+        systemInstruction = Contents.of(
+            "أنت MUNYAR AI، مساعد ذكي مفيد ودقيق. أجب باللغة التي يستخدمها المستخدم، وكن واضحاً ومنظماً."
+        )
+    )
+
     suspend fun initialize(modelPath: String) {
         close()
         val createdEngine = Engine(EngineConfig(modelPath = modelPath, backend = Backend.CPU()))
         try {
             createdEngine.initialize()
-            val createdConversation = createdEngine.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(
-                        "أنت MUNYAR AI، مساعد ذكي مفيد ودقيق. أجب باللغة التي يستخدمها المستخدم، وكن واضحاً ومنظماً."
-                    )
-                )
-            )
+            val createdConversation = createdEngine.createConversation(conversationConfig())
             engine = createdEngine
             conversation = createdConversation
         } catch (error: Throwable) {
             createdEngine.close()
             throw error
         }
+    }
+
+    fun resetConversation() {
+        val activeEngine = checkNotNull(engine) { "لم يتم تحميل النموذج بعد." }
+        val nextConversation = activeEngine.createConversation(conversationConfig())
+        conversation?.close()
+        conversation = nextConversation
     }
 
     suspend fun respond(prompt: String, onPartial: (String) -> Unit = {}): String {

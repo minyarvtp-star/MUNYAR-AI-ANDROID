@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class ScreenVisionService : Service() {
     private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
@@ -114,13 +115,17 @@ class ScreenVisionService : Service() {
         }, workerHandler)
 
         val activeProjection = projection ?: return
-        activeProjection.registerCallback(object : MediaProjection.Callback() {
+        val callback = object : MediaProjection.Callback() {
             override fun onStop() {
+                projection = null
+                projectionCallback = null
                 sendStatus("تم إيقاف مشاركة الشاشة من النظام أو المستخدم.")
-                stopCapture()
+                releaseCaptureResources()
                 stopSelf()
             }
-        }, workerHandler)
+        }
+        projectionCallback = callback
+        activeProjection.registerCallback(callback, workerHandler)
         virtualDisplay = activeProjection.createVirtualDisplay(
             "MUNYAR-BRAIN-SCREEN",
             width, height, density,
@@ -203,19 +208,27 @@ class ScreenVisionService : Service() {
         return markers.any(normalized::contains)
     }
 
-    private fun stopCapture() {
+    private fun releaseCaptureResources() {
         latestSummary.set("")
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
         runCatching { imageReader?.setOnImageAvailableListener(null, null) }
         runCatching { imageReader?.close() }
         imageReader = null
-        runCatching { projection?.stop() }
-        projection = null
         worker?.quitSafely()
         worker = null
         workerHandler = null
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun stopCapture() {
+        val activeProjection = projection
+        projection = null
+        val callback = projectionCallback
+        projectionCallback = null
+        if (callback != null) runCatching { activeProjection?.unregisterCallback(callback) }
+        releaseCaptureResources()
+        runCatching { activeProjection?.stop() }
     }
 
     private fun sendStatus(message: String) {

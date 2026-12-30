@@ -207,12 +207,11 @@ class LiveVoiceSession(
         val targetRms = 0.14
         val adaptiveGain = (targetRms / rms.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 2.1)
         val limiterDrive = 1.25
-        val limiterScale = kotlin.math.tanh(limiterDrive)
         i = 0
         while (i + 1 < input.size) {
             val sample = ((input[i].toInt() and 0xff) or (input[i + 1].toInt() shl 8)).toShort().toInt()
             val amplified = (sample / 32768.0) * adaptiveGain
-            val limited = kotlin.math.tanh(amplified * limiterDrive) / limiterScale
+            val limited = kotlin.math.tanh(amplified * limiterDrive)
             val value = (limited * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             output[i] = value.toByte()
             output[i + 1] = (value shr 8).toByte()

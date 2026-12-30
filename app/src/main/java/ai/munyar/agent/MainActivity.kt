@@ -362,7 +362,7 @@ private fun VoiceOnlyHome(
                 Text("إعداد التحكم بالتطبيقات")
             }
             Spacer(Modifier.height(12.dp))
-            Text("يتطلب تفعيلك اليدوي • يمكن إيقافه من إعدادات إمكانية الوصول",
+            Text("عند تنفيذ المهمة قد يُرسل النص الظاهر الضروري لفهم الشاشة إلى MUNYAR لمعالجته مؤقتاً؛ لا يُحفظ. التفعيل اختياري ويمكن إيقافه في أي وقت.",
                 color = SoftText, fontSize = 10.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text("محادثة صوتية مباشرة • لا تظهر محادثات مكتوبة",

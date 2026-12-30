@@ -82,7 +82,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                         val path = withContext(Dispatchers.IO) { modelStore.modelPath() }
                         if (path == null) {
                             val verification = withContext(Dispatchers.IO) { modelStore.verifyModel() }
-                            modelStore.forgetDownload(id)
+                            modelStore.forgetDownload(id, removeDownloadRecord = true)
                             modelStore.removeInvalidModel()
                             mutableState.update {
                                 it.copy(
@@ -99,7 +99,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                         return@launch
                     }
                     DownloadManager.STATUS_FAILED -> {
-                        modelStore.forgetDownload(id)
+                        modelStore.forgetDownload(id, removeDownloadRecord = true)
                         mutableState.update {
                             it.copy(
                                 isDownloading = false,
@@ -119,7 +119,7 @@ class MunyarAiViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                     else -> {
-                        modelStore.forgetDownload(id)
+                        modelStore.forgetDownload(id, removeDownloadRecord = true)
                         mutableState.update { it.copy(isDownloading = false, modelStatus = "انتهت مهمة التنزيل أو لم تعد موجودة. يمكنك بدء تنزيل جديد بأمان.") }
                         return@launch
                     }

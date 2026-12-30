@@ -61,7 +61,7 @@ test("agent executes only a registered calculator tool and returns the model's f
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.reply, "الناتج هو 42.");
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   const toolMessage = calls[1].messages.find(message => message.role === "tool");
   assert.ok(toolMessage);
   assert.match(toolMessage.content, /42/);

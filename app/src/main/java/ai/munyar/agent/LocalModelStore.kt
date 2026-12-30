@@ -1,36 +1,84 @@
 package ai.munyar.agent
 
+import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.os.StatFs
 import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 
 /**
- * Downloads the public Apache-2.0 Qwen2.5 1.5B LiteRT-LM artifact directly
- * to app-private storage. No Hugging Face token or provider API key is used.
+ * Downloads and verifies the public Qwen LiteRT-LM artifact in app-private storage.
+ * Prompts are never sent to the model host; the network is used only for the initial model download.
  */
 class LocalModelStore(private val context: Context) {
     companion object {
         const val MODEL_NAME = "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm"
-        const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm"
-        const val EXPECTED_BYTES = 1_600_000_000L
+        const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/8c784d74ad0e9a6f1bdbdbc898682a50e7866727/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm"
+        const val EXPECTED_BYTES = 1_597_931_520L
+        const val EXPECTED_SHA256 = "2ac49902133f729199bbd23ad6714df32b20585c786f2546d2293cc371f35278"
+        private const val MIN_RAM_BYTES = 5_500_000_000L
+        private const val STORAGE_RESERVE_BYTES = 600_000_000L
         private const val PREFS = "munyar_local_model"
         private const val KEY_DOWNLOAD_ID = "download_id"
     }
 
     private val downloadManager = context.getSystemService(DownloadManager::class.java)
+    private val modelDirectory: File
+        get() = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: File(context.filesDir, "downloads").apply { mkdirs() }
     private val modelFile: File
-        get() = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), MODEL_NAME)
+        get() = File(modelDirectory, MODEL_NAME)
+    private var verifiedLastModified: Long = -1L
 
-    fun installedModel(): File? = modelFile.takeIf { it.isFile && it.length() >= EXPECTED_BYTES * 9L / 10L }
+    /** Returns a user-facing compatibility issue, or null when download prerequisites are met. */
+    fun prerequisiteIssue(): String? {
+        val memory = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+        if (memory.totalMem < MIN_RAM_BYTES) {
+            return "هذا الجهاز يبلّغ عن ذاكرة RAM أقل من الحد الموصى به (نحو 6GB). قد لا يعمل النموذج بثبات."
+        }
+        val required = EXPECTED_BYTES + STORAGE_RESERVE_BYTES
+        val available = StatFs(modelDirectory.absolutePath).availableBytes
+        if (available < required) {
+            val availableGb = available / 1_000_000_000.0
+            return "المساحة الحرة غير كافية. يلزم نحو 2.2GB على الأقل، والمتاح حالياً %.1fGB.".format(availableGb)
+        }
+        return null
+    }
+
+    /** Hashes the full model once per process and caches the result while the file remains unchanged. */
+    fun installedModel(): File? {
+        val file = modelFile
+        if (!file.isFile || file.length() != EXPECTED_BYTES) return null
+        if (verifiedLastModified == file.lastModified()) return file
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).buffered(1024 * 1024).use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!actual.equals(EXPECTED_SHA256, ignoreCase = true)) {
+            verifiedLastModified = -1L
+            return null
+        }
+        verifiedLastModified = file.lastModified()
+        return file
+    }
 
     fun startDownload(): Long {
         installedModel()?.let { return -1L }
-        if (modelFile.exists()) modelFile.delete()
+        if (modelFile.exists() && modelFile.length() != EXPECTED_BYTES) modelFile.delete()
         val request = DownloadManager.Request(Uri.parse(MODEL_URL))
             .setTitle("MUNYAR AI — تنزيل نموذج الذكاء الاصطناعي")
-            .setDescription("تنزيل نموذج Qwen المحلي. الحجم التقريبي 1.6 جيجابايت.")
+            .setDescription("تنزيل نموذج Qwen المحلي. الحجم 1.6 جيجابايت.")
             .setAllowedOverMetered(false)
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -44,7 +92,9 @@ class LocalModelStore(private val context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_DOWNLOAD_ID, -1L)
 
     fun snapshot(id: Long): DownloadSnapshot {
-        installedModel()?.let { return DownloadSnapshot(DownloadManager.STATUS_SUCCESSFUL, it.length(), it.length(), it.absolutePath) }
+        installedModel()?.let {
+            return DownloadSnapshot(DownloadManager.STATUS_SUCCESSFUL, it.length(), EXPECTED_BYTES, it.absolutePath)
+        }
         if (id < 0L) return DownloadSnapshot(DownloadManager.STATUS_FAILED, 0L, 0L, null)
         val query = DownloadManager.Query().setFilterById(id)
         downloadManager.query(query)?.use { cursor ->

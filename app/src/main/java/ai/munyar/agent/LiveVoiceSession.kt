@@ -60,6 +60,7 @@ class LiveVoiceSession(
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var speakerEnabled = true
     @Volatile private var assistantVolume = 0.85f
+    private var outputRmsEnvelope = 0.12
 
     fun setSpeakerEnabled(enabled: Boolean) {
         speakerEnabled = enabled
@@ -204,8 +205,11 @@ class LiveVoiceSession(
         // Adaptive block-level gain: lift quiet speech, restrain loud blocks,
         // then use a smooth saturating limiter to protect against clipping.
         val rms = kotlin.math.sqrt(energy / samples.coerceAtLeast(1))
+        // Faster attack, slower release keeps gain changes smooth between chunks.
+        val envelopeRate = if (rms > outputRmsEnvelope) 0.35 else 0.08
+        outputRmsEnvelope += (rms - outputRmsEnvelope) * envelopeRate
         val targetRms = 0.14
-        val adaptiveGain = (targetRms / rms.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 2.1)
+        val adaptiveGain = (targetRms / outputRmsEnvelope.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 2.1)
         val limiterDrive = 1.25
         i = 0
         while (i + 1 < input.size) {

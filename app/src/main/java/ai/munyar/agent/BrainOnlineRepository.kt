@@ -74,7 +74,7 @@ class BrainOnlineRepository {
                 .put("answer", answer.trim())
                 .put("status", "pending")
             val request = Request.Builder()
-                .url("${BuildConfig.BRAIN_SUPABASE_URL}/rest/v1/brain_shared_qa")
+                .url("${BuildConfig.BRAIN_SUPABASE_URL}/rest/v1/brain_shared_qa?on_conflict=normalized_question")
                 .addHeader("apikey", BuildConfig.BRAIN_SUPABASE_PUBLISHABLE_KEY)
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Prefer", "resolution=ignore-duplicates,return=minimal")

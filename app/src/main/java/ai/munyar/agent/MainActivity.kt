@@ -96,6 +96,7 @@ class MainActivity:ComponentActivity(){
       IconButton(enabled=draft.isNotBlank()&&!busy,onClick={
        val prompt=draft.trim();messages.add(ChatLine(text=prompt,user=true));draft="";busy=true
        scope.launch{
+        try {
         val teaching=listOf("علّمني","تعلم","احفظ","تذكّر","معلومة:","learn:","remember:").any{prompt.startsWith(it,true)}
         if(teaching){val r=brain.process(prompt);messages.add(ChatLine(text=r.text,decision=r.decision))}
         else {
@@ -119,7 +120,12 @@ class MainActivity:ComponentActivity(){
           }
          }
         }
-        refresh++;busy=false
+        refresh++
+        } catch (_: Exception) {
+         messages.add(ChatLine(text="صار خطأ أثناء معالجة طلبك. جرّب مرة ثانية؛ ما زالت معلوماتك المحلية محفوظة."))
+        } finally {
+         busy=false
+        }
        }
       },modifier=Modifier.size(43.dp).clip(CircleShape).background(if(draft.isNotBlank()&&!busy)Blue else Panel2)){Icon(Icons.Default.ArrowUpward,null,tint=if(draft.isNotBlank()&&!busy)Night else Muted)}
      }

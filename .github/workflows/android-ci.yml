@@ -1,4 +1,4 @@
-name: Android Release CI
+name: Android Debug APK CI
 
 on:
   push:
@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-release-ci-${{ github.ref }}
+  group: android-debug-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: Tests and signed release APK
+    name: Tests and installable debug APK
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -73,45 +73,22 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
 
-      - name: Validate release signing configuration
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Missing required GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-          mkdir -p "$RUNNER_TEMP/android-signing"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/release.jks"
-          test -s "$RUNNER_TEMP/android-signing/release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-signing/release.jks" >> "$GITHUB_ENV"
-          echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Build installable debug APK
+        run: gradle --no-daemon assembleDebug
 
-      - name: Build release APK
-        run: gradle --no-daemon assembleRelease
-
-      - name: Verify release APK signature
+      - name: Verify debug APK signature
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           ls -lh "$APK"
 
-      - name: Upload signed release APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: munyar-ai-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: munyar-ai-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

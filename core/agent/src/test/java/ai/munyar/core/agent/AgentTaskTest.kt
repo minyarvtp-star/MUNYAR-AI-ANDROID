@@ -22,4 +22,34 @@ class AgentTaskTest {
             fail("Expected invalid progress to be rejected")
         } catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun followsAuthorizedLifecycle() {
+        val completed = AgentTask("t-4", "Open settings")
+            .transitionTo(TaskState.PLANNING)
+            .transitionTo(TaskState.RUNNING)
+            .updateProgress(1, 2)
+            .transitionTo(TaskState.VERIFYING)
+            .transitionTo(TaskState.COMPLETED)
+        assertEquals(TaskState.COMPLETED, completed.state)
+        assertEquals(1, completed.completedSteps)
+    }
+
+    @Test fun failedTaskRequiresReasonAndIsTerminal() {
+        val failed = AgentTask("t-5", "Open app")
+            .transitionTo(TaskState.PLANNING)
+            .transitionTo(TaskState.FAILED, "Permission denied")
+        assertEquals("Permission denied", failed.failureReason)
+        try {
+            failed.transitionTo(TaskState.RUNNING)
+            fail("Terminal task must not transition")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun userApprovalCanResumeWaitingTask() {
+        val resumed = AgentTask("t-6", "Send message")
+            .transitionTo(TaskState.PLANNING)
+            .transitionTo(TaskState.WAITING_FOR_USER)
+            .transitionTo(TaskState.RUNNING)
+        assertEquals(TaskState.RUNNING, resumed.state)
+    }
 }

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,23 +93,28 @@ private fun MunyarAiScreen(
             }
         ) { insets ->
             Column(
-                Modifier.fillMaxSize().padding(insets),
+                Modifier.fillMaxSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color(0xFF08111F), Color(0xFF0D1930), Color(0xFF08111F))
+                        )
+                    )
+                    .padding(insets),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("M", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.ic_munyar_logo),
+                        contentDescription = "شعار MUNYAR AI",
+                        modifier = Modifier.size(54.dp)
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("MUNYAR AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                        Text("ذكاء اصطناعي يعمل على هاتفك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("MUNYAR AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF4F7FF))
+                        Text("ذكاءك الاصطناعي، على جهازك", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9EACC4))
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -126,11 +133,11 @@ private fun MunyarAiScreen(
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("خصوصيتك أولاً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("ذكاء محلي بخصوصية أعلى", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text(if (state.modelInstalled) "جاهز" else "إعداد أولي", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
                         }
                         Text(
-                            "تُولَّد الإجابات داخل الهاتف. لا نرسل المحادثات إلى Gemini أو إلى خادم خارجي، ولا تحتاج إلى مفتاح API.",
+                            "تُعالَج محادثاتك داخل الهاتف بعد تنزيل النموذج. لا نرسل نصوصك إلى خادم ذكاء اصطناعي، ولا تحتاج إلى مفتاح API.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -150,10 +157,10 @@ private fun MunyarAiScreen(
                         }
                         if (!state.modelInstalled && !state.isDownloading && !state.isLoadingModel) {
                             Button(onClick = onDownloadModel, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                Text("تنزيل نموذج الذكاء الاصطناعي")
+                                Text("تنزيل النموذج لأول مرة")
                             }
                             Text(
-                                "حجم التنزيل التقريبي 1.6 جيجابايت. التنزيل عبر Wi-Fi فقط، وبعده يعمل النموذج دون إنترنت.",
+                                "الحجم 1.6 جيجابايت تقريباً. استخدم Wi-Fi واترك التطبيق مفتوحاً حتى يكتمل التحقق؛ بعد ذلك يعمل دون إنترنت.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

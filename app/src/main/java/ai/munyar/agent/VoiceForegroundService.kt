@@ -53,6 +53,7 @@ class VoiceForegroundService : Service() {
         val mode = intent.getStringExtra(EXTRA_MODE) ?: "balanced"
         val volume = intent.getFloatExtra(EXTRA_VOLUME, 0.85f)
         val speaker = intent.getBooleanExtra(EXTRA_SPEAKER, true)
+        val bluetooth = intent.getBooleanExtra(EXTRA_BLUETOOTH, false)
         val created = LiveVoiceSession(
             context = this,
             onStatus = { status ->
@@ -77,7 +78,7 @@ class VoiceForegroundService : Service() {
         )
         session = created
         created.setAssistantVolume(volume)
-        created.setSpeakerEnabled(speaker)
+        if (bluetooth) created.setBluetoothRoute() else created.setSpeakerEnabled(speaker)
         created.connect()
     }
 
@@ -185,6 +186,7 @@ class VoiceForegroundService : Service() {
         const val EXTRA_MODE = "mode"
         const val EXTRA_VOLUME = "volume"
         const val EXTRA_SPEAKER = "speaker"
+        const val EXTRA_BLUETOOTH = "bluetooth"
         const val EXTRA_VALUE = "value"
         const val EVENT_STATUS = "ai.munyar.agent.voice.STATUS"
         const val EVENT_ERROR = "ai.munyar.agent.voice.ERROR"

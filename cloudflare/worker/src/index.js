@@ -1,5 +1,5 @@
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MAX_BODY_BYTES = 32 * 1024;
+const MAX_BODY_BYTES = 128 * 1024;
 const MAX_MESSAGES = 30;
 const MAX_MESSAGE_CHARS = 12_000;
 const MAX_TOTAL_CHARS = 30_000;
@@ -74,7 +74,7 @@ async function executeSafeTool(name, rawArgs) {
     const response = await fetch(url, { headers: { "accept": "application/json", "user-agent": "MUNYAR-AI/0.1 (Wikipedia lookup)" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("wikipedia_unavailable");
     const data = await response.json();
-    return { query, results: (Array.isArray(data?.[1]) ? data[1] : []).slice(0, 5).map((title, i) => ({ title, summary: data?.[2]?.[i] || "", url: data?.[3]?.[i] || "" })) };
+    return { query, results: (Array.isArray(data?.[1]) ? data[1] : []).slice(0, 5).map((title, i) => ({ title, summary: String(data?.[2]?.[i] || "").slice(0, 700), url: data?.[3]?.[i] || "" })) };
   }
   throw new Error("tool_not_allowed");
 }

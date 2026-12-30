@@ -134,10 +134,16 @@ export default { async fetch(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...HEADERS, ...allow } });
   const path = new URL(request.url).pathname;
   try {
-    if (request.method === "GET" && path === "/health") return json({ ok: true, service: "munyar-ai-free-gateway", provider: "cloudflare-workers-ai", model: MODEL, configured: Boolean(env.AI) }, 200, allow);
+    if (request.method === "GET" && path === "/health") return json({ ok: true, service: "munyar-ai-free-gateway", provider: "cloudflare-workers-ai", model: MODEL, configured: Boolean(env.AI), rateLimited: Boolean(env.MUNYAR_RATE_LIMITER) }, 200, allow);
     if (request.method !== "POST") return json({ error: "الطريقة غير مدعومة." }, 405, allow);
-    if (path === "/v1/chat") return withCors(await chat(request, env), allow);
-    if (path === "/v1/agent/plan") return withCors(await plan(request, env), allow);
+    if (path === "/v1/chat") {
+      await enforceRateLimit(request, env, 4);
+      return withCors(await chat(request, env), allow);
+    }
+    if (path === "/v1/agent/plan") {
+      await enforceRateLimit(request, env, 2);
+      return withCors(await plan(request, env), allow);
+    }
     return json({ error: "المسار غير موجود." }, 404, allow);
   } catch (error) {
     const status = Number.isInteger(error?.status) ? error.status : /quota|limit|neuron/i.test(String(error?.message || "")) ? 429 : 502;

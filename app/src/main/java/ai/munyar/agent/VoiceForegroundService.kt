@@ -11,6 +11,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class VoiceForegroundService : Service() {
     private var session: LiveVoiceSession? = null
@@ -20,6 +21,7 @@ class VoiceForegroundService : Service() {
     private val cancelPlan = AtomicBoolean(false)
     // Once the user approves a task, safe follow-up plans from the live agent may continue automatically.
     private val continueApprovedTask = AtomicBoolean(false)
+    private val taskStepCount = AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,8 +77,13 @@ class VoiceForegroundService : Service() {
                 val items = org.json.JSONArray()
                 actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
                 payload.put("steps", items)
-                sendEvent(EVENT_PLAN, payload.toString())
-                if (continueApprovedTask.get()) executePendingPlan()
+                if (continueApprovedTask.get()) {
+                    sendEvent(EVENT_PLAN, "")
+                    sendEvent(EVENT_STATUS, "MUNYAR يتابع تنفيذ المهمة ويتحقق من الشاشة.")
+                    executePendingPlan()
+                } else {
+                    sendEvent(EVENT_PLAN, payload.toString())
+                }
             }
         )
         session = created
@@ -93,11 +100,19 @@ class VoiceForegroundService : Service() {
         }
         pendingPlan = emptyList()
         cancelPlan.set(false)
+        if (!continueApprovedTask.get()) taskStepCount.set(0)
         continueApprovedTask.set(true)
         val plan = planStore.snapshot()
         planExecutor.execute {
             val executor = PhoneActionExecutor(this)
             actions.forEachIndexed { index, action ->
+                if (taskStepCount.incrementAndGet() > MAX_TASK_STEPS) {
+                    continueApprovedTask.set(false)
+                    sendEvent(EVENT_STATUS, "أوقفت المهمة بعد بلوغ الحد الآمن للخطوات؛ يمكنك طلب متابعة جديدة.")
+                    session?.sendFollowUpText("توقفت المهمة تلقائياً بعد $MAX_TASK_STEPS خطوة حمايةً من التكرار. أخبر المستخدم بما تم ولا تدّعِ اكتمال المهمة.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
                 if (cancelPlan.get()) {
                     sendEvent(EVENT_STATUS, "تم إيقاف تنفيذ الخطة بناءً على طلبك.")
                     session?.sendFollowUpText("أوقف المستخدم تنفيذ الخطة. لا تتابع أي إجراء آخر.")
@@ -215,5 +230,6 @@ class VoiceForegroundService : Service() {
         const val EVENT_PLAN_PROGRESS = "ai.munyar.agent.voice.PLAN_PROGRESS"
         private const val CHANNEL_ID = "munyar_voice_session"
         private const val NOTIFICATION_ID = 7301
+        private const val MAX_TASK_STEPS = 24
     }
 }

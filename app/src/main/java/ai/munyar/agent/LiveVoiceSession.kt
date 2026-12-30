@@ -93,6 +93,11 @@ class LiveVoiceSession(
     private fun handleServerMessage(raw: String) {
         if (!running.get()) return
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val serverContent = root.optJSONObject("serverContent")
+        val heard = serverContent?.optJSONObject("inputTranscription")?.optString("text").orEmpty()
+        if (heard.isNotBlank()) postStatus("وصلني كلامك؛ أجهّز الرد الصوتي...")
+        val spoken = serverContent?.optJSONObject("outputTranscription")?.optString("text").orEmpty()
+        if (spoken.isNotBlank()) postStatus("وصل رد MUNYAR؛ جارٍ تشغيل الصوت...")
         if (root.has("setupComplete")) {
             if (!ready && running.get()) startAudio()
             return

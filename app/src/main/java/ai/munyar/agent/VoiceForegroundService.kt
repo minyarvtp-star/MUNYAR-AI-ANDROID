@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class VoiceForegroundService : Service() {
-    private var session: LiveVoiceSession? = null
+    @Volatile private var session: LiveVoiceSession? = null
     private var pendingPlan: List<PlannedPhoneAction> = emptyList()
     private val planStore = TaskPlanStore()
     private val planExecutor = Executors.newSingleThreadExecutor()
@@ -87,6 +87,7 @@ class VoiceForegroundService : Service() {
             }
         )
         session = created
+        ScreenVisionService.setFrameSink { frame -> session?.sendScreenFrame(frame) }
         created.setAssistantVolume(volume)
         created.setSpeakerEnabled(speaker)
         created.connect()
@@ -162,6 +163,7 @@ class VoiceForegroundService : Service() {
     }
 
     private fun stopSession() {
+        ScreenVisionService.setFrameSink(null)
         session?.stop()
         session = null
         sendEvent(EVENT_STOPPED, "تم إيقاف الجلسة الصوتية.")
@@ -205,6 +207,7 @@ class VoiceForegroundService : Service() {
         cancelPlan.set(true)
         continueApprovedTask.set(false)
         planExecutor.shutdownNow()
+        ScreenVisionService.setFrameSink(null)
         session?.stop()
         session = null
         super.onDestroy()

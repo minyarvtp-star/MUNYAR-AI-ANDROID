@@ -49,7 +49,7 @@ class LiveVoiceSession(
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
     private val playback = Executors.newSingleThreadExecutor()
-    private val playbackQueue = ArrayBlockingQueue<ByteArray>(12)
+    private val playbackQueue = ArrayBlockingQueue<ByteArray>(64)
     private val playbackWorkerStarted = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
     @Volatile private var ready = false
@@ -270,14 +270,24 @@ class LiveVoiceSession(
             val encoded = inline.optString("data")
             if (encoded.isBlank() || !running.get()) continue
             val pcm = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: continue
-            // Bounded PCM ring queue prevents an unbounded executor backlog when
-            // network chunks arrive in bursts. Prefer fresh speech over stale latency.
+            // Preserve every PCM chunk in arrival order. The previous small
+            // 12-chunk queue discarded its oldest audio whenever network delivery
+            // briefly outran AudioTrack, which sounded like clipped syllables.
+            // A larger bounded queue absorbs short bursts; apply brief backpressure
+            // rather than silently deleting speech.
             if (firstOutputChunkReceived.compareAndSet(false, true)) {
                 postStatus("وصلني الرد الصوتي من MUNYAR — جارٍ تشغيله...")
             }
-            if (!playbackQueue.offer(pcm)) {
-                playbackQueue.poll()
-                playbackQueue.offer(pcm)
+            val queued = try {
+                playbackQueue.offer(pcm, 750, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+            if (!queued) {
+                postError("تراكمت مقاطع الصوت أسرع من قدرة الهاتف على تشغيلها. أعد المحاولة بعد إغلاق التطبيقات الثقيلة.")
+                stop()
+                return
             }
             startPlaybackWorker()
         }
@@ -393,7 +403,7 @@ class LiveVoiceSession(
                         .build()
                 )
                 .setAudioFormat(audioFormatOut)
-                .setBufferSizeInBytes(maxOf(outputMin * 2, 9_600))
+                .setBufferSizeInBytes(maxOf(outputMin * 3, 14_400))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             check(record.state == AudioRecord.STATE_INITIALIZED && track.state == AudioTrack.STATE_INITIALIZED) {

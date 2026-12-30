@@ -138,6 +138,7 @@ private fun MunyarVoiceApp() {
                 assistantVolume = value
                 voiceSession?.setAssistantVolume(value)
             },
+            onBluetoothClick = { voiceSession?.setBluetoothRoute() },
             onSpeakerToggle = { enabled ->
                 speakerEnabled = enabled
                 voiceSession?.setSpeakerEnabled(enabled)
@@ -155,6 +156,7 @@ private fun VoiceOnlyHome(
     speakerEnabled: Boolean,
     assistantVolume: Float,
     onAssistantVolumeChange: (Float) -> Unit,
+    onBluetoothClick: () -> Unit,
     onSpeakerToggle: (Boolean) -> Unit,
     onToggle: () -> Unit
 ) {
@@ -245,6 +247,12 @@ private fun VoiceOnlyHome(
                         disabledContentColor = Void
                     )
                 ) { Text("سماعة المكالمات", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = onBluetoothClick,
+                    modifier = Modifier.weight(0.82f).height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CardDark, contentColor = Ice)
+                ) { Text("Bluetooth", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().widthIn(max = 310.dp)) {

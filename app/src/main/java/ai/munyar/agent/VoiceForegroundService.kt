@@ -1,0 +1,112 @@
+package ai.munyar.agent
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+
+class VoiceForegroundService : Service() {
+    private var session: LiveVoiceSession? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopSession()
+            ACTION_START -> startSession(intent)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startSession(intent: Intent) {
+        if (session != null) return
+        createChannel()
+        startForeground(NOTIFICATION_ID, buildNotification("MUNYAR BRAIN يستمع إليك"))
+        val mode = intent.getStringExtra(EXTRA_MODE) ?: "balanced"
+        val volume = intent.getFloatExtra(EXTRA_VOLUME, 0.85f)
+        val speaker = intent.getBooleanExtra(EXTRA_SPEAKER, true)
+        val created = LiveVoiceSession(
+            context = this,
+            onStatus = { status ->
+                sendEvent(EVENT_STATUS, status)
+                if (status.contains("انتهت") || status.contains("متوقفة")) stopSession()
+            },
+            onError = { error ->
+                sendEvent(EVENT_ERROR, error)
+                stopSession()
+            },
+            onAudioLevel = { sendEvent(EVENT_LEVEL, it.toString()) },
+            interruptionMode = mode
+        )
+        session = created
+        created.setAssistantVolume(volume)
+        created.setSpeakerEnabled(speaker)
+        created.connect()
+    }
+
+    private fun stopSession() {
+        session?.stop()
+        session = null
+        sendEvent(EVENT_STOPPED, "تم إيقاف الجلسة الصوتية.")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun sendEvent(event: String, value: String) {
+        sendBroadcast(Intent(event).setPackage(packageName).putExtra(EXTRA_VALUE, value))
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "المحادثة الصوتية", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val open = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 2, Intent(this, VoiceForegroundService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("MUNYAR BRAIN")
+            .setContentText(message)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "إيقاف", stop)
+            .build()
+    }
+
+    override fun onDestroy() {
+        session?.stop()
+        session = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "ai.munyar.agent.voice.START"
+        const val ACTION_STOP = "ai.munyar.agent.voice.STOP"
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_VOLUME = "volume"
+        const val EXTRA_SPEAKER = "speaker"
+        const val EXTRA_VALUE = "value"
+        const val EVENT_STATUS = "ai.munyar.agent.voice.STATUS"
+        const val EVENT_ERROR = "ai.munyar.agent.voice.ERROR"
+        const val EVENT_LEVEL = "ai.munyar.agent.voice.LEVEL"
+        const val EVENT_STOPPED = "ai.munyar.agent.voice.STOPPED"
+        private const val CHANNEL_ID = "munyar_voice_session"
+        private const val NOTIFICATION_ID = 7301
+    }
+}

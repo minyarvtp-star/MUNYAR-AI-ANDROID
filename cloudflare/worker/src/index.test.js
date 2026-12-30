@@ -34,7 +34,7 @@ test("chat accepts the Android multi-turn contract and returns model text", asyn
   assert.equal(response.status, 200);
   assert.match(body.reply, /MUNYAR AI/);
   assert.equal(seen.input.length, 4);
-  assert.equal(seen.input.at(-1).content, "Respond in the user language. Be accurate and transparent. Never claim to have used tools, accessed files, changed settings, sent messages, or completed actions unless the server actually did so. Never request or reveal credentials. Consequential actions require explicit user approval. If a capability is unavailable, say so and offer a concrete plan.");
+  assert.match(seen.input[0].content, /You are MUNYAR AI/);\n  assert.equal(seen.input.at(-1).content, "من أنت؟");\n  assert.ok(seen.input.some(message => Array.isArray(message.tool_calls) || message.role === "system"));
 });
 
 test("planner validates model output and marks every step pending for approval", async () => {

@@ -9,11 +9,15 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class VoiceForegroundService : Service() {
     private var session: LiveVoiceSession? = null
     private var pendingPlan: List<PlannedPhoneAction> = emptyList()
     private val planStore = TaskPlanStore()
+    private val planExecutor = Executors.newSingleThreadExecutor()
+    private val cancelPlan = AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -25,6 +29,7 @@ class VoiceForegroundService : Service() {
             ACTION_ROUTE -> session?.setSpeakerEnabled(intent.getBooleanExtra(EXTRA_SPEAKER, true))
             ACTION_EXECUTE_PLAN -> executePendingPlan()
             ACTION_CANCEL_PLAN -> {
+                cancelPlan.set(true)
                 planStore.cancel()
                 pendingPlan = emptyList()
                 sendEvent(EVENT_PLAN, "")
@@ -83,29 +88,37 @@ class VoiceForegroundService : Service() {
             return
         }
         pendingPlan = emptyList()
-        val executor = PhoneActionExecutor(this)
+        cancelPlan.set(false)
         val plan = planStore.snapshot()
-        actions.forEachIndexed { index, action ->
-            plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
-            val result = executor.execute(action.name, action.args)
-            plan?.steps?.getOrNull(index)?.let {
-                planStore.update(it.id, if (result.optBoolean("ok")) PlanStepState.DONE else PlanStepState.FAILED, result.optString("message"))
+        planExecutor.execute {
+            val executor = PhoneActionExecutor(this)
+            actions.forEachIndexed { index, action ->
+                if (cancelPlan.get()) {
+                    sendEvent(EVENT_STATUS, "تم إيقاف تنفيذ الخطة بناءً على طلبك.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
+                plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
+                val result = executor.execute(action.name, action.args)
+                plan?.steps?.getOrNull(index)?.let {
+                    planStore.update(it.id, if (result.optBoolean("ok")) PlanStepState.DONE else PlanStepState.FAILED, result.optString("message"))
+                }
+                val progress = org.json.JSONObject()
+                    .put("index", index + 1)
+                    .put("total", actions.size)
+                    .put("label", action.label)
+                    .put("ok", result.optBoolean("ok"))
+                    .put("message", result.optString("message"))
+                sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
+                if (!result.optBoolean("ok")) {
+                    sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: ${result.optString("message")}")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
             }
-            val progress = org.json.JSONObject()
-                .put("index", index + 1)
-                .put("total", actions.size)
-                .put("label", action.label)
-                .put("ok", result.optBoolean("ok"))
-                .put("message", result.optString("message"))
-            sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
-            if (!result.optBoolean("ok")) {
-                sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: ${result.optString("message")}")
-                sendEvent(EVENT_PLAN, "")
-                return
-            }
+            sendEvent(EVENT_STATUS, if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت خطوات الخطة. تحقق من النتائج الظاهرة.")
+            sendEvent(EVENT_PLAN, "")
         }
-        sendEvent(EVENT_STATUS, "اكتملت خطوات الخطة. تحقق من النتائج الظاهرة.")
-        sendEvent(EVENT_PLAN, "")
     }
 
     private fun stopSession() {
@@ -149,6 +162,8 @@ class VoiceForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        cancelPlan.set(true)
+        planExecutor.shutdownNow()
         session?.stop()
         session = null
         super.onDestroy()

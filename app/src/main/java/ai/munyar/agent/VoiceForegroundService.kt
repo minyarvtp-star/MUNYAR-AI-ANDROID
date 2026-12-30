@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 class VoiceForegroundService : Service() {
     private var session: LiveVoiceSession? = null
     private var pendingPlan: List<PlannedPhoneAction> = emptyList()
+    private val planStore = TaskPlanStore()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -24,6 +25,7 @@ class VoiceForegroundService : Service() {
             ACTION_ROUTE -> session?.setSpeakerEnabled(intent.getBooleanExtra(EXTRA_SPEAKER, true))
             ACTION_EXECUTE_PLAN -> executePendingPlan()
             ACTION_CANCEL_PLAN -> {
+                planStore.cancel()
                 pendingPlan = emptyList()
                 sendEvent(EVENT_PLAN, "")
                 sendEvent(EVENT_STATUS, "تم إلغاء خطة المهمة.")
@@ -60,6 +62,7 @@ class VoiceForegroundService : Service() {
             interruptionMode = mode,
             onTaskPlan = { goal, actions ->
                 pendingPlan = actions
+                planStore.create(goal, actions.map { PlanStep(title = it.label, actionName = it.name) })
                 val payload = org.json.JSONObject().put("goal", goal)
                 val items = org.json.JSONArray()
                 actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
@@ -81,8 +84,13 @@ class VoiceForegroundService : Service() {
         }
         pendingPlan = emptyList()
         val executor = PhoneActionExecutor(this)
+        val plan = planStore.snapshot()
         actions.forEachIndexed { index, action ->
+            plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
             val result = executor.execute(action.name, action.args)
+            plan?.steps?.getOrNull(index)?.let {
+                planStore.update(it.id, if (result.optBoolean("ok")) PlanStepState.DONE else PlanStepState.FAILED, result.optString("message"))
+            }
             val progress = org.json.JSONObject()
                 .put("index", index + 1)
                 .put("total", actions.size)
@@ -92,6 +100,7 @@ class VoiceForegroundService : Service() {
             sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
             if (!result.optBoolean("ok")) {
                 sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: ${result.optString("message")}")
+                sendEvent(EVENT_PLAN, "")
                 return
             }
         }

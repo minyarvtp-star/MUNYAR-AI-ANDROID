@@ -24,10 +24,12 @@ object LearnedQaEngine {
         return sensitiveMarkers.any { content.contains(it) }
     }
 
+    fun isTeachingCommand(raw: String): Boolean = prefixes.any { raw.trimStart().startsWith(it, ignoreCase = true) }
+
     fun parseTeaching(raw: String): Pair<String, String>? {
         var text = raw.trim()
         val prefix = prefixes.firstOrNull { text.startsWith(it, ignoreCase = true) } ?: return null
-        text = text.removePrefix(prefix).trim().trimStart(':', '：', '-', ' ')
+        text = text.substring(prefix.length).trim().trimStart(':', '：', '-', ' ')
         val questionLabel = Regex("(?i)سؤال\\s*[:：]").find(text)
         val answerLabel = Regex("(?i)جواب\\s*[:：]").find(text)
         val pair = if (questionLabel != null && answerLabel != null && answerLabel.range.first > questionLabel.range.last) {

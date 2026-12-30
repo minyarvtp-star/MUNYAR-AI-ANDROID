@@ -10,7 +10,7 @@ enum class MemoryDecision { LEARN, IGNORE, REVIEW }
 data class MemoryNode(val id: String, val subject: String, val predicate: String, val value: String, val source: String, val confidence: Double)
 data class BrainReply(val text: String, val decision: MemoryDecision? = null)
 
-class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db", null, 1) {
+class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts(id TEXT PRIMARY KEY, subject TEXT NOT NULL, predicate TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX facts_unique ON facts(subject COLLATE NOCASE,predicate COLLATE NOCASE,value COLLATE NOCASE)")
@@ -19,13 +19,18 @@ class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db"
         listOf(
             "product_name" to "MUNYAR BRAIN",
             "package_identity" to "MUNYAR AI Android knowledge-based cognitive system",
-            "architecture" to "Persistent local SQLite memory, knowledge graph relations, deterministic reasoning and three-way learning gate",
+            "architecture" to "Local-first persistent memory, online open-knowledge retrieval, PostgreSQL knowledge graph and deterministic reasoning",
             "learning_policy" to "Candidate information is classified as learn, ignore, or review before storage",
-            "provenance" to "Project identity and architecture facts are immutable foundations, separate from learned knowledge",
+            "provenance" to "Every shared knowledge relation must retain source attribution and licensing metadata",
             "model_policy" to "Core reasoning does not call external AI model APIs and requires no provider API key"
         ).forEach { (k,v) -> db.execSQL("INSERT OR IGNORE INTO core_identity(key,value) VALUES(?,?)", arrayOf(k,v)) }
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("INSERT OR REPLACE INTO core_identity(key,value) VALUES(?,?)", arrayOf("architecture", "Local-first persistent memory, online open-knowledge retrieval, PostgreSQL knowledge graph and deterministic reasoning"))
+            db.execSQL("INSERT OR REPLACE INTO core_identity(key,value) VALUES(?,?)", arrayOf("provenance", "Every shared knowledge relation must retain source attribution and licensing metadata"))
+        }
+    }
     fun save(s:String,p:String,v:String,source:String):Boolean {
         val st=writableDatabase.compileStatement("INSERT OR IGNORE INTO facts VALUES(?,?,?,?,?,?,?)")
         st.bindString(1,UUID.randomUUID().toString()); st.bindString(2,s); st.bindString(3,p); st.bindString(4,v)

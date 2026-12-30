@@ -543,6 +543,21 @@ class LiveVoiceSession(
         }
     }
 
+    /** Sends a short, ephemeral execution result back into the live conversation. */
+    fun sendFollowUpText(value: String): Boolean {
+        val text = value.trim().take(1200)
+        if (text.isBlank() || !running.get() || !ready) return false
+        val turn = JSONObject()
+            .put("role", "user")
+            .put("parts", org.json.JSONArray().put(JSONObject().put("text", text)))
+        val payload = JSONObject().put("clientContent", JSONObject()
+            .put("turns", org.json.JSONArray().put(turn))
+            .put("turnComplete", true))
+        val sent = socket?.send(payload.toString()) == true
+        if (!sent) postStatus("تم تنفيذ الإجراء، لكن تعذر إرسال النتيجة إلى MUNYAR.")
+        return sent
+    }
+
     fun stop() {
         running.set(false)
         ready = false

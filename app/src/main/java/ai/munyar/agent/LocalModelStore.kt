@@ -50,11 +50,23 @@ class LocalModelStore(private val context: Context) {
         return null
     }
 
-    /** Hashes the full model once per process and caches the result while the file remains unchanged. */
-    fun installedModel(): File? {
+    /**
+     * Gives a precise reason when verification fails. This also prevents the UI from
+     * treating a missing/short download and a genuine checksum mismatch as the same error.
+     */
+    fun verifyModel(): ModelVerification {
         val file = modelFile
-        if (!file.isFile || file.length() != EXPECTED_BYTES) return null
-        if (verifiedLastModified == file.lastModified()) return file
+        if (!file.isFile) return ModelVerification(false, file.length(), null, "لم يُعثر على ملف النموذج في مجلد التطبيق.")
+        val actualBytes = file.length()
+        if (actualBytes != EXPECTED_BYTES) {
+            return ModelVerification(
+                false, actualBytes, null,
+                "حجم الملف غير مكتمل أو غير صحيح: ${actualBytes} بايت من أصل ${EXPECTED_BYTES}. أعد التنزيل بعد التأكد من توفر مساحة كافية."
+            )
+        }
+        if (verifiedLastModified == file.lastModified()) {
+            return ModelVerification(true, actualBytes, EXPECTED_SHA256, "تم التحقق من الحجم والبصمة.")
+        }
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).buffered(1024 * 1024).use { input ->
             val buffer = ByteArray(1024 * 1024)
@@ -64,13 +76,32 @@ class LocalModelStore(private val context: Context) {
                 digest.update(buffer, 0, count)
             }
         }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        val actual = digest.digest().joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
         if (!actual.equals(EXPECTED_SHA256, ignoreCase = true)) {
             verifiedLastModified = -1L
-            return null
+            return ModelVerification(
+                false, actualBytes, actual,
+                "اكتمل التنزيل لكن بصمة SHA-256 لا تطابق النسخة الرسمية. تم رفض الملف لحماية جهازك؛ اضغط إعادة التنزيل."
+            )
         }
         verifiedLastModified = file.lastModified()
-        return file
+        return ModelVerification(true, actualBytes, actual, "تم التحقق من الحجم والبصمة.")
+    }
+
+    /** Returns the model only after its exact size and SHA-256 have been verified. */
+    fun installedModel(): File? = if (verifyModel().valid) modelFile else null
+
+    fun forgetDownload(id: Long) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_DOWNLOAD_ID).apply()
+        if (id > 0L) runCatching { downloadManager.remove(id) }
+    }
+
+    fun removeInvalidModel() {
+        verifiedLastModified = -1L
+        removeInvalidModel()
     }
 
     fun startDownload(): Long {
@@ -113,6 +144,13 @@ class LocalModelStore(private val context: Context) {
 
     fun modelPath(): String? = installedModel()?.absolutePath
 }
+
+data class ModelVerification(
+    val valid: Boolean,
+    val actualBytes: Long,
+    val actualSha256: String?,
+    val message: String
+)
 
 data class DownloadSnapshot(
     val status: Int,

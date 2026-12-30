@@ -21,6 +21,13 @@ class VoiceForegroundService : Service() {
             ACTION_START -> startSession(intent)
             ACTION_BLUETOOTH -> session?.setBluetoothRoute()
             ACTION_ROUTE -> session?.setSpeakerEnabled(intent.getBooleanExtra(EXTRA_SPEAKER, true))
+            ACTION_QUERY -> {
+                if (session != null) sendEvent(EVENT_STATUS, "الجلسة الصوتية تعمل في الخلفية.")
+                else {
+                    sendEvent(EVENT_STOPPED, "جاهز للمحادثة")
+                    stopSelf()
+                }
+            }
         }
         return START_NOT_STICKY
     }
@@ -102,6 +109,7 @@ class VoiceForegroundService : Service() {
         const val ACTION_STOP = "ai.munyar.agent.voice.STOP"
         const val ACTION_BLUETOOTH = "ai.munyar.agent.voice.BLUETOOTH"
         const val ACTION_ROUTE = "ai.munyar.agent.voice.ROUTE"
+        const val ACTION_QUERY = "ai.munyar.agent.voice.QUERY"
         const val EXTRA_MODE = "mode"
         const val EXTRA_VOLUME = "volume"
         const val EXTRA_SPEAKER = "speaker"

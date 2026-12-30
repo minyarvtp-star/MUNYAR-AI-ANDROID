@@ -32,12 +32,20 @@ class MunyarAiViewModel : ViewModel() {
         mutableState.update { it.copy(draft = value) }
     }
 
+    fun newChat() {
+        if (mutableState.value.isSending) return
+        mutableState.value = MunyarAiUiState(status = "بدأت محادثة جديدة.")
+    }
+
     fun sendMessage() {
         val current = mutableState.value
         val prompt = current.draft.trim()
         if (prompt.isBlank() || current.isSending) return
 
-        val conversation = current.messages.map {
+        val recentMessages = current.messages.takeLast(29).let { recent ->
+            if (recent.firstOrNull()?.fromAssistant == true) recent.drop(1) else recent
+        }
+        val conversation = recentMessages.map {
             GatewayTurn(if (it.fromAssistant) "assistant" else "user", it.text)
         } + GatewayTurn("user", prompt)
         val userMessage = ChatMessage(System.nanoTime(), prompt, false)

@@ -33,25 +33,29 @@ class MunyarAiViewModel : ViewModel() {
     }
 
     fun sendMessage() {
-        val prompt = mutableState.value.draft.trim()
-        if (prompt.isBlank() || mutableState.value.isSending) return
+        val current = mutableState.value
+        val prompt = current.draft.trim()
+        if (prompt.isBlank() || current.isSending) return
 
-        val userMessage = ChatMessage(System.currentTimeMillis(), prompt, false)
+        val conversation = current.messages.map {
+            GatewayTurn(if (it.fromAssistant) "assistant" else "user", it.text)
+        } + GatewayTurn("user", prompt)
+        val userMessage = ChatMessage(System.nanoTime(), prompt, false)
         mutableState.update {
             it.copy(
                 draft = "",
                 messages = it.messages + userMessage,
-                status = "جارٍ إرسال طلبك إلى Gemini 4 Hydrogen...",
+                status = "جارٍ إرسال المحادثة إلى Gemini 4 Hydrogen...",
                 isSending = true
             )
         }
 
         viewModelScope.launch {
             try {
-                val reply = withContext(Dispatchers.IO) { gateway.sendMessage(prompt) }
+                val reply = withContext(Dispatchers.IO) { gateway.sendConversation(conversation) }
                 mutableState.update {
                     it.copy(
-                        messages = it.messages + ChatMessage(System.currentTimeMillis(), reply, true),
+                        messages = it.messages + ChatMessage(System.nanoTime(), reply, true),
                         status = "اكتملت الاستجابة من Gemini.",
                         isSending = false
                     )

@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "MUNYAR-AI-ANDROID"
-include(":app", ":core:agent", ":core:ai", ":core:security", ":core:android-control")
+include(":app", ":core:agent", ":core:android-control")

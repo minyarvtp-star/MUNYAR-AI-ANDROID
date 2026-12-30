@@ -370,3 +370,39 @@ test("live gateway relays Gemini JSON frames as WebSocket text and forwards micr
     client.once("close", () => { clearTimeout(timeout); resolve(); });
   });
 });
+
+
+test("live gateway reports a provider setup timeout instead of leaving a connected silent session", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key", LIVE_SETUP_TIMEOUT_MS: "100" });
+
+  class StalledUpstream extends EventEmitter {
+    readyState = WebSocket.OPEN;
+    send() { return true; }
+    close(code = 1000, reason = "") {
+      if (this.readyState === WebSocket.CLOSED) return;
+      this.readyState = WebSocket.CLOSED;
+      this.emit("close", code, Buffer.from(reason));
+    }
+  }
+
+  let upstream;
+  const base = await withServer(t, {
+    upstreamFactory: () => {
+      upstream = new StalledUpstream();
+      queueMicrotask(() => upstream.emit("open"));
+      return upstream;
+    }
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  const closed = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("setup timeout was not surfaced")), 3_000);
+    client.once("close", (code, reason) => {
+      clearTimeout(timeout);
+      resolve({ code, reason: reason.toString() });
+    });
+    client.once("error", reject);
+  });
+  assert.equal(closed.code, 1011);
+  assert.equal(closed.reason, "provider_setup_timeout");
+  assert.equal(upstream.readyState, WebSocket.CLOSED);
+});

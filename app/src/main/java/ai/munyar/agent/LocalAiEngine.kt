@@ -8,21 +8,14 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.flow.collect
 
-/**
- * In-process on-device inference. This class never sends prompts over the network.
- */
+/** In-process on-device inference. Prompts are never sent over the network. */
 class LocalAiEngine {
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
     suspend fun initialize(modelPath: String) {
         close()
-        val createdEngine = Engine(
-            EngineConfig(
-                modelPath = modelPath,
-                backend = Backend.CPU()
-            )
-        )
+        val createdEngine = Engine(EngineConfig(modelPath = modelPath, backend = Backend.CPU()))
         try {
             createdEngine.initialize()
             val createdConversation = createdEngine.createConversation(
@@ -43,10 +36,12 @@ class LocalAiEngine {
     suspend fun respond(prompt: String, onPartial: (String) -> Unit = {}): String {
         val activeConversation = checkNotNull(conversation) { "لم يتم تحميل نموذج الذكاء الاصطناعي بعد." }
         val answer = StringBuilder()
-        activeConversation.sendMessageAsync(prompt).collect { chunk ->
-            val text = chunk.toString()
-            answer.append(text)
-            onPartial(answer.toString())
+        activeConversation.sendMessageAsync(prompt).collect { message ->
+            val text = message.text
+            if (text.isNotEmpty()) {
+                answer.append(text)
+                onPartial(answer.toString())
+            }
         }
         return answer.toString().trim().ifBlank {
             throw IllegalStateException("لم ينتج النموذج إجابة. حاول صياغة السؤال بطريقة أخرى.")

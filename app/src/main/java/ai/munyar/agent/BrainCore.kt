@@ -51,7 +51,7 @@ class BrainStore(context: Context) : SQLiteOpenHelper(context, "munyar_brain.db"
 
 class MunyarBrain(context:Context) {
     private val db=BrainStore(context.applicationContext)
-    fun process(input:String):BrainReply {
+    fun learnExternal(title:String, summary:String, sourceUrl:String, publisher:String, license:String):Boolean {\n        val safeTitle=title.trim().take(100)\n        val safeSummary=summary.trim().take(1000)\n        val lower=(safeTitle+" "+safeSummary).lowercase(Locale.ROOT)\n        if(safeTitle.length<2 || safeSummary.length<20 || listOf("كلمة المرور","password","api key","مفتاح api","رقم البطاقة","رمز التحقق").any { lower.contains(it) }) {\n            db.log(MemoryDecision.REVIEW, safeTitle, "محتوى خارجي يحتاج مراجعة أو يحتوي بيانات حساسة")\n            return false\n        }\n        val added=db.save(safeTitle,"ملخص من مصدر مفتوح",safeSummary,"$publisher | $license | $sourceUrl")\n        db.log(MemoryDecision.LEARN,safeTitle,if(added) "حُفظ مع رابط المصدر والترخيص" else "المعلومة موجودة مسبقاً")\n        return added\n    }\n    fun process(input:String):BrainReply {
         val t=input.trim(); val l=t.lowercase(Locale.ROOT)
         if(t.isBlank()) return BrainReply("اكتب معلومة أو سؤالاً.")
         val decision=when {

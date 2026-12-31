@@ -112,3 +112,10 @@ MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved na
 - The action only locates text; it never taps or submits anything. The next planner turn inspects the updated screen and chooses a separate action.
 - Exact unique matches are preferred; ambiguous results are rejected instead of guessing.
 - Existing payment/transaction target checks and password/OTP protections remain in force.
+
+## MUNYAR BRAIN — Android quick controls (in progress)
+- Added a Quick Settings tile so the user can open MUNYAR directly from the Android notification shade.
+- Added a resizable home-screen widget with a one-tap entry point to the voice session.
+- Both entry points use the existing microphone permission flow; neither bypasses Android runtime permissions or starts hidden microphone capture.
+- The existing floating launcher remains available as the third in-app control surface.
+- Hardware volume-button push-to-talk and Android Default Assistant integration remain separate follow-up tasks; they are not claimed as implemented in this increment.

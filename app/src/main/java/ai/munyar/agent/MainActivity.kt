@@ -367,14 +367,20 @@ private fun MunyarVoiceApp() {
                         Text("MUNYAR BRAIN مشروع مستقل مبني على Android وKotlin.")
                         Text("يتضمن محرك مطابقة أسماء التطبيقات المقتبس والمعدّل من PhoneDive.")
                         Text("PhoneDive — Copyright © 2026 Omar Altamimi (عمر التميمي)")
+                        Text("موقع المطوّر: https://omartamimi.com")
                         Text("المصدر الأصلي: https://github.com/tamtom/phonedive")
                         Text("هذا الإصدار المشتق مرخّص وفق GNU GPLv3. راجع ملف LICENSE وNOTICE للمعلومات الكاملة.")
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tamtom/phonedive")))
-                    }) { Text("مشروع PhoneDive") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tamtom/phonedive")))
+                        }) { Text("مشروع PhoneDive") }
+                        TextButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://omartamimi.com")))
+                        }) { Text("موقع المطوّر") }
+                    }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAbout = false }) { Text("إغلاق") }

@@ -1,94 +1,47 @@
-# MUNYAR BRAIN — Phone Agent foundation
+# MUNYAR BRAIN — Phone Agent Architecture (0.21.0)
 
-## Scope in this phase
+## Current Android control surface
 
-This branch adds a constrained, native Android action bridge to the existing Gemini Live speech session.
+The app uses an explicitly user-enabled Android AccessibilityService alongside native Android intents. The service:
+- Reads the active app's exposed accessibility tree on demand; summaries are bounded and are not persisted.
+- Finds a unique visible text target or view resource ID and prefers semantic click actions.
+- Performs tap, long-press, and swipe gestures when the current screen passes the safety gate.
+- Scrolls, invokes Back/Home, and types into a safe focused editable field.
+- Clears or selects all text in a safe focused field.
+- Requests the focused editor's IME action on Android 11+; the editor decides whether that maps to Search, Enter, Done, Next, Go, or Send.
+- Can display a non-touchable animated pointer overlay while executing an interaction.
 
-Supported actions:
-- Open a small allowlist of common installed apps: Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, and Maps.
-- Open a web search in the user's default browser.
-- Open Android system Settings.
+Launcher app discovery uses Android's launcher intent query and visible app labels. It does not guarantee discovery of hidden components or all installed packages.
 
-The model requests an action through Gemini Live function calling. The gateway forwards only recognized phone-action calls to the connected Android client. The Android client validates the action name, executes it locally through an Android Intent, and returns a bounded result to the gateway and model.
+## Execution and safety
 
-## Safety boundaries
+- Coordinate tap, long-press, and swipe are excluded from automatic execution. They require explicit confirmation because a coordinate does not reveal whether the target is a safe button or a consequential control.
+- Text and view-ID clicks reject ambiguous matches and labels matching the current risky-action heuristics.
+- Field editing requires a visible, focused, editable, non-password field with safe metadata.
+- Financial package detection and sensitive-screen detection are heuristic and intentionally conservative. They can produce false positives and cannot guarantee detection of every bank, wallet, payment, password, or OTP flow.
+- Secure Android windows, permission controllers, protected system UI, and content not exposed through Accessibility remain inaccessible. The app must not bypass those protections.
+- No raw audio, transcript, screen frame, password, or OTP is intentionally persisted by these controls.
 
-- No arbitrary taps, swipes, screen scraping, text injection, or background UI automation.
-- No sending messages, posting content, purchases, account changes, or other consequential actions.
-- No Accessibility Service is declared or enabled by this implementation.
-- Unknown apps/actions are rejected. An app must be on the explicit allowlist and installed.
-- Web search opens a browser URL; it does not silently submit forms or perform transactions.
-- No audio, transcript, or screen content is persisted by this bridge.
-- The Gemini provider key remains server-side.
+## Keyboard and in-app search
 
-These limits are intentional. Android documents AccessibilityService as a specialized accessibility tool, not a general-purpose automation API. Any future accessibility-based capability must have a legitimate accessibility purpose, clear user-facing disclosure, explicit system enablement, and a separate policy review.
+Keyboard support currently covers safe field entry, clear, select-all, and dispatch of the editor's configured IME action on Android 11+. Android's Accessibility API does not provide a universal, reliable way to force every third-party keyboard key or distinguish all app-specific editor actions. Older Android versions may not support the IME action path.
 
-## Protocol
+A complete generic in-app search workflow is not yet available. It requires a stateful loop: inspect the current screen, identify a unique search control, focus it, enter the query, submit the editor action, wait for results, then inspect and verify the resulting screen. The current live tool schema still accepts one action per plan; do not describe this as a finished multi-step workflow.
 
-1. Gemini emits `toolCall.functionCalls`.
-2. The gateway forwards phone-action calls as WebSocket text frames.
-3. Android maps the allowlisted function to a native Intent.
-4. Android sends `toolResponse.functionResponses` with the original call ID.
-5. The gateway validates action names, response size, and call count before forwarding to Gemini.
+## Current known limitations / next engineering work
 
-The gateway rejects malformed audio/tool frames. Phone-action responses are limited to three calls per frame and 4 KB per response.
+1. Build a bounded multi-step task state machine with per-step verification, timeout, retry policy, cancellation, and safe recovery after navigation or app loading.
+2. Add an app catalog with normalized Arabic/English aliases and ambiguity handling, while respecting Android package-visibility requirements.
+3. Add robust in-app search and keyboard workflows using inspect → focus → type → IME action → wait → verify.
+4. Add UI target confidence and post-action verification; do not equate dispatch success with task success.
+5. Add instrumentation tests on emulator and real devices for Accessibility node traversal, semantic click, coordinate geometry, keyboard actions, and OEM behavior.
+6. Improve screen understanding for non-accessibility UIs without attempting to read secure windows. ML Kit text recognition does not by itself provide Arabic script coverage.
+7. Expand clipboard, text selection, file, notification, contacts, and messaging integrations only through explicit user-visible, least-privilege designs.
 
 ## Validation
 
-CI must pass:
-- Node gateway tests, including phone-action tool-call round-trip.
-- Android unit tests.
-- Debug APK assembly and signature verification.
+CI unit tests and debug APK assembly validate compilation and automated checks only. They do not prove physical-device behavior, universal app compatibility, successful in-app search, or reliable interaction across OEMs. Physical-device testing remains required.
 
-CI does not prove that a given app is installed on a physical device or that OEM-specific Android behavior is identical. Physical-device validation remains required.
+## Platform constraints
 
-## Official technical references
-
-- Gemini Live API function calling and tool configuration: https://ai.google.dev/gemini-api/docs/live
-- Gemini Live API asynchronous function calling: https://ai.google.dev/gemini-api/docs/live-tools
-- Android package visibility: https://developer.android.com/training/package-visibility
-- Android intents and common actions: https://developer.android.com/guide/components/intents-common
-- Android AccessibilityService guidance: https://developer.android.com/guide/topics/ui/accessibility/service
-- Android foreground service types (for a later always-on microphone phase): https://developer.android.com/develop/background-work/services/fgs/service-types
-
-## Deferred work
-
-- On-device confirmation flow for consequential actions.
-- Explicit user-selected default assistant / assistant role integration.
-- A user-visible task plan with step-by-step progress and cancellation.
-- Foreground microphone service and notification lifecycle, subject to Android version and Play policy constraints.
-- Broader app integrations via supported public APIs or Android intents.
-- Accessibility functionality only if a genuine accessibility use case is defined and policy-compliant.
-
-
-## Major upgrade 0.11.0
-
-### Foreground voice lifecycle
-- Voice sessions are owned by a dedicated Android microphone foreground service.
-- The notification shows the active session and provides a stop action.
-- The app requests microphone permission before starting the service and notification permission on Android 13+.
-- Bluetooth connect permission is requested only when the user chooses a Bluetooth route.
-
-### Optional floating launcher
-- The floating MUNYAR launcher is opt-in and uses Android's special overlay settings screen.
-- The overlay only opens the app. It does not capture screen content or control other apps.
-- The user can disable it from the main interface or close it from the bubble.
-
-### Confirmed task plans
-- Gemini may prepare a short plan containing only allowlisted actions.
-- The app displays the goal and steps before execution.
-- The user must press "موافقة وتنفيذ"; cancellation is always available.
-- The executor stops the plan at the first failed step and reports the result.
-- Current supported plan actions remain limited to opening supported apps, opening web search, and opening Android Settings.
-
-### Android permission model
-- Microphone: required to start live voice; requested at runtime.
-- Notifications: requested on Android 13+ so the foreground session notification can be shown.
-- Bluetooth Connect: requested only when Bluetooth routing is selected on Android 12+.
-- Display over other apps: optional special access, requested only when enabling the floating launcher.
-- No AccessibilityService, contacts, SMS, call log, location, camera, screen capture, or broad storage permissions are requested.
-
-### Privacy and execution
-- The foreground service retains audio only in the live streaming pipeline; this feature does not add raw-audio or transcript storage.
-- The overlay does not read the screen.
-- All state-changing or external side-effect actions are excluded from the plan allowlist. Future additions require an explicit confirmation design and separate tests.
+Android AccessibilityService is a user-enabled accessibility facility, not unrestricted remote control. Some apps expose incomplete trees, custom drawing surfaces, secure windows, or app-specific behavior. No implementation can honestly guarantee control of every app or every screen.

@@ -254,7 +254,6 @@ class LiveVoiceSession(
                                     actionArgs.put("text", step.optString("text"))
                                     "إدخال نص في الحقل المحدد"
                                 }
-                                "press_ime_action" -> "تنفيذ أمر لوحة المفاتيح (بحث/انتقال/تم)"
                                 "scroll_visible_screen" -> {
                                     actionArgs.put("forward", step.optBoolean("forward", true))
                                     if (step.optBoolean("forward", true)) "تمرير الشاشة للأسفل" else "تمرير الشاشة للأعلى"

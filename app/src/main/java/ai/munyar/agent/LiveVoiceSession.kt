@@ -631,6 +631,7 @@ class LiveVoiceSession(
         echoCanceler = null
         noiseSuppressor = null
         automaticGainControl = null
+        echoCancellationActive = false
         runCatching { player?.pause(); player?.flush(); player?.release() }
         routeController.close()
         recorder = null

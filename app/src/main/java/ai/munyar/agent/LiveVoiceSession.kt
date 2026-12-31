@@ -38,11 +38,16 @@ class LiveVoiceSession(
     private val onError: (String) -> Unit,
     private val onAudioLevel: (Float) -> Unit = {},
     private val interruptionMode: String = "balanced",
-    private val onTaskPlan: (String, List<PlannedPhoneAction>) -> Unit = { _, _ -> }
+    private val onTaskPlan: (String, List<PlannedPhoneAction>) -> Unit = { _, _ -> },
+    private val onRouteChanged: (String) -> Unit = {},
+    private val onMicMuteChanged: (Boolean) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
-    private val routeController = AudioRouteController(context) { route -> postStatus(route) }
+    private val routeController = AudioRouteController(context) { route ->
+        postStatus(route)
+        main.post { if (running.get()) onRouteChanged(route) }
+    }
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(75, TimeUnit.SECONDS)
@@ -64,6 +69,7 @@ class LiveVoiceSession(
     @Volatile private var echoCancellationActive = false
     @Volatile private var speakerEnabled = true
     @Volatile private var bluetoothEnabled = false
+    @Volatile private var microphoneMuted = false
     private val firstOutputChunkReceived = AtomicBoolean(false)
     private val firstOutputPcmPlayed = AtomicBoolean(false)
     @Volatile private var assistantVolume = 0.55f
@@ -103,6 +109,16 @@ class LiveVoiceSession(
     fun setAssistantVolume(volume: Float) {
         assistantVolume = volume.coerceIn(0.15f, 1.0f)
         runCatching { player?.setVolume(assistantVolume) }
+    }
+
+    /** App-local microphone mute: keeps the live stream clock stable while sending silence. */
+    fun setMicrophoneMuted(muted: Boolean) {
+        microphoneMuted = muted
+        main.post {
+            onMicMuteChanged(muted)
+            if (muted) onAudioLevel(0f)
+            onStatus(if (muted) "الميكروفون مكتوم؛ اضغط فتح الكتم للمتابعة." else "تم فتح كتم الميكروفون؛ يمكنك التحدث.")
+        }
     }
 
     fun connect() {
@@ -561,8 +577,11 @@ class LiveVoiceSession(
             val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
             var energy = 0.0
             for (i in 0 until count) {
-                bytes.putShort(samples[i])
-                val normalized = samples[i].toDouble() / 32768.0
+                // Keep the realtime transport cadence alive while muted, but never forward
+                // captured microphone samples until the user explicitly unmutes.
+                val sample = if (microphoneMuted) 0 else samples[i]
+                bytes.putShort(sample)
+                val normalized = sample.toDouble() / 32768.0
                 energy += normalized * normalized
             }
             val rms = sqrt(energy / count.coerceAtLeast(1)).toFloat()

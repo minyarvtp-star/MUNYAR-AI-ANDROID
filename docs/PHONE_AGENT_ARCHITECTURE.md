@@ -12,7 +12,7 @@ The model may request one bounded action at a time:
 - Inspect the current visible accessibility tree.
 - Tap a unique visible text label or view resource ID.
 - Tap by normalized screen coordinates when semantic click actions are unavailable.
-- Long-press, swipe, scroll, type into the focused editable field, press Back, and go Home.
+- Long-press, swipe, scroll, type into the focused editable field, invoke its Search/Go/Done IME action, press Back, and go Home.
 - Open a web search, Settings, dialer handoff, map destination, alarm, or timer using Android intents.
 
 The Android client validates each action and executes it locally. Unknown action names are rejected. A task is advanced step by step: the client reports the result, asks the model to inspect the screen again, and stops on failure or cancellation.

@@ -389,4 +389,80 @@ failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Branding verification failed: " + ", ".join(failed))
 
+
+# MUNYAR icon system: consistent 24dp rounded-line vector assets, tinted by the UI.
+ICON_DIR = APP / "res" / "drawable"
+ICON_PATHS = {
+    "ic_munyar_brain": "M54 8c-11 0-20 8-21 19-8 2-13 9-13 17 0 6 3 11 8 14-2 10 5 20 15 21 3 7 9 11 16 11 7 0 13-4 16-11 10-1 17-11 15-21 5-3 8-8 8-14 0-8-5-15-13-17C74 16 65 8 54 8z M54 20v54 M39 34h10l5 7 7-7h9 M36 56h11l7-7 7 7h13",
+    "ic_munyar_screen": "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M8 22h8 M12 19v3 M8 10h8 M8 14h5",
+    "ic_munyar_search": "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z M16 16l5 5",
+    "ic_munyar_phone": "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M10 6h4 M11 18h2",
+    "ic_munyar_shield": "M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5l8-3z M8.5 12l2.3 2.3 4.8-5",
+    "ic_munyar_wave": "M2 12h3l2-6 4 12 4-12 2 6h5",
+    "ic_munyar_apps": "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+    "ic_munyar_keyboard": "M3 6h18v12H3z M6 9h1 M9 9h1 M12 9h1 M15 9h1 M18 9h.1 M6 12h1 M9 12h1 M12 12h1 M15 12h1 M7 15h10",
+    "ic_munyar_tasks": "M4 5h2 M9 5h11 M4 12h2 M9 12h11 M4 19h2 M9 19h11 M4 5l.5.5L6 4",
+    "ic_munyar_bluetooth": "M7 7l10 10-5 4V3l5 4L7 17",
+    "ic_munyar_check": "M4 12l5 5L20 6",
+    "ic_munyar_alert": "M12 3L2.8 20h18.4L12 3z M12 9v5 M12 17h.01",
+}
+for name, path_data in ICON_PATHS.items():
+    icon_xml = f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFF8F1"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="{path_data}" />
+</vector>
+'''
+    (ICON_DIR / f"{name}.xml").write_text(icon_xml, encoding="utf-8")
+
+# A purpose-built MUNYAR monogram replaces the inherited upstream launcher foreground.
+launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFF8F1"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,78 L24,35 Q24,25 34,25 L43,25 Q54,25 54,38 Q54,25 65,25 L74,25 Q84,25 84,35 L84,78" />
+    <path android:fillColor="#F28C28" android:pathData="M54,12a6,6 0 1,0 0,12a6,6 0 1,0 0,-12" />
+    <path android:fillColor="#F28C28" android:pathData="M17,78a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
+    <path android:fillColor="#F28C28" android:pathData="M91,78a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
+</vector>
+'''
+(ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")
+for launcher_icon in (
+    APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml",
+    APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
+):
+    icon_source = launcher_icon.read_text(encoding="utf-8")
+    icon_source = replace_once(
+        icon_source,
+        '@drawable/ic_launcher_foreground',
+        '@drawable/ic_munyar_foreground',
+        "MUNYAR adaptive launcher foreground",
+    )
+    launcher_icon.write_text(icon_source, encoding="utf-8")
+
+# Keep all drawable/vector resources valid and verify the full branded icon family.
+checks.update({
+    "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
+    "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
+    "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
+})
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("Branding verification failed: " + ", ".join(failed))
+
 print("MUNYAR identity and orange/black/white DayNight theme applied; original PhoneDive attribution preserved.")

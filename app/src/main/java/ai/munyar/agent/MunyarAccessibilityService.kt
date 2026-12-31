@@ -31,7 +31,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
-    override fun onDestroy() { hideTaskIndicator(); serviceRef.compareAndSet(this, null); super.onDestroy() }
+    override fun onDestroy() { hideTaskIndicatorOnMain(); serviceRef.compareAndSet(this, null); super.onDestroy() }
 
     private fun renderTaskIndicator(message: String) {
         val safe = message.trim().take(90)
@@ -64,12 +64,16 @@ class MunyarAccessibilityService : AccessibilityService() {
         }
         label.text = "➤  MUNYAR يعمل الآن\n$safe"
         indicatorHide?.let(indicatorHandler::removeCallbacks)
-        val hide = Runnable { hideTaskIndicator() }
+        val hide = Runnable { hideTaskIndicatorOnMain() }
         indicatorHide = hide
         indicatorHandler.postDelayed(hide, 2600)
     }
 
     private fun hideTaskIndicator() {
+        indicatorHandler.post { hideTaskIndicatorOnMain() }
+    }
+
+    private fun hideTaskIndicatorOnMain() {
         indicatorHide?.let(indicatorHandler::removeCallbacks)
         indicatorHide = null
         indicator?.let { view -> runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) } }

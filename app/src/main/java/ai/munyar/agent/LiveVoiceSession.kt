@@ -168,7 +168,7 @@ class LiveVoiceSession(
         val toolCalls = root.optJSONObject("toolCall")?.optJSONArray("functionCalls")
         if (toolCalls != null && toolCalls.length() > 0) {
             // A plan request takes precedence over every other tool in the same provider event.
-            // This guarantees no step can execute before the user reviews and approves the plan.
+            // Payment and purchase screens are blocked by the accessibility executor; ordinary actions execute directly.
             val planCall = (0 until toolCalls.length()).mapNotNull { toolCalls.optJSONObject(it) }
                 .firstOrNull { it.optString("name") == "prepare_phone_task" }
             if (planCall != null) {
@@ -627,8 +627,9 @@ class LiveVoiceSession(
     private val AUTO_EXECUTE_ACTIONS = setOf(
         "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
         "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
-        "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
-        // Coordinate gestures require explicit user confirmation because their target cannot be classified.
+        "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field",
+        "clear_focused_field", "select_all_focused_text", "press_ime_action",
+        "scroll_visible_screen", "press_back", "go_home"
     )
 
     private fun postStatus(value: String) = main.post { onStatus(value) }

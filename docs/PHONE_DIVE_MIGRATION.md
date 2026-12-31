@@ -50,4 +50,11 @@ This is the first direct source migration increment, not full PhoneDive parity.
 
 ## Upstream project and licensing
 
-PhoneDive is the upstream reference project: https://github.com/tamtom/phonedive. Its repository declares GPL-3.0-only and includes additional attribution terms in its source headers and NOTICE. This migration increment is an independently written resolver based on the reviewed interaction pattern; it does not copy PhoneDive source files. Any future direct code reuse must be reviewed for GPL-3.0 and attribution compliance before it is merged or distributed.
+PhoneDive is the upstream reference project: https://github.com/tamtom/phonedive. Its repository declares GPL-3.0-only and includes additional attribution terms in its source headers and NOTICE. This migration increment is an independently written resolver based on the reviewed interaction pattern; it does not copy PhoneDive source files. Direct PhoneDive source reuse is now present in the bilingual app matcher and is covered by the repository GPLv3 license, NOTICE file, and in-app attribution. Further upstream code reuse must retain the same GPL-3.0 and attribution compliance.
+
+
+## Bounded screen search — 0.27.0
+
+Added `scroll_until_text` as a separate Android action. It searches the currently visible Accessibility tree, then scrolls a visible scroll container forward in bounded increments (maximum eight) and checks again after each layout update. It returns only a location result; it never clicks the matched text. The planner must inspect the new screen and request a separate click or typing action. Exact unique labels are accepted; multiple matching labels are rejected. Password fields and risky financial commit labels are excluded from the search target.
+
+This is a focused improvement to navigation through long lists and settings screens. It does not provide access to secure windows or apps that expose no usable Accessibility metadata.

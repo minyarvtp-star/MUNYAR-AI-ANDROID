@@ -755,6 +755,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun selectAllFocusedText(): Boolean = serviceRef.get()?.selectAllFocusedText() == true
         fun performImeAction(action: String): Boolean = serviceRef.get()?.performImeAction(action) == true
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
+        fun scrollUntilText(raw: String, maxScrolls: Int = 6): Boolean = serviceRef.get()?.scrollUntilText(raw, maxScrolls) == true
         fun goHome(): Boolean = serviceRef.get()?.goHome() == true
         fun pressBack(): Boolean = serviceRef.get()?.pressBack() == true
         fun tapAt(x: Float, y: Float): Boolean = serviceRef.get()?.tapAt(x, y) == true

@@ -31,7 +31,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Apply MUNYAR branding and preserve upstream attribution
-        run: python3 branding/apply-munyar-branding.py
+        run: |
+          python3 branding/apply-munyar-branding.py
+          python3 branding/apply-munyar-branding.py
+          git diff --check
 
       - name: Run upstream Android tests and assemble APK
         working-directory: phonedive/android

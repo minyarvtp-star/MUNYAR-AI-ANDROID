@@ -26,6 +26,7 @@ class PhoneActionExecutor(context: Context) {
         "navigate_to_place" -> navigateToPlace(args.optString("place"))
         "inspect_visible_screen" -> inspectVisibleScreen()
         "tap_visible_text" -> accessibilityResult(if (MunyarAccessibilityService.click(args.optString("text"))) "تم النقر على العنصر الظاهر." else null)
+        "tap_accessibility_id" -> accessibilityResult(if (MunyarAccessibilityService.clickViewId(args.optString("view_id"))) "تم النقر على العنصر المحدد." else null)
         "tap_screen" -> accessibilityResult(if (MunyarAccessibilityService.tapAt(args.optDouble("x", -1.0).toFloat(), args.optDouble("y", -1.0).toFloat())) "تم تنفيذ النقر في الموضع المحدد." else null)
         "long_press_screen" -> accessibilityResult(if (MunyarAccessibilityService.longPressAt(args.optDouble("x", -1.0).toFloat(), args.optDouble("y", -1.0).toFloat(), args.optLong("duration_ms", 800L))) "تم تنفيذ الضغط المطوّل." else null)
         "swipe_screen" -> accessibilityResult(if (MunyarAccessibilityService.swipeAt(

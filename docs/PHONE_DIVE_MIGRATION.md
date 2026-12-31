@@ -31,6 +31,14 @@ Next increments are planned in this order:
 4. Expand physical-device tests for Android versions, OEM skins, Arabic/English, WebViews, custom canvases and accessibility failures.
 5. Revisit audio VAD, echo handling, route recovery and foreground lifecycle independently from the UI automation engine.
 
+## Direct upstream reuse — 0.26.0
+
+The bilingual app-name matcher in `PhoneDiveBilingualAppMatch.kt` is adapted from PhoneDive's `android/app/src/main/java/app/phonedive/Apps.kt` and its `Words` normalization helper. The code has been moved into the MUNYAR package, renamed, and connected to MUNYAR's existing launcher-intent executor. Its matching tests cover Arabic spoken names, English launcher labels, transliteration variants and generic-word false positives.
+
+The repository now includes the upstream GPLv3 license and Section 7(b) attribution notices. The in-app About dialog credits Omar Altamimi and links to the original repository. Any distributed derivative must remain GPLv3 and provide corresponding source.
+
+This is the first direct source migration increment, not full PhoneDive parity.
+
 ## Safety and platform boundaries
 
 - Keep Android Accessibility, microphone and MediaProjection permissions user-enabled and system-controlled.

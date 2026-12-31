@@ -32,12 +32,25 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            refresh()
-            verifyPendingBluetooth()
+            val headsetConnected = addedDevices.any(::isBluetoothCommunicationEndpoint)
+            if (headsetConnected && !closed) {
+                publish("اكتشف MUNYAR سماعة Bluetooth؛ جارٍ تحويل الصوت إليها تلقائياً...")
+                selectBluetooth()
+            } else {
+                refresh()
+                verifyPendingBluetooth()
+            }
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            refresh()
-            verifyPendingBluetooth()
+            val bluetoothRemoved = removedDevices.any(::isBluetoothCommunicationEndpoint)
+            val bluetoothStillAvailable = hasBluetoothCommunicationDevice()
+            if (bluetoothRemoved && !bluetoothStillAvailable && isBluetoothCurrentlyActive()) {
+                publish("انفصلت سماعة Bluetooth؛ جارٍ إعادة الصوت إلى مكبر الهاتف.")
+                selectSpeaker()
+            } else {
+                refresh()
+                verifyPendingBluetooth()
+            }
         }
     }
 
@@ -71,6 +84,27 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
     init {
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         audioManager.registerAudioDeviceCallback(deviceCallback, main)
+        // Detect a headset that was already connected before the voice session began.
+        if (hasBluetoothCommunicationDevice()) selectBluetooth() else refresh()
+    }
+
+    private fun isBluetoothCommunicationEndpoint(device: AudioDeviceInfo): Boolean =
+        device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+
+    private fun hasBluetoothCommunicationDevice(): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.availableCommunicationDevices.any(::isBluetoothCommunicationEndpoint)
+        } else {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any(::isBluetoothCommunicationEndpoint)
+        }
+    }.getOrDefault(false)
+
+    private fun isBluetoothCurrentlyActive(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        audioManager.communicationDevice?.let(::isBluetoothCommunicationEndpoint) == true
+    } else {
+        @Suppress("DEPRECATION")
+        audioManager.isBluetoothScoOn
     }
 
     fun selectSpeaker(): Boolean = selectBuiltIn(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, true)

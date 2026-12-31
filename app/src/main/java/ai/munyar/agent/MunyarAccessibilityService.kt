@@ -394,7 +394,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
-                focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+                focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
             } finally { focused.recycle() }
         } finally { root.recycle() }
     }

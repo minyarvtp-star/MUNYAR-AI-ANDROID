@@ -30,6 +30,7 @@ class VoiceForegroundService : Service() {
             ACTION_START -> startSession(intent)
             ACTION_BLUETOOTH -> session?.setBluetoothRoute()
             ACTION_ROUTE -> session?.setSpeakerEnabled(intent.getBooleanExtra(EXTRA_SPEAKER, true))
+            ACTION_MIC_MUTE -> session?.setMicrophoneMuted(intent.getBooleanExtra(EXTRA_MUTED, false))
             ACTION_EXECUTE_PLAN -> executePendingPlan()
             ACTION_CANCEL_PLAN -> {
                 cancelPlan.set(true)
@@ -69,6 +70,8 @@ class VoiceForegroundService : Service() {
                 stopSession()
             },
             onAudioLevel = { sendEvent(EVENT_LEVEL, it.toString()) },
+            onRouteChanged = { sendEvent(EVENT_ROUTE, it) },
+            onMicMuteChanged = { sendEvent(EVENT_MIC_MUTE, it.toString()) },
             interruptionMode = mode,
             onTaskPlan = { goal, actions ->
                 pendingPlan = actions
@@ -264,6 +267,7 @@ class VoiceForegroundService : Service() {
         const val ACTION_STOP = "ai.munyar.agent.voice.STOP"
         const val ACTION_BLUETOOTH = "ai.munyar.agent.voice.BLUETOOTH"
         const val ACTION_ROUTE = "ai.munyar.agent.voice.ROUTE"
+        const val ACTION_MIC_MUTE = "ai.munyar.agent.voice.MIC_MUTE"
         const val ACTION_QUERY = "ai.munyar.agent.voice.QUERY"
         const val ACTION_EXECUTE_PLAN = "ai.munyar.agent.voice.EXECUTE_PLAN"
         const val ACTION_CANCEL_PLAN = "ai.munyar.agent.voice.CANCEL_PLAN"
@@ -271,10 +275,13 @@ class VoiceForegroundService : Service() {
         const val EXTRA_VOLUME = "volume"
         const val EXTRA_SPEAKER = "speaker"
         const val EXTRA_BLUETOOTH = "bluetooth"
+        const val EXTRA_MUTED = "muted"
         const val EXTRA_VALUE = "value"
         const val EVENT_STATUS = "ai.munyar.agent.voice.STATUS"
         const val EVENT_ERROR = "ai.munyar.agent.voice.ERROR"
         const val EVENT_LEVEL = "ai.munyar.agent.voice.LEVEL"
+        const val EVENT_ROUTE = "ai.munyar.agent.voice.ROUTE_CHANGED"
+        const val EVENT_MIC_MUTE = "ai.munyar.agent.voice.MIC_MUTE_CHANGED"
         const val EVENT_STOPPED = "ai.munyar.agent.voice.STOPPED"
         const val EVENT_PLAN = "ai.munyar.agent.voice.PLAN"
         const val EVENT_PLAN_PROGRESS = "ai.munyar.agent.voice.PLAN_PROGRESS"

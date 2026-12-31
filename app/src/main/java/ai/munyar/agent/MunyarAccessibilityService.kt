@@ -349,6 +349,24 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+    /** Resolves a fresh numbered screen marker to a semantic click or guarded coordinate fallback. */
+    fun clickMarker(markerId: Int): Boolean {
+        if (markerId !in 1..260 || !isSafeForAccessibilityInspection()) return false
+        val fresh = captureScreenMap()
+        val map = runCatching { org.json.JSONObject(fresh) }.getOrNull() ?: return false
+        val elements = map.optJSONArray("accessibility") ?: return false
+        val target = (0 until elements.length()).asSequence()
+            .mapNotNull(elements::optJSONObject)
+            .firstOrNull { it.optInt("som_id", -1) == markerId } ?: return false
+        val label = target.optString("label").trim()
+        val viewId = target.optString("view_id").trim()
+        if (label.isNotBlank() && !label.startsWith("[حقل")) return clickVisibleText(label)
+        if (viewId.isNotBlank()) return clickViewId(viewId)
+        val x = target.optDouble("x", -1.0) + target.optDouble("width", 0.0) / 2.0
+        val y = target.optDouble("y", -1.0) + target.optDouble("height", 0.0) / 2.0
+        return tapAt(x.toFloat(), y.toFloat())
+    }
+
     fun clickViewId(raw: String): Boolean {
         val target = raw.trim().take(180)
         if (target.length < 3 || isRiskyActionLabel(target)) return false
@@ -669,6 +687,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun inspect(): String? = serviceRef.get()?.let { it.captureScreenMap().ifBlank { it.visibleSummary() } }
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true
+        fun clickMarker(markerId: Int): Boolean = serviceRef.get()?.clickMarker(markerId) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true
         fun clearFocusedText(): Boolean = serviceRef.get()?.clearFocusedText() == true
         fun selectAllFocusedText(): Boolean = serviceRef.get()?.selectAllFocusedText() == true

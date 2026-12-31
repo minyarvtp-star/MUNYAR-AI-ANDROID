@@ -188,7 +188,7 @@ class LiveVoiceSession(
                     val goal = args.optString("goal").trim().take(240)
                     val rawSteps = args.optJSONArray("steps")
                     val actions = mutableListOf<PlannedPhoneAction>()
-                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() == 1) {
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..12) {
                         for (stepIndex in 0 until rawSteps.length()) {
                             val step = rawSteps.optJSONObject(stepIndex) ?: continue
                             val actionName = step.optString("action")
@@ -272,7 +272,7 @@ class LiveVoiceSession(
                         }
                     }
                     val ok = goal.isNotBlank() && rawSteps != null &&
-                        rawSteps.length() == 1 && actions.size == rawSteps.length()
+                        rawSteps.length() in 1..12 && actions.size == rawSteps.length()
                     if (ok) onTaskPlan(goal, actions)
                     val requiresConfirmation = actions.any { it.name !in AUTO_EXECUTE_ACTIONS }
                     val response = JSONObject()

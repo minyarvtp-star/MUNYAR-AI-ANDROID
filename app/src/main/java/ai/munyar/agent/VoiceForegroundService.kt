@@ -154,6 +154,14 @@ class VoiceForegroundService : Service() {
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
+                if (continueApprovedTask.get()) {
+                    session?.sendFollowUpText(
+                        "تم تنفيذ الخطوة الآمنة التالية: ${action.label}. افحص الشاشة الحالية الآن باستخدام prepare_phone_task مع inspect_visible_screen كخطوة واحدة، ثم قرر ما إذا كانت المهمة اكتملت أو توجد خطوة آمنة أخرى. لا تفترض النجاح دون فحص."
+                    )
+                    sendEvent(EVENT_STATUS, "تمت الخطوة؛ يجري فحص الشاشة للتحقق من النتيجة.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
             }
             continueApprovedTask.set(false)
             val summary = if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت جميع خطوات المهمة بنجاح."

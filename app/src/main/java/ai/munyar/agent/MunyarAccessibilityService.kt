@@ -356,7 +356,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             if (!isAllowedRoot(root)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
                 val args = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
                 }
@@ -369,10 +369,10 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun clearFocusedText(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "") }
                 focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             } finally { focused.recycle() }
@@ -383,10 +383,10 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun selectAllFocusedText(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
                 val length = focused.text?.length ?: return false
                 if (length <= 0) return false
                 val args = Bundle().apply {
@@ -403,10 +403,10 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (android.os.Build.VERSION.SDK_INT < 30 || action.lowercase() !in setOf("enter", "search", "done", "next", "go", "send")) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
                 focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
             } finally { focused.recycle() }
         } finally { root.recycle() }
@@ -418,7 +418,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             scrollFirstAvailable(root, action, 0)

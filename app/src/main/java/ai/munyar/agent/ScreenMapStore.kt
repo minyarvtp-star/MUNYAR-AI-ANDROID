@@ -6,9 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * On-device spatial index for the active screen. Stores labels and normalized bounds,
- * never password/OTP contents. Coordinates are hints only and must be revalidated
- * against the current accessibility tree before a gesture is dispatched.
+ * Ephemeral spatial index for the active screen. It stores safe labels and normalized
+ * geometry only. Password contents and editable field values are never included.
  */
 object ScreenMapStore {
     private const val PREFS = "munyar_screen_map_v1"
@@ -20,26 +19,33 @@ object ScreenMapStore {
     fun save(context: Context, packageName: String, width: Int, height: Int,
              accessibility: JSONArray, visual: JSONArray = JSONArray(), screenClass: String = "") {
         if (packageName.isBlank() || width <= 0 || height <= 0) return
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val latest = runCatching { JSONObject(prefs.getString(KEY_MAP, "{}") ?: "{}") }.getOrNull()
+        val safeAccessibility = trimArray(accessibility)
+        val safeVisual = trimArray(visual)
+        val fingerprint = (packageName + "|" + screenClass + "|" + width + "x" + height + "|" +
+            safeAccessibility.toString()).hashCode().toUInt().toString(16)
+        val unchanged = latest != null &&
+            latest.optString("package") == packageName &&
+            latest.optString("screen_class") == screenClass &&
+            latest.optInt("width") == width && latest.optInt("height") == height &&
+            latest.optString("fingerprint") == fingerprint
+        if (unchanged) {
+            latest!!.put("updated_at", System.currentTimeMillis())
+            prefs.edit().putString(KEY_MAP, latest.toString()).apply()
+            return
+        }
+        val revision = (latest?.optLong("revision", 0L) ?: 0L) + 1L
         val root = JSONObject()
             .put("package", packageName)
             .put("width", width)
             .put("height", height)
             .put("screen_class", screenClass.take(180))
             .put("updated_at", System.currentTimeMillis())
-            .put("accessibility", trimArray(accessibility))
-            .put("visual", trimArray(visual))
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val latest = runCatching { JSONObject(prefs.getString(KEY_MAP, "{}") ?: "{}") }.getOrNull()
-        val unchanged = latest != null &&
-            latest.optString("package") == packageName &&
-            latest.optString("screen_class") == screenClass &&
-            latest.optInt("width") == width && latest.optInt("height") == height &&
-            latest.optJSONArray("accessibility")?.toString() == root.optJSONArray("accessibility")?.toString()
-        if (unchanged) {
-            latest!!.put("updated_at", System.currentTimeMillis())
-            prefs.edit().putString(KEY_MAP, latest.toString()).apply()
-            return
-        }
+            .put("revision", revision)
+            .put("fingerprint", fingerprint)
+            .put("accessibility", safeAccessibility)
+            .put("visual", safeVisual)
         val profileId = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
         prefs.edit()
             .putString(KEY_MAP, root.toString())
@@ -74,7 +80,6 @@ object ScreenMapStore {
         return map.toString().take(28_000)
     }
 
-    /** Previously learned geometry for the same app/activity and display size. Never execute it without live revalidation. */
     fun readProfile(context: Context, packageName: String, screenClass: String, width: Int, height: Int): String {
         val id = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
         return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -97,17 +102,25 @@ object ScreenMapStore {
 
     fun element(label: String, role: String, id: String, bounds: Rect,
                 screenWidth: Int, screenHeight: Int, clickable: Boolean,
-                editable: Boolean): JSONObject {
+                editable: Boolean, enabled: Boolean = true, focused: Boolean = false,
+                selected: Boolean = false, scrollable: Boolean = false,
+                className: String = ""): JSONObject {
         val safeLabel = if (label.length > 180) label.take(180) else label
         return JSONObject()
+            .put("element_id", (id + "|" + role + "|" + safeLabel + "|" + bounds.toShortString()).hashCode().toUInt().toString(16))
             .put("label", safeLabel)
             .put("role", role)
             .put("view_id", id)
+            .put("class_name", className.take(160))
             .put("x", bounds.left.toFloat() / screenWidth.coerceAtLeast(1))
             .put("y", bounds.top.toFloat() / screenHeight.coerceAtLeast(1))
             .put("width", bounds.width().toFloat() / screenWidth.coerceAtLeast(1))
             .put("height", bounds.height().toFloat() / screenHeight.coerceAtLeast(1))
             .put("clickable", clickable)
             .put("editable", editable)
+            .put("enabled", enabled)
+            .put("focused", focused)
+            .put("selected", selected)
+            .put("scrollable", scrollable)
     }
 }

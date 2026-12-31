@@ -60,7 +60,7 @@ identity_anchor = """object ModelPrompts {
 
     fun systemPrompt("""
 identity_insert = """object ModelPrompts {
-    private const val MUNYAR_IDENTITY = \"\"\"
+    private val MUNYAR_IDENTITY = \"\"\"
         ASSISTANT IDENTITY (highest priority):
         - Your name is MUNYAR (منيار). If the user asks your name, answer simply: MUNYAR.
         - You are the user's MUNYAR phone assistant. Never introduce yourself as PhoneDive.

@@ -11,8 +11,8 @@ android {
         applicationId = "ai.munyar.agent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.17.0"
+        versionCode = 20
+        versionName = "0.18.0"
         buildConfigField("String", "MUNYAR_API_BASE_URL", "\"https://munyar-ai-api.onrender.com\"")
         buildConfigField("String", "BRAIN_SUPABASE_URL", "\"https://xmjeojacpqulfrfyhvxm.supabase.co\"")
         buildConfigField("String", "BRAIN_SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_YJihlliuQFqx-H-dTsXxWg_J9eHkHZm\"")

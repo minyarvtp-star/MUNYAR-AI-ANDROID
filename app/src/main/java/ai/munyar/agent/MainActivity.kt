@@ -177,7 +177,7 @@ private fun MunyarVoiceApp() {
                 .putExtra(ScreenVisionService.EXTRA_RESULT_DATA, data)
             ContextCompat.startForegroundService(context, captureIntent)
             screenVisionActive = true
-            voiceStatus = "رؤية الشاشة مفعّلة؛ تتم معالجة اللقطات محلياً."
+            voiceStatus = "مشاركة الشاشة مفعّلة؛ قد تُرسل اللقطات المؤقتة إلى Gemini لتحليلها. يمكنك إيقافها في أي وقت."
         } else {
             screenVisionActive = false
             voiceStatus = "لم تتم الموافقة على مشاركة الشاشة."
@@ -251,6 +251,7 @@ private fun MunyarVoiceApp() {
             screenVisionActive = false
             voiceStatus = "جارٍ إيقاف رؤية الشاشة."
         } else {
+            voiceStatus = "قبل المتابعة: سيُشارك MUNYAR لقطات مؤقتة من الشاشة مع Gemini لفهم التطبيق. لا تفتح معلومات خاصة أثناء المشاركة، ويمكنك إيقافها متى شئت."
             val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
         }

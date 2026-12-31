@@ -35,14 +35,21 @@ This development phase adds:
 
 Current actions remain deliberately limited to opening supported apps, web search, and Android Settings. This release does not automate arbitrary taps, read other apps' screens, send messages, publish content, make purchases, or alter accounts.
 
-## Phone agent capabilities
+## Phone agent capabilities (0.21.0)
 
-The voice agent can request a constrained set of native Android actions:
-- Open supported installed apps (Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, Maps).
-- Open a web search in the default browser.
-- Open Android Settings.
+The user may explicitly enable the Android Accessibility Service to let MUNYAR inspect the active app's exposed accessibility tree and interact with visible controls. Supported primitives include:
+- Discover and open launcher-visible installed apps by their displayed name.
+- Inspect visible text, accessibility labels, resource IDs, and approximate element positions.
+- Click a unique visible text target or accessibility resource ID; use coordinate gestures only after user confirmation.
+- Scroll, go back, return home, and enter text into a safe focused editable field.
+- Clear or select all text in a safe focused field, and request the focused editor's IME action (Search/Enter/Done/Next/Go/Send) on Android 11+.
+- Inspect optional, user-consented screen frames; secure/protected windows remain unavailable.
 
-Actions are executed locally by the Android app through explicit Intents. Unknown actions and unsupported apps are rejected. This phase does not use AccessibilityService, arbitrary screen tapping, screen scraping, text injection, or silent message/post/purchase actions. See [Phone Agent Architecture](docs/PHONE_AGENT_ARCHITECTURE.md).
+The field-editing actions reject password fields, unknown editable fields, financial-package screens, and screens matching sensitive-content rules. Coordinate gestures are not eligible for automatic execution because their target cannot be semantically classified. These safeguards are conservative heuristics, not a guarantee that every financial app or sensitive flow can be identified.
+
+Important limits: the current live task schema still prepares one action at a time. A generic multi-step in-app search workflow, reliable wait/retry/state recovery, complete clipboard support, and universal app compatibility are not yet implemented. Apps that expose no useful accessibility nodes, use custom-rendered canvases, or mark windows secure may not be controllable. The service must be enabled by the user in Android Settings.
+
+See [Phone Agent Architecture](docs/PHONE_AGENT_ARCHITECTURE.md).
 
 ## Shared knowledge
 

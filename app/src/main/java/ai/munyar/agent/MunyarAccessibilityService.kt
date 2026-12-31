@@ -489,6 +489,67 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+    /**
+     * Bounded in-app text search: inspect the current accessibility tree, scroll one
+     * visible container at a time, and re-check after each layout update. It never taps.
+     * Ambiguous matches are rejected so the planner can inspect and disambiguate.
+     */
+    fun scrollUntilText(raw: String, maxScrolls: Int = 6): Boolean {
+        val target = raw.trim().take(100)
+        val wanted = ScreenTargetResolver.normalize(target)
+        if (wanted.length < 2 || isRiskyActionLabel(target)) return false
+        val limit = maxScrolls.coerceIn(0, 8)
+
+        for (pass in 0..limit) {
+            val root = rootInActiveWindow ?: return false
+            val matchState = try {
+                if (!isAllowedRoot(root)) return false
+                val matches = runCatching { root.findAccessibilityNodeInfosByText(target).orEmpty() }
+                    .getOrDefault(emptyList())
+                try {
+                    val usable = matches.filter { node ->
+                        if (!node.isVisibleToUser || node.isPassword) return@filter false
+                        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                            .joinToString(" ").trim()
+                        label.isNotBlank() && !isRiskyActionLabel(label)
+                    }
+                    val exact = usable.filter { node ->
+                        ScreenTargetResolver.normalize(
+                            listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ")
+                        ) == wanted
+                    }
+                    when {
+                        exact.size == 1 -> 1
+                        exact.size > 1 -> -1
+                        else -> {
+                            val partial = usable.filter { node ->
+                                val label = ScreenTargetResolver.normalize(
+                                    listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ")
+                                )
+                                label.contains(wanted) || wanted.contains(label)
+                            }
+                            when (partial.size) { 1 -> 1; 0 -> 0; else -> -1 }
+                        }
+                    }
+                } finally {
+                    matches.forEach { runCatching { it.recycle() } }
+                }
+            } finally { root.recycle() }
+
+            if (matchState == 1) return true
+            if (matchState == -1 || pass == limit) return false
+
+            val scrollRoot = rootInActiveWindow ?: return false
+            val moved = try {
+                if (!isAllowedRoot(scrollRoot)) return false
+                scrollFirstAvailable(scrollRoot, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, 0)
+            } finally { scrollRoot.recycle() }
+            if (!moved) return false
+            android.os.SystemClock.sleep(240L)
+        }
+        return false
+    }
+
     /** Final transaction/commit controls only; ordinary banking navigation remains available. */
     private fun isPurchasePaymentMarker(value: String): Boolean {
         val text = value.lowercase()

@@ -35,6 +35,10 @@ class MunyarAccessibilityService : AccessibilityService() {
 
     private fun renderTaskIndicator(message: String) {
         val safe = message.trim().take(90)
+        indicatorHandler.post { renderTaskIndicatorOnMain(safe) }
+    }
+
+    private fun renderTaskIndicatorOnMain(safe: String) {
         if (safe.isBlank()) { hideTaskIndicator(); return }
         val label = indicator ?: TextView(this).also { view ->
             view.setTextColor(Color.WHITE)
@@ -58,7 +62,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             indicator = view
             view
         }
-        label.text = "➤  MUNYAR يعمل الآن\\n$safe"
+        label.text = "➤  MUNYAR يعمل الآن\n$safe"
         indicatorHide?.let(indicatorHandler::removeCallbacks)
         val hide = Runnable { hideTaskIndicator() }
         indicatorHide = hide

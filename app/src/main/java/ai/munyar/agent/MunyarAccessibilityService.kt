@@ -239,12 +239,32 @@ class MunyarAccessibilityService : AccessibilityService() {
                 if (candidates.size != 1) return false
                 val node = candidates.single()
                 val bounds = android.graphics.Rect(); node.getBoundsInScreen(bounds)
-                showPointerOnMain(bounds.centerX(), bounds.centerY(), PointerPhase.TAP)
-                if (node.isClickable) node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                else {
-                    val parent = node.parent ?: return false
-                    try { parent.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
-                    finally { parent.recycle() }
+                if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+                // Prefer semantic Android click actions. If a custom icon exposes no working
+                // click action, fall back to a real coordinate gesture at its visible bounds.
+                val clicked = if (node.isClickable) {
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } else {
+                    var ancestor = node.parent
+                    var handled = false
+                    var depth = 0
+                    while (ancestor != null && depth++ < 6 && !handled) {
+                        handled = ancestor.isVisibleToUser && ancestor.isEnabled && ancestor.isClickable &&
+                            ancestor.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        val parent = ancestor.parent
+                        ancestor.recycle()
+                        ancestor = parent
+                    }
+                    ancestor?.recycle()
+                    handled
+                }
+                if (clicked) {
+                    showPointerOnMain(bounds.centerX(), bounds.centerY(), PointerPhase.TAP)
+                    true
+                } else {
+                    val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
+                    val height = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+                    tapAt(bounds.centerX() / width, bounds.centerY() / height)
                 }
             } finally { matches.forEach { it.recycle() } }
         } finally { root.recycle() }

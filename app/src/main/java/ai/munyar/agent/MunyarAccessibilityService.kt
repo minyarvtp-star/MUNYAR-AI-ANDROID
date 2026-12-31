@@ -349,7 +349,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
-    /** Submit the focused field's IME action (Search, Go, Done, etc.) when exposed by Android. */
+    /** Submit a search-like focused field only; never invoke a generic Enter/Send action. */
     fun pressImeAction(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         val root = rootInActiveWindow ?: return false
@@ -358,8 +358,12 @@ class MunyarAccessibilityService : AccessibilityService() {
                 containsSensitiveContent(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
+                val metadata = listOfNotNull(focused.viewIdResourceName, focused.hintText?.toString(),
+                    focused.contentDescription?.toString(), focused.text?.toString()).joinToString(" ").lowercase()
+                val searchField = listOf("search", "query", "url", "address", "بحث", "استعلام", "رابط", "عنوان")
+                    .any(metadata::contains)
                 focused.isVisibleToUser && focused.isEditable && !focused.isPassword &&
-                    hasSafeFieldMetadata(focused) &&
+                    hasSafeFieldMetadata(focused) && searchField &&
                     focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
             } finally { focused.recycle() }
         } finally { root.recycle() }

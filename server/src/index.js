@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare one Android action. Execute ordinary actions directly in response to the user request; user confirmation is required only before completing a purchase, payment, or money transfer. Inspect the visible screen first and use its live spatial map to select targets. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare a validated Android task plan of 1–12 sequential actions. Execute ordinary actions directly in response to the user request; user confirmation is required only before completing a purchase, payment, or money transfer. Inspect the visible screen before choosing targets, then execute the sequence in order, waiting for each action and verifying the resulting screen before continuing. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -304,7 +304,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                     steps: {
                       type: "ARRAY",
                       minItems: 1,
-                      maxItems: 1,
+                      maxItems: 12,
                       items: {
                         type: "OBJECT",
                         properties: {

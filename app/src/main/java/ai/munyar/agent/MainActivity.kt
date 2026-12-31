@@ -242,7 +242,9 @@ private fun MunyarVoiceApp() {
         } else {
             val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
-            if (bluetoothEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Request Bluetooth visibility once with the first voice-session permissions.
+            // This enables automatic headset detection without asking the user to tap a route button.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 permissions += Manifest.permission.BLUETOOTH_CONNECT
             }
             val missing = permissions.filter {

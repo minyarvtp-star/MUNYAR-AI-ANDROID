@@ -105,8 +105,10 @@ class VoiceForegroundService : Service() {
         created.setAssistantVolume(volume)
         if (bluetooth) {
             if (!created.setBluetoothRoute()) created.setSpeakerEnabled(speaker)
-        } else {
-            created.setSpeakerEnabled(speaker)
+        } else if (!speaker) {
+            // Do not force the speaker on startup: AudioRouteController may already
+            // have detected and selected a connected Bluetooth headset automatically.
+            created.setSpeakerEnabled(false)
         }
         created.connect()
     }

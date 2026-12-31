@@ -55,6 +55,8 @@ class LiveVoiceSession(
             bluetoothEnabled = false
             speakerEnabled = false
         }
+        recorder?.let(::configureAudioEffects)
+        applyAssistantVolume()
         postStatus(route)
         main.post { if (running.get()) onRouteChanged(route) }
     }
@@ -76,12 +78,14 @@ class LiveVoiceSession(
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
+    private val audioEffectsLock = Any()
     @Volatile private var echoCancellationActive = false
     @Volatile private var speakerEnabled = true
     @Volatile private var bluetoothEnabled = false
     @Volatile private var microphoneMuted = false
     private val firstOutputChunkReceived = AtomicBoolean(false)
     private val firstOutputPcmPlayed = AtomicBoolean(false)
+    @Volatile private var requestedAssistantVolume = 0.55f
     @Volatile private var assistantVolume = 0.55f
     private var outputRmsEnvelope = 0.12
 
@@ -101,8 +105,8 @@ class LiveVoiceSession(
         if (selected) {
             speakerEnabled = enabled
             bluetoothEnabled = false
-            if (enabled) assistantVolume = assistantVolume.coerceAtMost(0.52f)
-            runCatching { player?.setVolume(assistantVolume) }
+            recorder?.let(::configureAudioEffects)
+            applyAssistantVolume()
         } else postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
     }
 
@@ -110,6 +114,9 @@ class LiveVoiceSession(
         val selected = routeController.selectBluetooth()
         if (selected) {
             bluetoothEnabled = true
+            speakerEnabled = false
+            recorder?.let(::configureAudioEffects)
+            applyAssistantVolume()
         } else {
             postStatus("لم يتم العثور على سماعة Bluetooth متوافقة أو تعذر تفعيلها.")
         }
@@ -117,8 +124,40 @@ class LiveVoiceSession(
     }
 
     fun setAssistantVolume(volume: Float) {
-        assistantVolume = volume.coerceIn(0.15f, 1.0f)
+        requestedAssistantVolume = volume.coerceIn(0.15f, 1.0f)
+        applyAssistantVolume()
+    }
+
+    private fun applyAssistantVolume() {
+        val routeLimit = if (speakerEnabled) {
+            if (echoCancellationActive) 0.52f else 0.42f
+        } else 1.0f
+        assistantVolume = requestedAssistantVolume.coerceAtMost(routeLimit)
         runCatching { player?.setVolume(assistantVolume) }
+    }
+
+    /** Rebuild route-sensitive audio effects after speaker/earpiece/Bluetooth changes. */
+    private fun configureAudioEffects(record: AudioRecord) {
+        synchronized(audioEffectsLock) {
+            runCatching { echoCanceler?.release() }
+            runCatching { noiseSuppressor?.release() }
+            runCatching { automaticGainControl?.release() }
+            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching {
+                AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            echoCancellationActive = echoCanceler?.enabled == true
+            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching {
+                NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            // AGC is disabled on the built-in speaker to avoid lifting residual echo.
+            automaticGainControl = if (!speakerEnabled && AutomaticGainControl.isAvailable()) runCatching {
+                AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            if (speakerEnabled && !echoCancellationActive) {
+                postStatus("تنبيه صوتي: إلغاء الصدى غير متاح؛ خُفّض مستوى مكبر الصوت لتقليل رجوع الصوت.")
+            }
+            applyAssistantVolume()
+        }
     }
 
     /** App-local microphone mute: keeps the live stream clock stable while sending silence. */
@@ -516,22 +555,7 @@ class LiveVoiceSession(
                 speakerEnabled -> routeController.selectSpeaker()
                 else -> routeController.selectEarpiece()
             }
-            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching {
-                AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
-            }.getOrNull() else null
-            echoCancellationActive = echoCanceler?.enabled == true
-            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching {
-                NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
-            }.getOrNull() else null
-            // AGC can raise residual loudspeaker echo on devices with weak AEC.
-            // Keep it off on speakerphone; retain it for the private earpiece route.
-            automaticGainControl = if (!speakerEnabled && AutomaticGainControl.isAvailable()) runCatching {
-                AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true }
-            }.getOrNull() else null
-            if (speakerEnabled && !echoCancellationActive) {
-                assistantVolume = assistantVolume.coerceAtMost(0.42f)
-                postStatus("تنبيه صوتي: إلغاء الصدى غير متاح من الجهاز؛ خُفّض مستوى مكبر الصوت لتقليل رجوع الصوت إلى الميكروفون.")
-            }
+            configureAudioEffects(record)
             track.play()
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -657,13 +681,15 @@ class LiveVoiceSession(
     private fun releaseAudio() {
         runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
         runCatching { recorder?.release() }
-        runCatching { echoCanceler?.release() }
-        runCatching { noiseSuppressor?.release() }
-        runCatching { automaticGainControl?.release() }
-        echoCanceler = null
-        noiseSuppressor = null
-        automaticGainControl = null
-        echoCancellationActive = false
+        synchronized(audioEffectsLock) {
+            runCatching { echoCanceler?.release() }
+            runCatching { noiseSuppressor?.release() }
+            runCatching { automaticGainControl?.release() }
+            echoCanceler = null
+            noiseSuppressor = null
+            automaticGainControl = null
+            echoCancellationActive = false
+        }
         runCatching { player?.pause(); player?.flush(); player?.release() }
         routeController.close()
         recorder = null

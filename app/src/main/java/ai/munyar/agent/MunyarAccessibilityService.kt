@@ -230,10 +230,33 @@ class MunyarAccessibilityService : AccessibilityService() {
 
     fun isCurrentScreenSafe(): Boolean {
         val root = rootInActiveWindow ?: return false
+        return try { isAllowedRoot(root) } finally { root.recycle() }
+    }
+
+    /** Blocks model-bound screen frames when the visible UI exposes payment or secret fields. */
+    fun isSafeForVisualStreaming(): Boolean {
+        val root = rootInActiveWindow ?: return false
         return try {
-            // Payment labels elsewhere on a screen must not disable unrelated controls.
-            isAllowedRoot(root)
+            isAllowedRoot(root) && !containsSensitiveVisualContent(root, 0)
         } finally { root.recycle() }
+    }
+
+    private fun containsSensitiveVisualContent(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 18 || !node.isVisibleToUser) return false
+        if (node.isPassword) return true
+        val metadata = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+            node.hintText?.toString(), node.viewIdResourceName).joinToString(" ")
+        val secretMarkers = listOf("password", "passcode", "one-time", "verification code",
+            "security code", "otp", "cvv", "cvc", "كلمة المرور", "الرقم السري",
+            "رمز التحقق", "رمز التأكيد", "رمز لمرة واحدة", "رمز otp")
+        if (isPurchasePaymentMarker(metadata) || secretMarkers.any(metadata.lowercase()::contains)) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = try { containsSensitiveVisualContent(child, depth + 1) }
+                finally { child.recycle() }
+            if (found) return true
+        }
+        return false
     }
 
     fun visibleSummary(): String {
@@ -612,6 +635,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun hideTaskIndicator() { serviceRef.get()?.hideTaskIndicator() }
         fun isEnabled(): Boolean = serviceRef.get() != null
         fun isCurrentScreenSafe(): Boolean = serviceRef.get()?.isCurrentScreenSafe() == true
+        fun isSafeForVisualStreaming(): Boolean = serviceRef.get()?.isSafeForVisualStreaming() == true
         fun inspect(): String? = serviceRef.get()?.let { it.captureScreenMap().ifBlank { it.visibleSummary() } }
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true

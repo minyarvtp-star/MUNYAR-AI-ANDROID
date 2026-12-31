@@ -45,13 +45,14 @@ class LiveVoiceSession(
     private val main = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
     private val routeController = AudioRouteController(context) { route ->
-        if (route.contains("Bluetooth", ignoreCase = true)) {
+        if ((route.startsWith("المخرج النشط:") && route.contains("Bluetooth", ignoreCase = true)) ||
+            route.startsWith("تم تأكيد اتصال سماعة Bluetooth")) {
             bluetoothEnabled = true
             speakerEnabled = false
-        } else if (route.contains("مكبر الهاتف")) {
+        } else if (route.startsWith("المخرج النشط:") && route.contains("مكبر الهاتف")) {
             bluetoothEnabled = false
             speakerEnabled = true
-        } else if (route.contains("سماعة الأذن")) {
+        } else if (route.startsWith("المخرج النشط:") && route.contains("سماعة الأذن")) {
             bluetoothEnabled = false
             speakerEnabled = false
         }

@@ -596,7 +596,8 @@ class MunyarAccessibilityService : AccessibilityService() {
                     screenWidth, screenHeight, node.isClickable, node.isEditable,
                     enabled = node.isEnabled, focused = node.isFocused,
                     selected = node.isSelected, scrollable = node.isScrollable,
-                    className = node.className?.toString().orEmpty()))
+                    className = node.className?.toString().orEmpty())
+                    .put("som_id", out.length() + 1))
             }
         }
         for (i in 0 until node.childCount) {

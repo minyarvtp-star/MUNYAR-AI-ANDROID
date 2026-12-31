@@ -200,6 +200,11 @@ class ScreenVisionService : Service() {
                         frameProcessing.set(false)
                     }
                 }
+                .addOnFailureListener {
+                    frame.recycle()
+                    frameProcessing.set(false)
+                    sendStatus("تعذرت قراءة لقطة الشاشة؛ ستستمر المحاولة في اللقطة التالية.")
+                }
         } catch (_: Exception) {
             frame.recycle()
             frameProcessing.set(false)

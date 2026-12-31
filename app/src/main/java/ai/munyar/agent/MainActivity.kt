@@ -100,6 +100,7 @@ private fun MunyarVoiceApp() {
                     VoiceForegroundService.EVENT_STOPPED -> {
                         voiceStatus = value
                         voiceActive = false
+                        screenVisionActive = false
                         inputLevel = 0f
                     }
                     VoiceForegroundService.EVENT_PLAN -> {

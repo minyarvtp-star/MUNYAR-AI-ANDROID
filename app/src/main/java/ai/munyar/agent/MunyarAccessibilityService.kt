@@ -427,7 +427,9 @@ class MunyarAccessibilityService : AccessibilityService() {
                 val id = if (resourceId.isNotBlank()) " [id:$resourceId]" else ""
                 val bounds = android.graphics.Rect()
                 node.getBoundsInScreen(bounds)
-                val position = if (!bounds.isEmpty) " [الموضع:${bounds.centerX()},${bounds.centerY()}]" else ""
+                val screenWidth = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
+                val screenHeight = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+                val position = if (!bounds.isEmpty) " [النسبة:${bounds.centerX() / screenWidth},${bounds.centerY() / screenHeight}]" else ""
                 out += "$role: $displayLabel$id$position"
             }
         }

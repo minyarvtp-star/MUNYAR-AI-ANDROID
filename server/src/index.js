@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare exactly one safe Android action at a time. Low-risk actions execute automatically after local validation; stop rather than guess when the screen is sensitive or ambiguous. For app control, inspect the visible screen first, then choose one visible safe action. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, press_ime_action, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare exactly one safe Android action at a time. Low-risk actions execute automatically after local validation; stop rather than guess when the screen is sensitive or ambiguous. For app control, inspect the visible screen first, then choose one visible safe action. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, scroll_visible_screen, press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {

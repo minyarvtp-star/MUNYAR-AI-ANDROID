@@ -112,9 +112,9 @@ object ScreenMapStore {
             val badgeWidth = text.measureText(number) + 18f
             val badgeHeight = text.textSize + 12f
             val badgeTop = (top - badgeHeight).coerceAtLeast(0f)
-            val badgeLeft = left.coerceAtMost((bitmap.width - badgeWidth).coerceAtLeast(0f))
-            val badge = RectF(badgeLeft, badgeTop, (badgeLeft + badgeWidth).coerceAtMost(bitmap.width),
-                (badgeTop + badgeHeight).coerceAtMost(bitmap.height))
+            val badgeLeft = left.coerceAtMost((bitmap.width.toFloat() - badgeWidth).coerceAtLeast(0f))
+            val badge = RectF(badgeLeft, badgeTop, (badgeLeft + badgeWidth).coerceAtMost(bitmap.width.toFloat()),
+                (badgeTop + badgeHeight).coerceAtMost(bitmap.height.toFloat()))
             canvas.drawRoundRect(badge, 7f, 7f, fill)
             canvas.drawText(number, badge.left + 9f, badge.bottom - 7f, text)
             count++

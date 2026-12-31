@@ -44,7 +44,7 @@ prompt = PROMPT_ADAPTER.read_text(encoding="utf-8")
 prompt = replace_once(
     prompt,
     'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode)',
-    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode) + "\\n\\n" + MUNYAR_IDENTITY',
+    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode) + "\n\n" + MUNYAR_IDENTITY',
     "MUNYAR turn-based provider identity",
 )
 prompt = replace_once(
@@ -67,7 +67,7 @@ live = replace_once(
     live,
     '): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode)',
     '''): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode) +
-        "\\n\\n" + MUNYAR_IDENTITY
+        "\n\n" + MUNYAR_IDENTITY
 
     private const val MUNYAR_IDENTITY = """
         ASSISTANT IDENTITY:
@@ -301,6 +301,7 @@ MAIN.write_text(main, encoding="utf-8")
 # Material 3 DayNight widgets (dialogs, switches, text fields) also follow system appearance.
 styles = STYLES.read_text(encoding="utf-8")
 styles = styles.replace("Theme.Material3.Light.NoActionBar", "Theme.Material3.DayNight.NoActionBar")
+styles = styles.replace("Theme.Material3.Light.Dialog", "Theme.Material3.DayNight.Dialog")
 styles = styles.replace("<item name=\"colorPrimary\">#218DFA</item>", "<item name=\"colorPrimary\">#F28C28</item>")
 styles = styles.replace("<item name=\"colorSecondary\">#0D9488</item>", "<item name=\"colorSecondary\">#C96A10</item>")
 styles = styles.replace("<item name=\"colorSurface\">#EFF7FE</item>", "<item name=\"colorSurface\">#FFF8F1</item>")
@@ -317,8 +318,8 @@ LAUNCHER_BG = APP / "res" / "drawable" / "ic_launcher_background_sky.xml"
 launcher = LAUNCHER_BG.read_text(encoding="utf-8")
 launcher = replace_once(
     launcher,
-    '<gradient\\n        android:angle="270"\\n        android:startColor="#218DFA"\\n        android:centerColor="#45B0F8"\\n        android:endColor="#C5EAFC"',
-    '<gradient\\n        android:angle="270"\\n        android:startColor="#17120D"\\n        android:centerColor="#3A2517"\\n        android:endColor="#F28C28"',
+    '<gradient\n        android:angle="270"\n        android:startColor="#218DFA"\n        android:centerColor="#45B0F8"\n        android:endColor="#C5EAFC"',
+    '<gradient\n        android:angle="270"\n        android:startColor="#17120D"\n        android:centerColor="#3A2517"\n        android:endColor="#F28C28"',
     "MUNYAR launcher background",
 )
 LAUNCHER_BG.write_text(launcher, encoding="utf-8")
@@ -363,6 +364,7 @@ checks = {
     "glass card surfaces": "setDither(true)" in THEME.read_text(encoding="utf-8"),
     "glass field surfaces": "fillColor: Int = DivePalette.FIELD_FILL" in THEME.read_text(encoding="utf-8"),
     "MUNYAR launcher background": 'android:startColor="#17120D"' in LAUNCHER_BG.read_text(encoding="utf-8"),
+    "DayNight dialog widgets": "Theme.Material3.DayNight.Dialog" in STYLES.read_text(encoding="utf-8"),
     "dark canvas": "private val dark: Boolean = false" in THEME.read_text(encoding="utf-8"),
     "adaptive activity palette": "private val isDarkTheme" in MAIN.read_text(encoding="utf-8"),
     "DayNight resource": NIGHT_STYLES.is_file(),

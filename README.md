@@ -87,3 +87,12 @@ MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved na
 
 
 <!-- CI rerun after Kotlin duplicate-declaration fix. -->
+
+
+## MUNYAR BRAIN 0.25.0 — PhoneDive-inspired migration increment
+
+- Reviewed PhoneDive's Kotlin/Android architecture: AccessibilityService-based control, semantic screen observations, target freshness checks, command execution, live voice adapters, and local instant commands.
+- Added a conservative Arabic-aware target resolver: unique exact matches are preferred, unique partial matches may be used, and ambiguous targets are rejected.
+- Added deterministic unit tests for Arabic normalization and ambiguity handling.
+- Kept the existing MUNYAR voice gateway, safety gates, and native Android architecture. This is an incremental migration, not a claim of full PhoneDive feature parity.
+- See [PhoneDive migration review](docs/PHONE_DIVE_MIGRATION.md).

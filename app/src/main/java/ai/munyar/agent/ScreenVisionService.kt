@@ -24,6 +24,7 @@ import androidx.core.app.NotificationCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.arabic.ArabicTextRecognizerOptions
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -39,7 +40,8 @@ class ScreenVisionService : Service() {
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var workerHandler: Handler? = null
-    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val latinRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val arabicRecognizer by lazy { TextRecognition.getClient(ArabicTextRecognizerOptions.Builder().build()) }
     private val lastFrameAt = AtomicLong(0L)
     private val frameProcessing = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -158,23 +160,35 @@ class ScreenVisionService : Service() {
         val frame = bitmap ?: return
         if (!frameProcessing.compareAndSet(false, true)) { frame.recycle(); return }
         try {
-            recognizer.process(InputImage.fromBitmap(frame, 0))
-                .addOnSuccessListener { result ->
-                    val lines = result.text.lineSequence().map { it.trim() }.filter { it.length >= 2 }.take(MAX_LINES).toList()
-                    val text = lines.joinToString("\n").take(MAX_CHARS)
-                    val purchaseFlow = containsPurchasePaymentMarker(text)
-                    val secretScreen = containsSecretInputMarker(text)
-                    val accessibilityMap = MunyarAccessibilityService.inspect().orEmpty()
-                    if (purchaseFlow) {
-                        latestSummary.set("")
-                        ScreenMapStore.clear(this)
-                        sendStatus("تم إيقاف الرؤية والتنفيذ لهذه الشاشة لأنها تتضمن شراءً أو دفعاً.")
-                    } else {
-                        val visual = org.json.JSONArray()
-                        if (!secretScreen) {
-                            result.textBlocks.forEach { block ->
-                                block.lines.forEach lineLoop@ { line ->
-                                    val box = line.boundingBox ?: return@lineLoop
+            val input = InputImage.fromBitmap(frame, 0)
+            val latinTask = latinRecognizer.process(input)
+            val arabicTask = arabicRecognizer.process(input)
+            com.google.android.gms.tasks.Tasks.whenAllComplete(latinTask, arabicTask)
+                .addOnCompleteListener {
+                    try {
+                        val results = listOfNotNull(
+                            runCatching { if (latinTask.isSuccessful) latinTask.result else null }.getOrNull(),
+                            runCatching { if (arabicTask.isSuccessful) arabicTask.result else null }.getOrNull()
+                        )
+                        if (results.isEmpty()) {
+                            sendStatus("مشاركة الشاشة تعمل؛ تعذرت قراءة النص في هذه اللقطة.")
+                            return@addOnCompleteListener
+                        }
+                        val allLines = results.flatMap { it.textBlocks.flatMap { block -> block.lines } }
+                            .distinctBy { it.text.trim().lowercase() + ":" + (it.boundingBox?.centerY() ?: -1) }
+                        val text = allLines.map { it.text.trim() }.filter { it.length >= 2 }
+                            .distinct().take(MAX_LINES).joinToString("\n").take(MAX_CHARS)
+                        val purchaseFlow = containsPurchasePaymentMarker(text)
+                        val secretScreen = containsSecretInputMarker(text)
+                        if (purchaseFlow) {
+                            latestSummary.set("")
+                            ScreenMapStore.clear(this)
+                            sendStatus("تم إيقاف الرؤية والتنفيذ لهذه الشاشة لأنها تتضمن شراءً أو دفعاً.")
+                        } else {
+                            val visual = org.json.JSONArray()
+                            if (!secretScreen) {
+                                allLines.forEach { line ->
+                                    val box = line.boundingBox ?: return@forEach
                                     val label = line.text.trim()
                                     if (label.isNotBlank() && visual.length() < 260) {
                                         visual.put(org.json.JSONObject()
@@ -187,19 +201,18 @@ class ScreenVisionService : Service() {
                                     }
                                 }
                             }
+                            ScreenMapStore.updateVisual(this, visual)
+                            latestSummary.set(if (secretScreen) "" else text)
+                            if (!secretScreen && MunyarAccessibilityService.isCurrentScreenSafe()) streamFrame(frame)
+                            sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة بالعربية والإنجليزية.")
                         }
-                        ScreenMapStore.updateVisual(this, visual)
-                        latestSummary.set(if (secretScreen) "" else text)
-                        // Password/OTP text is never sent to the model or persisted in the spatial map.
-                        if (!secretScreen && MunyarAccessibilityService.isCurrentScreenSafe()) streamFrame(frame)
-                        sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة والعناصر المرئية.")
+                    } catch (_: Exception) {
+                        sendStatus("تعذرت معالجة نص الشاشة في هذه اللقطة.")
+                    } finally {
+                        frame.recycle()
+                        frameProcessing.set(false)
                     }
                 }
-                .addOnFailureListener {
-                    // Deliberately do not log OCR input, output, or exception details.
-                    sendStatus("مشاركة الشاشة تعمل؛ تعذرت قراءة النص في هذه اللقطة.")
-                }
-                .addOnCompleteListener { frame.recycle(); frameProcessing.set(false) }
         } catch (_: Exception) {
             frame.recycle()
             frameProcessing.set(false)

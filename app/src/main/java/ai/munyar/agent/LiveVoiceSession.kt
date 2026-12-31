@@ -61,6 +61,7 @@ class LiveVoiceSession(
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
+    @Volatile private var echoCancellationActive = false
     @Volatile private var speakerEnabled = true
     @Volatile private var bluetoothEnabled = false
     private val firstOutputChunkReceived = AtomicBoolean(false)
@@ -84,7 +85,7 @@ class LiveVoiceSession(
         if (selected) {
             speakerEnabled = enabled
             bluetoothEnabled = false
-            if (enabled) assistantVolume = assistantVolume.coerceAtMost(0.58f)
+            if (enabled) assistantVolume = assistantVolume.coerceAtMost(0.52f)
             runCatching { player?.setVolume(assistantVolume) }
         } else postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
     }
@@ -484,9 +485,22 @@ class LiveVoiceSession(
                 speakerEnabled -> routeController.selectSpeaker()
                 else -> routeController.selectEarpiece()
             }
-            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
-            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
-            automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching {
+                AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            echoCancellationActive = echoCanceler?.enabled == true
+            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching {
+                NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            // AGC can raise residual loudspeaker echo on devices with weak AEC.
+            // Keep it off on speakerphone; retain it for the private earpiece route.
+            automaticGainControl = if (!speakerEnabled && AutomaticGainControl.isAvailable()) runCatching {
+                AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            if (speakerEnabled && !echoCancellationActive) {
+                assistantVolume = assistantVolume.coerceAtMost(0.42f)
+                postStatus("تنبيه صوتي: إلغاء الصدى غير متاح من الجهاز؛ خُفّض مستوى مكبر الصوت لتقليل رجوع الصوت إلى الميكروفون.")
+            }
             track.play()
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {

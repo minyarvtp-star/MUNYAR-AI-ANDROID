@@ -55,6 +55,11 @@ class LiveVoiceSession(
         } else if (route.startsWith("المخرج النشط:") && route.contains("سماعة الأذن")) {
             bluetoothEnabled = false
             speakerEnabled = false
+        } else if (route.contains("Bluetooth", ignoreCase = true) &&
+            (route.contains("لم يؤكد") || route.contains("تعذر") || route.contains("انقطع") || route.contains("رفض Android"))) {
+            bluetoothEnabled = false
+            speakerEnabled = true
+            routeController.selectSpeaker()
         }
         recorder?.let(::configureAudioEffects)
         applyAssistantVolume()

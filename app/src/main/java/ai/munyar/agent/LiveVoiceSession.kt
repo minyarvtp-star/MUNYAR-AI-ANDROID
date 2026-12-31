@@ -168,7 +168,7 @@ class LiveVoiceSession(
         val toolCalls = root.optJSONObject("toolCall")?.optJSONArray("functionCalls")
         if (toolCalls != null && toolCalls.length() > 0) {
             // A plan request takes precedence over every other tool in the same provider event.
-            // This guarantees no step can execute before the user reviews and approves the plan.
+            // Payment and purchase screens are blocked by the accessibility executor; ordinary actions execute directly.
             val planCall = (0 until toolCalls.length()).mapNotNull { toolCalls.optJSONObject(it) }
                 .firstOrNull { it.optString("name") == "prepare_phone_task" }
             if (planCall != null) {
@@ -188,7 +188,7 @@ class LiveVoiceSession(
                     val goal = args.optString("goal").trim().take(240)
                     val rawSteps = args.optJSONArray("steps")
                     val actions = mutableListOf<PlannedPhoneAction>()
-                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() == 1) {
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..12) {
                         for (stepIndex in 0 until rawSteps.length()) {
                             val step = rawSteps.optJSONObject(stepIndex) ?: continue
                             val actionName = step.optString("action")
@@ -254,6 +254,12 @@ class LiveVoiceSession(
                                     actionArgs.put("text", step.optString("text"))
                                     "إدخال نص في الحقل المحدد"
                                 }
+                                "clear_focused_field" -> "مسح محتوى الحقل المحدد"
+                                "select_all_focused_text" -> "تحديد النص داخل الحقل"
+                                "press_ime_action" -> {
+                                    actionArgs.put("action", step.optString("ime_action", "enter"))
+                                    "تنفيذ أمر لوحة المفاتيح"
+                                }
                                 "scroll_visible_screen" -> {
                                     actionArgs.put("forward", step.optBoolean("forward", true))
                                     if (step.optBoolean("forward", true)) "تمرير الشاشة للأسفل" else "تمرير الشاشة للأعلى"
@@ -266,7 +272,7 @@ class LiveVoiceSession(
                         }
                     }
                     val ok = goal.isNotBlank() && rawSteps != null &&
-                        rawSteps.length() == 1 && actions.size == rawSteps.length()
+                        rawSteps.length() in 1..12 && actions.size == rawSteps.length()
                     if (ok) onTaskPlan(goal, actions)
                     val requiresConfirmation = actions.any { it.name !in AUTO_EXECUTE_ACTIONS }
                     val response = JSONObject()
@@ -621,8 +627,9 @@ class LiveVoiceSession(
     private val AUTO_EXECUTE_ACTIONS = setOf(
         "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
         "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
-        "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
-        "tap_screen", "long_press_screen", "swipe_screen"
+        "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field",
+        "clear_focused_field", "select_all_focused_text", "press_ime_action",
+        "scroll_visible_screen", "press_back", "go_home"
     )
 
     private fun postStatus(value: String) = main.post { onStatus(value) }

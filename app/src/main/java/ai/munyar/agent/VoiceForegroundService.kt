@@ -159,13 +159,12 @@ class VoiceForegroundService : Service() {
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
-                if (continueApprovedTask.get()) {
-                    session?.sendFollowUpText(
-                        "تم تنفيذ الخطوة الآمنة التالية: ${action.label}. افحص الشاشة الحالية الآن باستخدام prepare_phone_task مع inspect_visible_screen كخطوة واحدة، ثم قرر ما إذا كانت المهمة اكتملت أو توجد خطوة آمنة أخرى. لا تفترض النجاح دون فحص."
-                    )
-                    MunyarAccessibilityService.showTaskIndicator("أتحقق من نتيجة: ${action.label}")
-                    sendEvent(EVENT_STATUS, "تمت الخطوة؛ يجري فحص الشاشة للتحقق من النتيجة.")
-                    sendEvent(EVENT_PLAN, "")
+                // Continue the already validated sequence without asking the user again.
+                // A short settle window lets the target app render the next screen before
+                // the following action; explicit inspect steps still return fresh context.
+                try { Thread.sleep(450) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    cancelPlan.set(true)
                     return@execute
                 }
             }
@@ -259,7 +258,8 @@ class VoiceForegroundService : Service() {
         private val AUTO_EXECUTE_ACTIONS = setOf(
             "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
             "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
-            "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
+            "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action",
+            "scroll_visible_screen", "press_back", "go_home",
             "tap_screen", "long_press_screen", "swipe_screen"
         )
     }

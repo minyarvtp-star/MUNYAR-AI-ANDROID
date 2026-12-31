@@ -288,6 +288,49 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+    fun clickViewId(raw: String): Boolean {
+        val target = raw.trim().take(180)
+        if (target.length < 3 || isRiskyActionLabel(target)) return false
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val packageName = root.packageName?.toString().orEmpty()
+            if (!isAllowedRoot(root) || isFinancialPackage(packageName) || containsSensitiveContent(root, 0)) return false
+            val matches = runCatching { root.findAccessibilityNodeInfosByViewId(target) }.getOrNull().orEmpty()
+            try {
+                val candidates = matches.filter { node ->
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ")
+                    node.isVisibleToUser && node.isEnabled && !node.isPassword &&
+                        !isRiskyActionLabel(label) && !isRiskyActionLabel(node.viewIdResourceName.orEmpty())
+                }
+                if (candidates.size != 1) return false
+                val node = candidates.single()
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+                var clickable: AccessibilityNodeInfo? = node
+                var handled = false
+                var depth = 0
+                while (clickable != null && depth++ < 6 && !handled) {
+                    if (clickable.isVisibleToUser && clickable.isEnabled && clickable.isClickable) {
+                        handled = clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    }
+                    if (clickable !== node) clickable.recycle()
+                    clickable = if (handled) null else node.parent?.also { parent ->
+                        // Continue up the hierarchy without retaining stale node references.
+                    }
+                }
+                if (handled) {
+                    animatePointerToBlocking(bounds.centerX(), bounds.centerY())
+                    true
+                } else {
+                    val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
+                    val height = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+                    tapAt(bounds.centerX() / width, bounds.centerY() / height)
+                }
+            } finally { matches.forEach { it.recycle() } }
+        } finally { root.recycle() }
+    }
+
     fun setFocusedText(raw: String): Boolean {
         val value = raw.take(500)
         if (value.isBlank()) return false
@@ -411,6 +454,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun isCurrentScreenSafe(): Boolean = serviceRef.get()?.isCurrentScreenSafe() == true
         fun inspect(): String? = serviceRef.get()?.visibleSummary()
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
+        fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
         fun goHome(): Boolean = serviceRef.get()?.goHome() == true

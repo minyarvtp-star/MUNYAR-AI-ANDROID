@@ -254,6 +254,12 @@ class LiveVoiceSession(
                                     actionArgs.put("text", step.optString("text"))
                                     "إدخال نص في الحقل المحدد"
                                 }
+                                "clear_focused_field" -> "مسح محتوى الحقل المحدد"
+                                "select_all_focused_text" -> "تحديد النص داخل الحقل"
+                                "press_ime_action" -> {
+                                    actionArgs.put("action", step.optString("action", "enter"))
+                                    "تنفيذ أمر لوحة المفاتيح"
+                                }
                                 "scroll_visible_screen" -> {
                                     actionArgs.put("forward", step.optBoolean("forward", true))
                                     if (step.optBoolean("forward", true)) "تمرير الشاشة للأسفل" else "تمرير الشاشة للأعلى"
@@ -622,7 +628,7 @@ class LiveVoiceSession(
         "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
         "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
         "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
-        "tap_screen", "long_press_screen", "swipe_screen"
+        // Coordinate gestures require explicit user confirmation because their target cannot be classified.
     )
 
     private fun postStatus(value: String) = main.post { onStatus(value) }

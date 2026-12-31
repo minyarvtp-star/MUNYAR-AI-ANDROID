@@ -284,9 +284,20 @@ main = main.replace(
 for old, new in {
     "0x100C1E38": "0x1F17120D",
     "0x180C1E38": "0x1F17120D",
+    "0x260C1E38": "0x2617120D",
     "0x330C1E38": "0x3317120D",
     "0x45218DFA": "0x45C96A10",
+    "0x52218DFA": "0x52F28C28",
+    "0x1D218DFA": "0x1DF28C28",
+    "0x66218DFA": "0x66C96A10",
     "0x45D93F41": "0x45B84B3F",
+    "0x48D93F41": "0x48B84B3F",
+    "0x66D93F41": "0x66B84B3F",
+    "0x33D93F41": "0x33B84B3F",
+    "0xFF47607F.toInt()": "0xFF62564A.toInt()",
+    "0xFF2E425B.toInt()": "0xFF62564A.toInt()",
+    "0xFF334155.toInt()": "0xFF62564A.toInt()",
+    "0xEEFFFFFF.toInt()": "0xE8FFFFFF.toInt()",
 }.items():
     main = main.replace(old, new)
 

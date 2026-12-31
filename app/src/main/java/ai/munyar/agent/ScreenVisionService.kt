@@ -39,7 +39,7 @@ class ScreenVisionService : Service() {
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var workerHandler: Handler? = null
-    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val latinRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val lastFrameAt = AtomicLong(0L)
     private val frameProcessing = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -158,23 +158,29 @@ class ScreenVisionService : Service() {
         val frame = bitmap ?: return
         if (!frameProcessing.compareAndSet(false, true)) { frame.recycle(); return }
         try {
-            recognizer.process(InputImage.fromBitmap(frame, 0))
+            val input = InputImage.fromBitmap(frame, 0)
+            latinRecognizer.process(input)
                 .addOnSuccessListener { result ->
-                    val lines = result.text.lineSequence().map { it.trim() }.filter { it.length >= 2 }.take(MAX_LINES).toList()
-                    val text = lines.joinToString("\n").take(MAX_CHARS)
-                    val purchaseFlow = containsPurchasePaymentMarker(text)
-                    val secretScreen = containsSecretInputMarker(text)
-                    val accessibilityMap = MunyarAccessibilityService.inspect().orEmpty()
-                    if (purchaseFlow) {
-                        latestSummary.set("")
-                        ScreenMapStore.clear(this)
-                        sendStatus("تم إيقاف الرؤية والتنفيذ لهذه الشاشة لأنها تتضمن شراءً أو دفعاً.")
-                    } else {
-                        val visual = org.json.JSONArray()
-                        if (!secretScreen) {
-                            result.textBlocks.forEach { block ->
-                                block.lines.forEach lineLoop@ { line ->
-                                    val box = line.boundingBox ?: return@lineLoop
+                    try {
+                        val allLines = result.textBlocks.flatMap { block -> block.lines }
+                        val text = allLines.map { it.text.trim() }.filter { it.length >= 2 }
+                            .distinct().take(MAX_LINES).joinToString("\n").take(MAX_CHARS)
+                        val purchaseFlow = containsPurchasePaymentMarker(text)
+                        val secretScreen = containsSecretInputMarker(text)
+                        val accessibilitySafe = MunyarAccessibilityService.isSafeForVisualStreaming()
+                        if (purchaseFlow || secretScreen || !accessibilitySafe) {
+                            latestSummary.set("")
+                            ScreenMapStore.clear(this)
+                            sendStatus(
+                                if (purchaseFlow) "تم حجب مشاركة الشاشة لأنها تتضمن شراءً أو دفعاً."
+                                else if (secretScreen || !accessibilitySafe) "تم حجب مشاركة الشاشة لحماية بيانات حساسة أو حقول سرية."
+                                else "تم حجب مشاركة الشاشة."
+                            )
+                        } else {
+                            val visual = org.json.JSONArray()
+                            if (!secretScreen) {
+                                allLines.forEach { line ->
+                                    val box = line.boundingBox ?: return@forEach
                                     val label = line.text.trim()
                                     if (label.isNotBlank() && visual.length() < 260) {
                                         visual.put(org.json.JSONObject()
@@ -187,19 +193,23 @@ class ScreenVisionService : Service() {
                                     }
                                 }
                             }
+                            ScreenMapStore.updateVisual(this, visual)
+                            latestSummary.set(text)
+                            streamFrame(frame)
+                            sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة؛ OCR للنص اللاتيني وقراءة عناصر Android المتاحة.")
                         }
-                        ScreenMapStore.updateVisual(this, visual)
-                        latestSummary.set(if (secretScreen) "" else text)
-                        // Password/OTP text is never sent to the model or persisted in the spatial map.
-                        if (!secretScreen && MunyarAccessibilityService.isCurrentScreenSafe()) streamFrame(frame)
-                        sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة والعناصر المرئية.")
+                    } catch (_: Exception) {
+                        sendStatus("تعذرت معالجة نص الشاشة في هذه اللقطة.")
+                    } finally {
+                        frame.recycle()
+                        frameProcessing.set(false)
                     }
                 }
                 .addOnFailureListener {
-                    // Deliberately do not log OCR input, output, or exception details.
-                    sendStatus("مشاركة الشاشة تعمل؛ تعذرت قراءة النص في هذه اللقطة.")
+                    frame.recycle()
+                    frameProcessing.set(false)
+                    sendStatus("تعذرت قراءة لقطة الشاشة؛ ستستمر المحاولة في اللقطة التالية.")
                 }
-                .addOnCompleteListener { frame.recycle(); frameProcessing.set(false) }
         } catch (_: Exception) {
             frame.recycle()
             frameProcessing.set(false)
@@ -220,10 +230,15 @@ class ScreenVisionService : Service() {
 
     private fun containsPurchasePaymentMarker(value: String): Boolean {
         val normalized = value.lowercase()
-        return listOf("checkout", "purchase", "buy now", "place order", "confirm payment",
-            "make payment", "pay now", "send money", "transfer money", "شراء", "إتمام الشراء",
-            "الدفع", "ادفع الآن", "تأكيد الدفع", "إتمام الطلب", "تحويل الأموال", "تحويل الاموال",
-            "إرسال الأموال", "ارسال الاموال", "سحب الأموال", "شحن الرصيد")
+        // Guard the final commit/confirmation screen, not ordinary bank-app navigation.
+        return listOf("buy now", "place order", "complete order", "confirm payment",
+            "make payment", "pay now", "submit transfer", "confirm transfer",
+            "send money now", "authorize payment", "confirm withdrawal", "confirm top up",
+            "إتمام الشراء", "اتمام الشراء", "تأكيد الدفع", "تاكيد الدفع",
+            "إتمام الطلب", "اتمام الطلب", "تأكيد التحويل", "تاكيد التحويل",
+            "تنفيذ التحويل", "تأكيد السحب", "تاكيد السحب", "تأكيد الشحن",
+            "تاكيد الشحن", "اعتماد العملية", "تأكيد العملية", "تاكيد العملية",
+            "ادفع الآن", "دفع الآن", "تأكيد العملية المالية")
             .any(normalized::contains)
     }
 
@@ -284,7 +299,7 @@ class ScreenVisionService : Service() {
 
     override fun onDestroy() {
         stopCapture()
-        runCatching { recognizer.close() }
+        runCatching { latinRecognizer.close() }
         super.onDestroy()
     }
 
@@ -297,7 +312,7 @@ class ScreenVisionService : Service() {
         const val EXTRA_VALUE = "value"
         private const val CHANNEL_ID = "munyar_screen_capture"
         private const val NOTIFICATION_ID = 7412
-        private const val FRAME_INTERVAL_MS = 320L
+        private const val FRAME_INTERVAL_MS = 200L
         private const val MAX_LINES = 35
         private const val MAX_CHARS = 2600
         private const val MAX_FRAME_BYTES = 340_000

@@ -30,7 +30,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.SpeakerPhone
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
@@ -42,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +79,7 @@ private fun MunyarVoiceApp() {
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
     var bluetoothEnabled by remember { mutableStateOf(false) }
+    var microphoneMuted by remember { mutableStateOf(false) }
     var assistantVolume by remember { mutableFloatStateOf(0.55f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
@@ -97,7 +103,27 @@ private fun MunyarVoiceApp() {
                         inputLevel = 0f
                     }
                     VoiceForegroundService.EVENT_LEVEL -> inputLevel = value.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0f
+                    VoiceForegroundService.EVENT_ROUTE -> {
+                        when {
+                            value.contains("Bluetooth", ignoreCase = true) -> {
+                                bluetoothEnabled = true
+                                speakerEnabled = false
+                            }
+                            value.contains("مكبر الهاتف") -> {
+                                speakerEnabled = true
+                                bluetoothEnabled = false
+                            }
+                            value.contains("سماعة الأذن") -> {
+                                speakerEnabled = false
+                                bluetoothEnabled = false
+                            }
+                        }
+                    }
+                    VoiceForegroundService.EVENT_MIC_MUTE -> {
+                        microphoneMuted = value.equals("true", ignoreCase = true)
+                    }
                     VoiceForegroundService.EVENT_STOPPED -> {
+                        microphoneMuted = false
                         voiceStatus = value
                         voiceActive = false
                         screenVisionActive = false
@@ -133,6 +159,8 @@ private fun MunyarVoiceApp() {
             addAction(VoiceForegroundService.EVENT_STATUS)
             addAction(VoiceForegroundService.EVENT_ERROR)
             addAction(VoiceForegroundService.EVENT_LEVEL)
+            addAction(VoiceForegroundService.EVENT_ROUTE)
+            addAction(VoiceForegroundService.EVENT_MIC_MUTE)
             addAction(VoiceForegroundService.EVENT_STOPPED)
             addAction(VoiceForegroundService.EVENT_PLAN)
             addAction(VoiceForegroundService.EVENT_PLAN_PROGRESS)
@@ -214,7 +242,9 @@ private fun MunyarVoiceApp() {
         } else {
             val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
-            if (bluetoothEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Request Bluetooth visibility once with the first voice-session permissions.
+            // This enables automatic headset detection without asking the user to tap a route button.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 permissions += Manifest.permission.BLUETOOTH_CONNECT
             }
             val missing = permissions.filter {
@@ -309,6 +339,13 @@ private fun MunyarVoiceApp() {
                     .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled))
             },
             onBluetoothClick = { chooseBluetooth() },
+            microphoneMuted = microphoneMuted,
+            onMicMuteToggle = { muted ->
+                microphoneMuted = muted
+                context.startService(Intent(context, VoiceForegroundService::class.java)
+                    .setAction(VoiceForegroundService.ACTION_MIC_MUTE)
+                    .putExtra(VoiceForegroundService.EXTRA_MUTED, muted))
+            },
             screenVisionActive = screenVisionActive,
             onToggleScreenVision = { toggleScreenVision() },
             overlayEnabled = overlayEnabled,
@@ -336,6 +373,8 @@ private fun VoiceOnlyHome(
     bluetoothEnabled: Boolean,
     onSpeakerToggle: (Boolean) -> Unit,
     onBluetoothClick: () -> Unit,
+    microphoneMuted: Boolean,
+    onMicMuteToggle: (Boolean) -> Unit,
     screenVisionActive: Boolean,
     onToggleScreenVision: () -> Unit,
     overlayEnabled: Boolean,
@@ -475,17 +514,37 @@ private fun VoiceOnlyHome(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         RouteChoice(
-                            label = "مكبر الهاتف", selected = speakerEnabled,
+                            label = "السبيكر", icon = Icons.Default.SpeakerPhone, selected = speakerEnabled,
                             modifier = Modifier.weight(1f), onClick = { onSpeakerToggle(true) }
                         )
                         RouteChoice(
-                            label = "سماعة الأذن", selected = !speakerEnabled && !bluetoothEnabled,
+                            label = "السماعة", icon = Icons.Default.Headset, selected = !speakerEnabled && !bluetoothEnabled,
                             modifier = Modifier.weight(1f), onClick = { onSpeakerToggle(false) }
                         )
                         RouteChoice(
-                            label = "Bluetooth", selected = bluetoothEnabled,
+                            label = "Bluetooth", icon = Icons.Default.Bluetooth, selected = bluetoothEnabled,
                             modifier = Modifier.weight(1f), onClick = onBluetoothClick
                         )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { onMicMuteToggle(!microphoneMuted) },
+                        enabled = active,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (microphoneMuted) Color(0xFFFF9AA8) else Aqua
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, if (microphoneMuted) Color(0x88FF7187) else Aqua.copy(alpha = 0.35f)
+                        )
+                    ) {
+                        Icon(
+                            if (microphoneMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                            contentDescription = null, modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (microphoneMuted) "فتح كتم الميكروفون" else "كتم الميكروفون", fontSize = 12.sp)
                     }
                 }
             }
@@ -596,6 +655,7 @@ private fun VoiceOnlyHome(
 @Composable
 private fun RouteChoice(
     label: String,
+    icon: ImageVector,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -609,10 +669,16 @@ private fun RouteChoice(
             1.dp, if (selected) Aqua.copy(alpha = 0.65f) else Color(0x223D5B82)
         )
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = label, tint = if (selected) Aqua else Ice, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 label, color = if (selected) Aqua else Ice,
-                fontSize = 10.sp, fontWeight = FontWeight.SemiBold
+                fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
             )
         }
     }

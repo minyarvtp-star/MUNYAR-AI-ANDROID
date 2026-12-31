@@ -38,11 +38,34 @@ class LiveVoiceSession(
     private val onError: (String) -> Unit,
     private val onAudioLevel: (Float) -> Unit = {},
     private val interruptionMode: String = "balanced",
-    private val onTaskPlan: (String, List<PlannedPhoneAction>) -> Unit = { _, _ -> }
+    private val onTaskPlan: (String, List<PlannedPhoneAction>) -> Unit = { _, _ -> },
+    private val onRouteChanged: (String) -> Unit = {},
+    private val onMicMuteChanged: (Boolean) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
-    private val routeController = AudioRouteController(context) { route -> postStatus(route) }
+    private val routeController: AudioRouteController = AudioRouteController(context) { route ->
+        if ((route.startsWith("المخرج النشط:") && route.contains("Bluetooth", ignoreCase = true)) ||
+            route.startsWith("تم تأكيد اتصال سماعة Bluetooth")) {
+            bluetoothEnabled = true
+            speakerEnabled = false
+        } else if (route.startsWith("المخرج النشط:") && route.contains("مكبر الهاتف")) {
+            bluetoothEnabled = false
+            speakerEnabled = true
+        } else if (route.startsWith("المخرج النشط:") && route.contains("سماعة الأذن")) {
+            bluetoothEnabled = false
+            speakerEnabled = false
+        } else if (route.contains("Bluetooth", ignoreCase = true) &&
+            (route.contains("لم يؤكد") || route.contains("تعذر") || route.contains("انقطع") || route.contains("رفض Android"))) {
+            bluetoothEnabled = false
+            speakerEnabled = true
+            routeController.selectSpeaker()
+        }
+        recorder?.let(::configureAudioEffects)
+        applyAssistantVolume()
+        postStatus(route)
+        main.post { if (running.get()) onRouteChanged(route) }
+    }
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(75, TimeUnit.SECONDS)
@@ -61,10 +84,14 @@ class LiveVoiceSession(
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
+    private val audioEffectsLock = Any()
+    @Volatile private var echoCancellationActive = false
     @Volatile private var speakerEnabled = true
     @Volatile private var bluetoothEnabled = false
+    @Volatile private var microphoneMuted = false
     private val firstOutputChunkReceived = AtomicBoolean(false)
     private val firstOutputPcmPlayed = AtomicBoolean(false)
+    @Volatile private var requestedAssistantVolume = 0.55f
     @Volatile private var assistantVolume = 0.55f
     private var outputRmsEnvelope = 0.12
 
@@ -84,8 +111,8 @@ class LiveVoiceSession(
         if (selected) {
             speakerEnabled = enabled
             bluetoothEnabled = false
-            if (enabled) assistantVolume = assistantVolume.coerceAtMost(0.58f)
-            runCatching { player?.setVolume(assistantVolume) }
+            recorder?.let(::configureAudioEffects)
+            applyAssistantVolume()
         } else postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
     }
 
@@ -93,6 +120,9 @@ class LiveVoiceSession(
         val selected = routeController.selectBluetooth()
         if (selected) {
             bluetoothEnabled = true
+            speakerEnabled = false
+            recorder?.let(::configureAudioEffects)
+            applyAssistantVolume()
         } else {
             postStatus("لم يتم العثور على سماعة Bluetooth متوافقة أو تعذر تفعيلها.")
         }
@@ -100,8 +130,50 @@ class LiveVoiceSession(
     }
 
     fun setAssistantVolume(volume: Float) {
-        assistantVolume = volume.coerceIn(0.15f, 1.0f)
+        requestedAssistantVolume = volume.coerceIn(0.15f, 1.0f)
+        applyAssistantVolume()
+    }
+
+    private fun applyAssistantVolume() {
+        val routeLimit = if (speakerEnabled) {
+            if (echoCancellationActive) 0.52f else 0.42f
+        } else 1.0f
+        assistantVolume = requestedAssistantVolume.coerceAtMost(routeLimit)
         runCatching { player?.setVolume(assistantVolume) }
+    }
+
+    /** Rebuild route-sensitive audio effects after speaker/earpiece/Bluetooth changes. */
+    private fun configureAudioEffects(record: AudioRecord) {
+        synchronized(audioEffectsLock) {
+            runCatching { echoCanceler?.release() }
+            runCatching { noiseSuppressor?.release() }
+            runCatching { automaticGainControl?.release() }
+            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching {
+                AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            echoCancellationActive = echoCanceler?.enabled == true
+            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching {
+                NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            // AGC is disabled on the built-in speaker to avoid lifting residual echo.
+            automaticGainControl = if (!speakerEnabled && AutomaticGainControl.isAvailable()) runCatching {
+                AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true }
+            }.getOrNull() else null
+            if (speakerEnabled && !echoCancellationActive) {
+                postStatus("تنبيه صوتي: إلغاء الصدى غير متاح؛ خُفّض مستوى مكبر الصوت لتقليل رجوع الصوت.")
+            }
+            applyAssistantVolume()
+        }
+    }
+
+    /** App-local microphone mute: keeps the live stream clock stable while sending silence. */
+    fun setMicrophoneMuted(muted: Boolean) {
+        microphoneMuted = muted
+        main.post {
+            onMicMuteChanged(muted)
+            if (muted) onAudioLevel(0f)
+            onStatus(if (muted) "الميكروفون مكتوم؛ اضغط فتح الكتم للمتابعة." else "تم فتح كتم الميكروفون؛ يمكنك التحدث.")
+        }
     }
 
     fun connect() {
@@ -188,7 +260,7 @@ class LiveVoiceSession(
                     val goal = args.optString("goal").trim().take(240)
                     val rawSteps = args.optJSONArray("steps")
                     val actions = mutableListOf<PlannedPhoneAction>()
-                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..12) {
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() == 1) {
                         for (stepIndex in 0 until rawSteps.length()) {
                             val step = rawSteps.optJSONObject(stepIndex) ?: continue
                             val actionName = step.optString("action")
@@ -222,6 +294,8 @@ class LiveVoiceSession(
                                     actionArgs.put("place", step.optString("place"))
                                     "فتح الخرائط إلى ${step.optString("place")}".take(100)
                                 }
+                                "read_device_notifications" -> "قراءة الإشعارات الحديثة بعد تفعيل صلاحيتها"
+                                "open_notification_access_settings" -> "فتح إعداد صلاحية الإشعارات"
                                 "inspect_visible_screen" -> "فحص عناصر الشاشة الظاهرة"
                                 "tap_visible_text" -> {
                                     actionArgs.put("text", step.optString("text"))
@@ -272,7 +346,7 @@ class LiveVoiceSession(
                         }
                     }
                     val ok = goal.isNotBlank() && rawSteps != null &&
-                        rawSteps.length() in 1..12 && actions.size == rawSteps.length()
+                        rawSteps.length() == 1 && actions.size == rawSteps.length()
                     if (ok) onTaskPlan(goal, actions)
                     val requiresConfirmation = actions.any { it.name !in AUTO_EXECUTE_ACTIONS }
                     val response = JSONObject()
@@ -480,13 +554,14 @@ class LiveVoiceSession(
             routeController.refresh()
             // Preserve a Bluetooth selection made while Gemini was still completing setup.
             when {
-                bluetoothEnabled -> routeController.selectBluetooth()
+                bluetoothEnabled || routeController.isBluetoothRoutePending() -> {
+                    bluetoothEnabled = true
+                    speakerEnabled = false
+                }
                 speakerEnabled -> routeController.selectSpeaker()
                 else -> routeController.selectEarpiece()
             }
-            echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
-            noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
-            automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+            configureAudioEffects(record)
             track.play()
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -545,8 +620,11 @@ class LiveVoiceSession(
             val bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
             var energy = 0.0
             for (i in 0 until count) {
-                bytes.putShort(samples[i])
-                val normalized = samples[i].toDouble() / 32768.0
+                // Keep the realtime transport cadence alive while muted, but never forward
+                // captured microphone samples until the user explicitly unmutes.
+                val sample: Short = if (microphoneMuted) 0.toShort() else samples[i]
+                bytes.putShort(sample)
+                val normalized = sample.toDouble() / 32768.0
                 energy += normalized * normalized
             }
             val rms = sqrt(energy / count.coerceAtLeast(1)).toFloat()
@@ -609,12 +687,15 @@ class LiveVoiceSession(
     private fun releaseAudio() {
         runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
         runCatching { recorder?.release() }
-        runCatching { echoCanceler?.release() }
-        runCatching { noiseSuppressor?.release() }
-        runCatching { automaticGainControl?.release() }
-        echoCanceler = null
-        noiseSuppressor = null
-        automaticGainControl = null
+        synchronized(audioEffectsLock) {
+            runCatching { echoCanceler?.release() }
+            runCatching { noiseSuppressor?.release() }
+            runCatching { automaticGainControl?.release() }
+            echoCanceler = null
+            noiseSuppressor = null
+            automaticGainControl = null
+            echoCancellationActive = false
+        }
         runCatching { player?.pause(); player?.flush(); player?.release() }
         routeController.close()
         recorder = null
@@ -629,6 +710,7 @@ class LiveVoiceSession(
         "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
         "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field",
         "clear_focused_field", "select_all_focused_text", "press_ime_action",
+        "read_device_notifications", "open_notification_access_settings",
         "scroll_visible_screen", "press_back", "go_home"
     )
 

@@ -165,6 +165,7 @@ class VoiceForegroundService : Service() {
 
     private fun stopSession() {
         ScreenVisionService.setFrameSink(null)
+        startService(Intent(this, ScreenVisionService::class.java).setAction(ScreenVisionService.ACTION_STOP))
         continueApprovedTask.set(false)
         session?.stop()
         session = null
@@ -210,6 +211,7 @@ class VoiceForegroundService : Service() {
         continueApprovedTask.set(false)
         planExecutor.shutdownNow()
         ScreenVisionService.setFrameSink(null)
+        startService(Intent(this, ScreenVisionService::class.java).setAction(ScreenVisionService.ACTION_STOP))
         session?.stop()
         session = null
         super.onDestroy()

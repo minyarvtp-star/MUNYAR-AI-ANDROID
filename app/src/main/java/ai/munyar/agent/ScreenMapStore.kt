@@ -36,7 +36,11 @@ object ScreenMapStore {
             latest.optString("screen_class") == screenClass &&
             latest.optInt("width") == width && latest.optInt("height") == height &&
             latest.optJSONArray("accessibility")?.toString() == root.optJSONArray("accessibility")?.toString()
-        if (unchanged) return
+        if (unchanged) {
+            latest!!.put("updated_at", System.currentTimeMillis())
+            prefs.edit().putString(KEY_MAP, latest.toString()).apply()
+            return
+        }
         val profileId = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
         prefs.edit()
             .putString(KEY_MAP, root.toString())

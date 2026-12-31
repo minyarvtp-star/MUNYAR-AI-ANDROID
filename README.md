@@ -84,3 +84,6 @@ MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved na
 - Live capture is sampled more frequently and at a higher working resolution. Frames remain ephemeral; password/OTP contents are neither indexed nor sent to the model.
 - Coordinates are hints, not permanent truth: targets must be revalidated against the current screen before actions. Android permission/security surfaces and protected windows remain controlled by Android.
 - OCR currently uses the bundled Latin ML Kit recognizer; Arabic labels are obtained primarily from the Accessibility tree. Custom canvas controls without accessibility metadata may only be approximated visually.
+
+
+<!-- CI rerun after Kotlin duplicate-declaration fix. -->

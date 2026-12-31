@@ -231,7 +231,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
             } else if (attempt >= 39) {
                 bluetoothPending = false
                 expectedDeviceId = null
-                publish("قبل Android طلب تغيير المخرج لكنه لم يؤكد تفعيله. سيبقى المسار السابق نشطاً.")
+                publish("لم يؤكد Android تفعيل سماعة Bluetooth؛ سيبقى المسار السابق نشطاً.")
             } else {
                 verifyCommunicationDevice(deviceId, successLabel, attempt + 1)
             }

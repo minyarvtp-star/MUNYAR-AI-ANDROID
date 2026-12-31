@@ -462,3 +462,52 @@ test("live gateway forwards bounded ephemeral task results into the voice conver
   assert.equal(upstream.receivedClientContent.turns[0].parts[0].text, "اكتملت المهمة بنجاح.");
   client.close();
 });
+
+
+test("live gateway forwards bounded JPEG screen frames only as valid video input", async t => {
+  setEnv(t, { GEMINI_API_KEY: "live-test-key" });
+  class MockUpstream extends EventEmitter {
+    readyState = WebSocket.OPEN;
+    receivedVideo = null;
+    send(payload) {
+      const message = JSON.parse(String(payload));
+      if (message.setup) {
+        queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify({ setupComplete: {} })), false));
+      } else if (message.realtimeInput?.video) {
+        this.receivedVideo = message.realtimeInput.video;
+      }
+      return true;
+    }
+    close(code = 1000, reason = "") {
+      if (this.readyState === WebSocket.CLOSED) return;
+      this.readyState = WebSocket.CLOSED;
+      this.emit("close", code, Buffer.from(reason));
+    }
+  }
+  let upstream;
+  const base = await withServer(t, {
+    upstreamFactory: () => {
+      upstream = new MockUpstream();
+      queueMicrotask(() => upstream.emit("open"));
+      return upstream;
+    }
+  });
+  const client = new WebSocket(base.replace(/^http/, "ws") + "/v1/live");
+  t.after(() => { if (client.readyState !== WebSocket.CLOSED) client.terminate(); });
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("timed out waiting for setup")), 5_000);
+    client.on("message", data => {
+      if (JSON.parse(data.toString()).setupComplete) {
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+    client.once("error", reject);
+  });
+
+  const video = { mimeType: "image/jpeg", data: "AQIDBA==" };
+  client.send(JSON.stringify({ realtimeInput: { video } }));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.deepEqual(upstream.receivedVideo, video);
+  client.close();
+});

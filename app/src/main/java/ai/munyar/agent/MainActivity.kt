@@ -1,6 +1,7 @@
 package ai.munyar.agent
 
 import android.Manifest
+import android.media.projection.MediaProjectionManager
 import android.content.pm.PackageManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -76,6 +77,7 @@ private fun MunyarVoiceApp() {
     var assistantVolume by remember { mutableFloatStateOf(0.85f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
+    var screenVisionActive by remember { mutableStateOf(false) }
     var planGoal by remember { mutableStateOf("") }
     var planSteps by remember { mutableStateOf(emptyList<String>()) }
     var planProgress by remember { mutableStateOf("") }
@@ -98,6 +100,7 @@ private fun MunyarVoiceApp() {
                     VoiceForegroundService.EVENT_STOPPED -> {
                         voiceStatus = value
                         voiceActive = false
+                        screenVisionActive = false
                         inputLevel = 0f
                     }
                     VoiceForegroundService.EVENT_PLAN -> {
@@ -115,6 +118,10 @@ private fun MunyarVoiceApp() {
                             planProgress = "الخطة جاهزة وتنتظر موافقتك."
                         }
                     }
+                    ScreenVisionService.EVENT_STATUS -> {
+                        voiceStatus = value
+                        if (value.contains("تم إيقاف") || value.contains("لم تتم الموافقة") || value.contains("تعذر بدء") || value.contains("رفض Android")) screenVisionActive = false
+                    }
                     VoiceForegroundService.EVENT_PLAN_PROGRESS -> {
                         val json = runCatching { org.json.JSONObject(value) }.getOrNull()
                         if (json != null) planProgress = "الخطوة ${json.optInt("index")} من ${json.optInt("total")}: ${json.optString("message")}"
@@ -129,6 +136,7 @@ private fun MunyarVoiceApp() {
             addAction(VoiceForegroundService.EVENT_STOPPED)
             addAction(VoiceForegroundService.EVENT_PLAN)
             addAction(VoiceForegroundService.EVENT_PLAN_PROGRESS)
+            addAction(ScreenVisionService.EVENT_STATUS)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_QUERY))
@@ -156,6 +164,24 @@ private fun MunyarVoiceApp() {
         ) bluetoothEnabled = false
         if (grants[Manifest.permission.RECORD_AUDIO] == true) beginVoice()
         else voiceStatus = "الميكروفون مطلوب للمحادثة الصوتية. يمكنك تفعيله من إعدادات التطبيق."
+    }
+
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            val captureIntent = Intent(context, ScreenVisionService::class.java)
+                .setAction(ScreenVisionService.ACTION_START)
+                .putExtra(ScreenVisionService.EXTRA_RESULT_CODE, result.resultCode)
+                .putExtra(ScreenVisionService.EXTRA_RESULT_DATA, data)
+            ContextCompat.startForegroundService(context, captureIntent)
+            screenVisionActive = true
+            voiceStatus = "رؤية الشاشة مفعّلة؛ تتم معالجة اللقطات محلياً."
+        } else {
+            screenVisionActive = false
+            voiceStatus = "لم تتم الموافقة على مشاركة الشاشة."
+        }
     }
 
     val overlayLauncher = rememberLauncherForActivityResult(
@@ -219,6 +245,17 @@ private fun MunyarVoiceApp() {
         }
     }
 
+    fun toggleScreenVision() {
+        if (screenVisionActive) {
+            context.startService(Intent(context, ScreenVisionService::class.java).setAction(ScreenVisionService.ACTION_STOP))
+            screenVisionActive = false
+            voiceStatus = "جارٍ إيقاف رؤية الشاشة."
+        } else {
+            val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+        }
+    }
+
     fun toggleOverlay() {
         if (overlayEnabled) {
             context.stopService(Intent(context, FloatingAssistantService::class.java))
@@ -271,7 +308,13 @@ private fun MunyarVoiceApp() {
                     .setAction(VoiceForegroundService.ACTION_ROUTE)
                     .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled))
             },
-            onBluetoothClick = { chooseBluetooth() }
+            onBluetoothClick = { chooseBluetooth() },
+            screenVisionActive = screenVisionActive,
+            onToggleScreenVision = { toggleScreenVision() },
+            onEnableAccessibility = {
+                voiceStatus = "فعّل خدمة MUNYAR من خدمات إمكانية الوصول في إعدادات الهاتف. يمكنك إيقافها في أي وقت."
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         )
     }
 }
@@ -290,7 +333,10 @@ private fun VoiceOnlyHome(
     speakerEnabled: Boolean,
     bluetoothEnabled: Boolean,
     onSpeakerToggle: (Boolean) -> Unit,
-    onBluetoothClick: () -> Unit
+    onBluetoothClick: () -> Unit,
+    screenVisionActive: Boolean,
+    onToggleScreenVision: () -> Unit,
+    onEnableAccessibility: () -> Unit
 ) {
     val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
         status.contains("وصل رد MUNYAR") || status.contains("MUNYAR يتحدث الآن")
@@ -441,6 +487,43 @@ private fun VoiceOnlyHome(
             }
             Spacer(Modifier.height(12.dp))
             FeatureStrip()
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0x99111D31),
+                shape = RoundedCornerShape(19.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x334D6FE8))
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Lock, null, tint = Aqua, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("قدرات التحكم بالهاتف", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onEnableAccessibility,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text("إعداد التحكم بالتطبيقات", color = Ice, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = onToggleScreenVision,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (screenVisionActive) Color(0xFF17443F) else Color(0xFF243B58),
+                            contentColor = if (screenVisionActive) Aqua else Ice
+                        )
+                    ) {
+                        Text(if (screenVisionActive) "إيقاف رؤية الشاشة" else "تفعيل رؤية الشاشة بموافقة Android", fontSize = 12.sp)
+                    }
+                    Text(
+                        "التحكم بالتطبيقات ورؤية الشاشة ميزتان اختياريتان. تتطلبان أذونات منفصلة. عند المشاركة قد تُرسل لقطات مصغّرة مؤقتاً إلى Gemini بعد فحص محلي احترازي. لا تفعّلها في التطبيقات البنكية أو صفحات كلمات المرور ورموز التحقق.",
+                        color = SoftText, fontSize = 10.sp, lineHeight = 16.sp
+                    )
+                }
+            }
             if (planSteps.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
                 Surface(

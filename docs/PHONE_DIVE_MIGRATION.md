@@ -18,15 +18,18 @@ MUNYAR remains a native Kotlin Android app. We are not replacing it with JavaScr
 
 The first migration increment adds a conservative semantic target resolver and tests. The screen map now carries a revision, content fingerprint, element identity, class, enabled/focused/selected/scrollable state, and numbered Set-of-Marks IDs. The model can request `tap_screen_marker` with the current marker number; Android rebuilds the map immediately, resolves the marker again, prefers a semantic label or resource ID, and only then uses a guarded coordinate fallback. When optional screen sharing is active, the current actionable elements are drawn as numbered overlays on the ephemeral frame; the planner is instructed to match markers only against the latest map and never reuse stale coordinates. It normalizes Arabic labels, prefers a unique exact match, permits a unique partial match only when there is no exact match, and rejects ambiguity. This addresses a key failure mode in generic screen automation: choosing the first of multiple similar controls.
 
-Subsequent increments are planned in this order:
+Completed in this increment:
+- Safe element identity and state metadata in the screen map.
+- Screen revision and fingerprint.
+- Ephemeral Set-of-Marks overlays on shared frames.
+- A new `tap_screen_marker` action that rebuilds the map and resolves the marker against the current accessibility tree before clicking.
 
-1. Enrich the screen map with stable element identity, role, enabled/focused/selected/scrollable state and a content fingerprint. Keep secrets and password values out.
-2. Add Set-of-Marks image annotations linked to the current accessibility element IDs, with coordinates treated only as hints.
-3. Add fresh-observation action receipts and a bounded multi-action executor. Re-observe after navigation, scrolling, app switches, failed actions or layout changes; only batch actions when the target set is proven stable.
-4. Add deterministic local command handling for stop, pause, resume, mute, back, home, scroll and app launch.
-5. Add app-specific navigation/search adapters where public accessibility metadata is insufficient.
-6. Expand physical-device tests for Android versions, OEM skins, Arabic/English, WebViews, custom canvases and accessibility failures.
-7. Revisit audio VAD, echo handling, route recovery and foreground lifecycle independently from the UI automation engine.
+Next increments are planned in this order:
+1. Add action receipts and a bounded multi-action executor. Re-observe after navigation, scrolling, app switches, failed actions or layout changes; batch only when the target set is proven stable.
+2. Add deterministic local command handling for stop, pause, resume, mute, back, home, scroll and app launch.
+3. Add app-specific navigation/search adapters where public accessibility metadata is insufficient.
+4. Expand physical-device tests for Android versions, OEM skins, Arabic/English, WebViews, custom canvases and accessibility failures.
+5. Revisit audio VAD, echo handling, route recovery and foreground lifecycle independently from the UI automation engine.
 
 ## Safety and platform boundaries
 

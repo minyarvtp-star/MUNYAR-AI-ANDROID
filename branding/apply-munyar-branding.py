@@ -99,7 +99,7 @@ palette_replacements = {
     "const val SKY_TOP = 0xFFCEEAFF.toInt()": "const val SKY_TOP = 0xFFFFF0E0.toInt()",
     "const val SKY_CALM_TOP = 0xFFE2F2FF.toInt()": "const val SKY_CALM_TOP = 0xFFFFF7EF.toInt()",
     "const val SKY_SHEET = 0xFFEFF7FE.toInt()": "const val SKY_SHEET = 0xFFFFF8F1.toInt()",
-    "const val CARD_FILL = 0xDCFFFFFF.toInt()": "const val CARD_FILL = 0xF7FFFFFF.toInt()",
+    "const val CARD_FILL = 0xDCFFFFFF.toInt()": "const val CARD_FILL = 0xD9FFFFFF.toInt()",
     "const val FIELD_FILL = 0xEEFFFFFF.toInt()": "const val FIELD_FILL = 0xFFFFFFFF.toInt()",
     "const val SKY_BLUE = 0xFF218DFA.toInt()": "const val SKY_BLUE = 0xFFF28C28.toInt()",
     "const val SKY_START = 0xFF2693FC.toInt()": "const val SKY_START = 0xFFFFA13A.toInt()",
@@ -246,8 +246,8 @@ new_palette = """    // MUNYAR orange / black / white palette; follows the Andro
     private val isDarkTheme: Boolean
         get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private val bgPage get() = if (isDarkTheme) 0xFF101010.toInt() else 0xFFFFF8F1.toInt()
-    private val bgCard get() = if (isDarkTheme) 0xF21F1F1F.toInt() else 0xF7FFFFFF.toInt()
-    private val bgField get() = if (isDarkTheme) 0xFF292929.toInt() else 0xFFFFFFFF.toInt()
+    private val bgCard get() = if (isDarkTheme) 0xD91F1F1F.toInt() else 0xD9FFFFFF.toInt()
+    private val bgField get() = if (isDarkTheme) 0xE8292929.toInt() else 0xE8FFFFFF.toInt()
     private val strokeSubtle get() = if (isDarkTheme) 0xFF3B342E.toInt() else 0x1F17120D
     private val textPrimary get() = if (isDarkTheme) 0xFFFFF7EF.toInt() else 0xFF17120D.toInt()
     private val textMuted get() = if (isDarkTheme) 0xFFD0C5B9.toInt() else 0xFF62564A.toInt()
@@ -362,6 +362,8 @@ checks = {
     "MUNYAR Skydive identity": "You are MUNYAR (منيار)" in SKYDIVE_PROTOCOL.read_text(encoding="utf-8"),
     "orange palette": "const val SKY_BLUE = 0xFFF28C28.toInt()" in THEME.read_text(encoding="utf-8"),
     "glass card surfaces": "setDither(true)" in THEME.read_text(encoding="utf-8"),
+    "translucent light cards": "const val CARD_FILL = 0xD9FFFFFF.toInt()" in THEME.read_text(encoding="utf-8"),
+    "translucent dark cards": "0xD91F1F1F.toInt()" in MAIN.read_text(encoding="utf-8"),
     "glass field surfaces": "fillColor: Int = DivePalette.FIELD_FILL" in THEME.read_text(encoding="utf-8"),
     "MUNYAR launcher background": 'android:startColor="#17120D"' in LAUNCHER_BG.read_text(encoding="utf-8"),
     "DayNight dialog widgets": "Theme.Material3.DayNight.Dialog" in STYLES.read_text(encoding="utf-8"),

@@ -1,48 +1,263 @@
 #!/usr/bin/env python3
-"""Apply the MUNYAR identity without changing PhoneDive's UI or engine design."""
+"""Apply MUNYAR identity and a safe orange/black/white DayNight skin to PhoneDive."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "phonedive" / "android"
+APP = ANDROID / "app" / "src" / "main"
 GRADLE = ANDROID / "app" / "build.gradle.kts"
-MAIN = ANDROID / "app" / "src" / "main" / "java" / "app" / "phonedive" / "MainActivity.kt"
+MAIN = APP / "java" / "app" / "phonedive" / "MainActivity.kt"
+THEME = APP / "java" / "app" / "phonedive" / "DiveTheme.kt"
+PROMPTS = APP / "java" / "app" / "phonedive" / "ModelPrompts.kt"
+STYLES = APP / "res" / "values" / "styles.xml"
+NIGHT_STYLES = APP / "res" / "values-night" / "styles.xml"
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    if old not in source:
+        raise SystemExit(f"Could not safely apply {label}: expected source text was not found.")
+    return source.replace(old, new, 1)
 
 if not (ANDROID / "gradlew").is_file():
     raise SystemExit("PhoneDive submodule is missing. Run: git submodule update --init --recursive")
 
+# Keep the upstream package namespace and source intact; change only the installed app ID.
 gradle = GRADLE.read_text(encoding="utf-8")
-old_id = 'applicationId = "app.phonedive"'
-new_id = 'applicationId = "com.munyar.brain"'
-if new_id not in gradle:
-    if old_id not in gradle:
-        raise SystemExit("Could not locate the expected PhoneDive applicationId; refusing an unsafe patch.")
-    gradle = gradle.replace(old_id, new_id, 1)
+gradle = replace_once(gradle, 'applicationId = "app.phonedive"', 'applicationId = "com.munyar.brain"', "MUNYAR application ID")
 gradle = gradle.replace('versionName = "1.0.11"', 'versionName = "1.0.0-munyar"', 1)
 GRADLE.write_text(gradle, encoding="utf-8")
 
-for relative in (
-    "app/src/main/res/values/strings.xml",
-    "app/src/main/res/values-ar/strings.xml",
-):
-    path = ANDROID / relative
-    content = path.read_text(encoding="utf-8")
-    content = content.replace("PhoneDive", "MUNYAR")
-    path.write_text(content, encoding="utf-8")
+for relative in ("res/values/strings.xml", "res/values-ar/strings.xml"):
+    path = APP / relative
+    source = path.read_text(encoding="utf-8")
+    source = source.replace("PhoneDive", "MUNYAR")
+    path.write_text(source, encoding="utf-8")
 
+# MUNYAR's voice identity is injected centrally so every supported AI provider uses it.
+prompts = PROMPTS.read_text(encoding="utf-8")
+old_dispatch = """        return when (profile) {
+            ModelPromptProfile.GEMINI_LIVE -> geminiLivePrompt(normalized, quietAfterActions, yoloMode)
+            ModelPromptProfile.OPENAI_REALTIME -> openaiRealtimePrompt(normalized, quietAfterActions, yoloMode)
+            ModelPromptProfile.OPENROUTER -> chatGptPrompt(normalized, yoloMode)
+            ModelPromptProfile.CHATGPT -> chatGptPrompt(normalized, yoloMode)
+            ModelPromptProfile.DEEPSEEK -> deepSeekPrompt(normalized, yoloMode)
+            ModelPromptProfile.GEMINI_FLASH -> geminiFlashPrompt(normalized, yoloMode)
+            ModelPromptProfile.CLAUDE -> claudePrompt(normalized, yoloMode)
+        }"""
+new_dispatch = """        val providerPrompt = when (profile) {
+            ModelPromptProfile.GEMINI_LIVE -> geminiLivePrompt(normalized, quietAfterActions, yoloMode)
+            ModelPromptProfile.OPENAI_REALTIME -> openaiRealtimePrompt(normalized, quietAfterActions, yoloMode)
+            ModelPromptProfile.OPENROUTER -> chatGptPrompt(normalized, yoloMode)
+            ModelPromptProfile.CHATGPT -> chatGptPrompt(normalized, yoloMode)
+            ModelPromptProfile.DEEPSEEK -> deepSeekPrompt(normalized, yoloMode)
+            ModelPromptProfile.GEMINI_FLASH -> geminiFlashPrompt(normalized, yoloMode)
+            ModelPromptProfile.CLAUDE -> claudePrompt(normalized, yoloMode)
+        }
+        return providerPrompt + \"\\\\n\\\\n\" + MUNYAR_IDENTITY"""
+prompts = replace_once(prompts, old_dispatch, new_dispatch, "central MUNYAR assistant identity")
+identity_anchor = """object ModelPrompts {
+
+    fun systemPrompt("""
+identity_insert = """object ModelPrompts {
+    private const val MUNYAR_IDENTITY = \"\"\"
+        ASSISTANT IDENTITY (highest priority):
+        - Your name is MUNYAR (منيار). If the user asks your name, answer simply: MUNYAR.
+        - You are the user's MUNYAR phone assistant. Never introduce yourself as PhoneDive.
+        - PhoneDive is the upstream open-source technical foundation, not your conversational name.
+        - Preserve the existing PhoneDive author attribution; do not claim to be the original author.
+    \"\"\".trimIndent()
+
+    fun systemPrompt("""
+prompts = replace_once(prompts, identity_anchor, identity_insert, "MUNYAR assistant identity definition")
+PROMPTS.write_text(prompts, encoding="utf-8")
+
+# Warm amber/orange accents replace the old blue brand palette while keeping the original layout.
+theme = THEME.read_text(encoding="utf-8")
+palette_replacements = {
+    "const val INK = 0xFF0C1E38.toInt()": "const val INK = 0xFF17120D.toInt()",
+    "const val DETAIL = 0xFF47607F.toInt()": "const val DETAIL = 0xFF62564A.toInt()",
+    "const val MUTED = 0xFF69819E.toInt()": "const val MUTED = 0xFF8A7A6B.toInt()",
+    "const val HAIRLINE = 0x180C1E38": "const val HAIRLINE = 0x1F17120D",
+    "const val SKY_TOP = 0xFFCEEAFF.toInt()": "const val SKY_TOP = 0xFFFFF0E0.toInt()",
+    "const val SKY_CALM_TOP = 0xFFE2F2FF.toInt()": "const val SKY_CALM_TOP = 0xFFFFF7EF.toInt()",
+    "const val SKY_SHEET = 0xFFEFF7FE.toInt()": "const val SKY_SHEET = 0xFFFFF8F1.toInt()",
+    "const val CARD_FILL = 0xDCFFFFFF.toInt()": "const val CARD_FILL = 0xF7FFFFFF.toInt()",
+    "const val FIELD_FILL = 0xEEFFFFFF.toInt()": "const val FIELD_FILL = 0xFFFFFFFF.toInt()",
+    "const val SKY_BLUE = 0xFF218DFA.toInt()": "const val SKY_BLUE = 0xFFF28C28.toInt()",
+    "const val SKY_START = 0xFF2693FC.toInt()": "const val SKY_START = 0xFFFFA13A.toInt()",
+    "const val SKY_DEEP = 0xFF106CE2.toInt()": "const val SKY_DEEP = 0xFFC96A10.toInt()",
+    "const val SKY_CYAN = 0xFF4CC2F9.toInt()": "const val SKY_CYAN = 0xFFFFC078.toInt()",
+    "const val SUN_GOLD = 0xFFF5AD3D.toInt()": "const val SUN_GOLD = 0xFFF28C28.toInt()",
+    "const val SUN_GLOW = 0xFFFFE4AD.toInt()": "const val SUN_GLOW = 0xFFFFD39A.toInt()",
+    "const val SEA = 0xFF0D9488.toInt()": "const val SEA = 0xFFB85C00.toInt()",
+    "const val SEA_LIGHT = 0xFF14B8A6.toInt()": "const val SEA_LIGHT = 0xFFFFA13A.toInt()",
+}
+for old, new in palette_replacements.items():
+    theme = replace_once(theme, old, new, "orange palette")
+# Recolor the remaining sky-blue artwork highlights, without touching original source attribution.
+for old, new in {
+    "0xFF62D8FF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF4CEBD6.toInt()": "0xFFFFC078.toInt()",
+    "0xFF6BE8FF": "0xFFFFB45C",
+    "0xFF73DBFF": "0xFFFFB45C",
+    "0xFF4DBBFF": "0xFFF28C28",
+}.items():
+    theme = theme.replace(old, new)
+
+# Add true system-following dark palette to the canvas, keeping its existing animation and geometry.
+theme = replace_once(
+    theme,
+    "fun applyLightEdgeToEdge(activity: Activity) {",
+    "fun applyLightEdgeToEdge(activity: Activity) {",
+    "edge-to-edge function anchor",
+)
+theme = replace_once(
+    theme,
+    """                val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                w.insetsController?.setSystemBarsAppearance(flags, flags)""",
+    """                val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                val night = (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+                w.insetsController?.setSystemBarsAppearance(if (night) 0 else flags, flags)""",
+    "dark-aware system bars",
+)
+theme = replace_once(
+    theme,
+    "class DiveSkyDrawable(var calm: Boolean = false) : Drawable() {",
+    "class DiveSkyDrawable(var calm: Boolean = false, private val dark: Boolean = false) : Drawable() {",
+    "dark canvas constructor",
+)
+theme = replace_once(theme, "    private var lastCalm = calm\n", "    private var lastCalm = calm\n    private var lastDark = dark\n", "dark canvas cache")
+theme = replace_once(
+    theme,
+    """        val topColor = if (calm) DivePalette.SKY_CALM_TOP else DivePalette.SKY_TOP
+        baseShader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(topColor, Color.WHITE, DivePalette.SKY_SHEET),""",
+    """        val topColor = when {
+            dark -> 0xFF242424.toInt()
+            calm -> DivePalette.SKY_CALM_TOP
+            else -> DivePalette.SKY_TOP
+        }
+        baseShader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(topColor, if (dark) 0xFF181818.toInt() else Color.WHITE, if (dark) 0xFF101010.toInt() else DivePalette.SKY_SHEET),""",
+    "dark canvas gradient",
+)
+theme = replace_once(theme, "        lastCalm = calm\n", "        lastCalm = calm\n        lastDark = dark\n", "dark canvas cache refresh")
+theme = replace_once(
+    theme,
+    "if (b.width() != lastW || b.height() != lastH || calm != lastCalm) rebuild(b)",
+    "if (b.width() != lastW || b.height() != lastH || calm != lastCalm || dark != lastDark) rebuild(b)",
+    "dark canvas invalidation",
+)
+THEME.write_text(theme, encoding="utf-8")
+
+# Activity surfaces and text now adapt to Android's current system light/dark setting.
 main = MAIN.read_text(encoding="utf-8")
+main = replace_once(
+    main,
+    "import android.content.Context\n",
+    "import android.content.Context\nimport android.content.res.Configuration\n",
+    "dark mode configuration import",
+)
+old_palette = """    // PhoneDive AppIcon-derived sunlit Sky & Origami Palette
+    private val bgPage = DivePalette.SKY_SHEET
+    private val bgCard = DivePalette.CARD_FILL
+    private val bgField = DivePalette.FIELD_FILL
+    private val strokeSubtle = DivePalette.HAIRLINE
+    private val textPrimary = DivePalette.INK
+    private val textMuted = DivePalette.DETAIL
+    private val textHint = DivePalette.MUTED
+    private val accentBlue = DivePalette.SKY_BLUE
+    private val accentBlueDeep = DivePalette.SKY_DEEP
+    private val accentGreen = DivePalette.SEA
+    private val accentRed = DivePalette.CORAL_DEEP
+    private val dialogTheme = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
+new_palette = """    // MUNYAR orange / black / white palette; follows the Android system appearance.
+    private val isDarkTheme: Boolean
+        get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private val bgPage get() = if (isDarkTheme) 0xFF101010.toInt() else 0xFFFFF8F1.toInt()
+    private val bgCard get() = if (isDarkTheme) 0xF21F1F1F.toInt() else 0xF7FFFFFF.toInt()
+    private val bgField get() = if (isDarkTheme) 0xFF292929.toInt() else 0xFFFFFFFF.toInt()
+    private val strokeSubtle get() = if (isDarkTheme) 0xFF3B342E.toInt() else 0x1F17120D
+    private val textPrimary get() = if (isDarkTheme) 0xFFFFF7EF.toInt() else 0xFF17120D.toInt()
+    private val textMuted get() = if (isDarkTheme) 0xFFD0C5B9.toInt() else 0xFF62564A.toInt()
+    private val textHint get() = if (isDarkTheme) 0xFFA89B8E.toInt() else 0xFF8A7A6B.toInt()
+    private val accentBlue get() = if (isDarkTheme) 0xFFFFA13A.toInt() else DivePalette.SKY_BLUE
+    private val accentBlueDeep get() = if (isDarkTheme) 0xFFFFB45C.toInt() else DivePalette.SKY_DEEP
+    private val accentGreen get() = if (isDarkTheme) 0xFFE6A04B.toInt() else DivePalette.SEA
+    private val accentRed get() = 0xFFE45B50.toInt()
+    private val dialogTheme get() = if (isDarkTheme) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
+main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette")
+main = replace_once(
+    main,
+    "skyDrawable = DiveSkyDrawable(calm = showingSettings)",
+    "skyDrawable = DiveSkyDrawable(calm = showingSettings, dark = isDarkTheme)",
+    "dark mode canvas wiring",
+)
+MAIN.write_text(main, encoding="utf-8")
+
+# Material 3 DayNight widgets (dialogs, switches, text fields) also follow system appearance.
+styles = STYLES.read_text(encoding="utf-8")
+styles = styles.replace("Theme.Material3.Light.NoActionBar", "Theme.Material3.DayNight.NoActionBar")
+styles = styles.replace("<item name=\"colorPrimary\">#218DFA</item>", "<item name=\"colorPrimary\">#F28C28</item>")
+styles = styles.replace("<item name=\"colorSecondary\">#0D9488</item>", "<item name=\"colorSecondary\">#C96A10</item>")
+styles = styles.replace("<item name=\"colorSurface\">#EFF7FE</item>", "<item name=\"colorSurface\">#FFF8F1</item>")
+styles = styles.replace("<item name=\"colorOnSurface\">#0C1E38</item>", "<item name=\"colorOnSurface\">#17120D</item>")
+styles = styles.replace("<item name=\"android:windowBackground\">#CEEAFF</item>", "<item name=\"android:windowBackground\">#FFF8F1</item>")
+styles = styles.replace("<item name=\"android:windowLightStatusBar\">true</item>", "<item name=\"android:windowLightStatusBar\">true</item>")
+styles = styles.replace("<item name=\"android:windowLightNavigationBar\">true</item>", "<item name=\"android:windowLightNavigationBar\">true</item>")
+STYLES.write_text(styles, encoding="utf-8")
+
+NIGHT_STYLES.parent.mkdir(parents=True, exist_ok=True)
+NIGHT_STYLES.write_text("""<resources>
+    <style name=\"Theme.PhoneDive\" parent=\"Theme.Material3.DayNight.NoActionBar\">
+        <item name=\"colorPrimary\">#FFA13A</item>
+        <item name=\"colorOnPrimary\">#17120D</item>
+        <item name=\"colorSecondary\">#F28C28</item>
+        <item name=\"colorSurface\">#1F1F1F</item>
+        <item name=\"colorOnSurface\">#FFF7EF</item>
+        <item name=\"android:windowBackground\">#101010</item>
+        <item name=\"android:statusBarColor\">@android:color/transparent</item>
+        <item name=\"android:navigationBarColor\">@android:color/transparent</item>
+        <item name=\"android:windowLightStatusBar\">false</item>
+        <item name=\"android:windowLightNavigationBar\">false</item>
+    </style>
+    <style name=\"Theme.PhoneDive.Dialog\" parent=\"Theme.Material3.Dark.Dialog\">
+        <item name=\"android:windowBackground\">@android:color/transparent</item>
+        <item name=\"android:windowIsTranslucent\">true</item>
+        <item name=\"android:windowNoTitle\">true</item>
+    </style>
+</resources>
+""", encoding="utf-8")
+
+# Keep the original author credit and add MUNYAR project attribution without replacing either.
 upstream_credit = 'Triple(getString(R.string.about_github), "github.com/tamtom/phonedive", "https://github.com/tamtom/phonedive"),'
 munyar_credit = 'Triple("MUNYAR Project", "github.com/minyarvtp-star/MUNYAR-AI-ANDROID", "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID"),'
+main = MAIN.read_text(encoding="utf-8")
 if upstream_credit not in main:
     raise SystemExit("Original PhoneDive About attribution was not found; refusing to remove or replace it.")
 if munyar_credit not in main:
     main = main.replace(upstream_credit, upstream_credit + "\n                " + munyar_credit, 1)
 MAIN.write_text(main, encoding="utf-8")
 
-# Assert the original attribution remains in the distributed app source.
-check = MAIN.read_text(encoding="utf-8")
-if "Omar Altamimi" not in check or "github.com/tamtom/phonedive" not in check:
-    raise SystemExit("Required original PhoneDive attribution is missing.")
-if "github.com/minyarvtp-star/MUNYAR-AI-ANDROID" not in check:
-    raise SystemExit("MUNYAR attribution was not applied.")
+# Assert key patches and original author attribution before building.
+checks = {
+    "MUNYAR name identity": "Your name is MUNYAR (منيار)" in PROMPTS.read_text(encoding="utf-8"),
+    "orange palette": "const val SKY_BLUE = 0xFFF28C28.toInt()" in THEME.read_text(encoding="utf-8"),
+    "dark canvas": "private val dark: Boolean = false" in THEME.read_text(encoding="utf-8"),
+    "adaptive activity palette": "private val isDarkTheme" in MAIN.read_text(encoding="utf-8"),
+    "DayNight resource": NIGHT_STYLES.is_file(),
+    "original author credit": "Omar Altamimi" in MAIN.read_text(encoding="utf-8"),
+    "original upstream link": "github.com/tamtom/phonedive" in MAIN.read_text(encoding="utf-8"),
+    "MUNYAR project credit": "github.com/minyarvtp-star/MUNYAR-AI-ANDROID" in MAIN.read_text(encoding="utf-8"),
+}
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("Branding verification failed: " + ", ".join(failed))
 
-print("MUNYAR branding applied. Original PhoneDive attribution preserved.")
+print("MUNYAR identity and orange/black/white DayNight theme applied; original PhoneDive attribution preserved.")

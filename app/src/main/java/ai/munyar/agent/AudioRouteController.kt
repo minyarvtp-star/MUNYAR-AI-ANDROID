@@ -25,6 +25,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
     private val previousSpeaker = audioManager.isSpeakerphoneOn
 
     @Volatile private var closed = false
+    @Volatile private var bluetoothPending = false
     private var expectedDeviceId: Int? = null
     private var routeCheck: Runnable? = null
     private var scoTimeout: Runnable? = null
@@ -64,6 +65,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                     scoTimeout = null
                     @Suppress("DEPRECATION")
                     runCatching { audioManager.isBluetoothScoOn = true }
+                    bluetoothPending = false
                     publish("تم تأكيد اتصال سماعة Bluetooth الصوتية.")
                     refresh()
                 }
@@ -71,6 +73,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                     if (scoTimeout == null) publish("انقطع مسار Bluetooth الصوتي؛ تحقق من السماعة.")
                 }
                 AudioManager.SCO_AUDIO_STATE_ERROR -> {
+                    bluetoothPending = false
                     scoTimeout?.let(main::removeCallbacks)
                     scoTimeout = null
                     @Suppress("DEPRECATION")
@@ -119,8 +122,10 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
                 publish("مخرج الصوت المطلوب غير متاح حالياً.")
                 return false
             }
+            bluetoothPending = true
             val accepted = runCatching { audioManager.setCommunicationDevice(device) }.getOrDefault(false)
             if (!accepted) {
+                bluetoothPending = false
                 publish("رفض Android تغيير مخرج الصوت.")
                 return false
             }
@@ -162,6 +167,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
         // Attempt the duplex call route and wait for the system broadcast; A2DP
         // presence alone is intentionally not treated as a successful route.
         return runCatching {
+            bluetoothPending = true
             registerScoReceiver()
             @Suppress("DEPRECATION")
             run {
@@ -171,6 +177,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
             scoTimeout?.let(main::removeCallbacks)
             val timeout = Runnable {
                 scoTimeout = null
+                bluetoothPending = false
                 @Suppress("DEPRECATION")
                 runCatching { audioManager.stopBluetoothSco(); audioManager.isBluetoothScoOn = false }
                 publish("لم يؤكد Android اتصال Bluetooth الصوتي خلال المهلة. أعد توصيل السماعة وحاول مجدداً.")
@@ -180,6 +187,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
             publish("جارٍ الاتصال بسماعة Bluetooth...")
             true
         }.getOrElse {
+            bluetoothPending = false
             unregisterScoReceiver()
             publish("تعذر بدء اتصال Bluetooth الصوتي على هذا الهاتف.")
             false
@@ -217,9 +225,11 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
             if (closed) return@Runnable
             val activeId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.communicationDevice?.id else null
             if (activeId == deviceId) {
+                bluetoothPending = false
                 expectedDeviceId = null
                 publish(successLabel)
             } else if (attempt >= 39) {
+                bluetoothPending = false
                 expectedDeviceId = null
                 publish("قبل Android طلب تغيير المخرج لكنه لم يؤكد تفعيله. سيبقى المسار السابق نشطاً.")
             } else {
@@ -230,7 +240,10 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
         main.postDelayed(check, 150)
     }
 
+    fun isBluetoothRoutePending(): Boolean = bluetoothPending
+
     private fun cancelPendingBluetooth() {
+        bluetoothPending = false
         expectedDeviceId = null
         routeCheck?.let(main::removeCallbacks)
         routeCheck = null

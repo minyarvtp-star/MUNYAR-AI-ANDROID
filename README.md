@@ -11,7 +11,7 @@ After the user explicitly enables the Android Accessibility service, the agent c
 - Read temporary OCR text from a user-approved screen-sharing session.
 - Tap a visible text element or accessibility resource ID; use coordinate taps when a custom control has no semantic click action.
 - Long-press, swipe, scroll, go Back, and return Home.
-- Enter user-provided text into a focused, non-password editable field and invoke the Search keyboard action only when Android exposes search-like field metadata.
+- Enter user-provided text into a focused, non-password editable field
 - Execute a task as small verified steps: inspect the screen, perform one action, inspect again, stop on failure, and allow cancellation.
 
 This is native Android automation, not a WebView wrapper. It uses Android AccessibilityService, AccessibilityNodeInfo, GestureDescription, MediaProjection, and on-device ML Kit OCR.

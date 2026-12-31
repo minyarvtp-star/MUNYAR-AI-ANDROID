@@ -1,70 +1,59 @@
-# MUNYAR BRAIN — Voice-first Android
+# MUNYAR BRAIN — Arabic-first Android phone agent
 
-MUNYAR BRAIN is a voice-native conversational assistant. The user interface is intentionally voice-only: there is no text composer, text-chat destination, transcript view, or fallback text conversation.
+MUNYAR BRAIN is a native Android voice assistant and phone agent built with Kotlin and Jetpack Compose. It combines Gemini Live speech-to-speech with an opt-in Android accessibility bridge and temporary screen vision.
 
-## Product experience
+## Current phone-control capabilities
 
-- One focused home screen with a branded live-audio orb, session status, and one primary start/stop control.
-- Arabic-first, RTL-friendly visual system built with Kotlin, Jetpack Compose, and Material 3.
-- Natural spoken conversation, follow-up questions, discussion, interruption/barge-in, and spoken responses.
-- The microphone permission is requested only when the user starts a voice session.
-- The app does not run Android SpeechRecognizer or Android TextToSpeech and does not create or persist a conversation transcript.
-- Audio is streamed directly to the configured live speech model and returned audio is played through Android AudioTrack.
+After the user explicitly enables the Android Accessibility service, the agent can:
+
+- Discover and open launcher-visible installed apps by their displayed name.
+- Inspect visible accessibility elements, labels, resource IDs, and approximate screen positions.
+- Read temporary OCR text from a user-approved screen-sharing session.
+- Tap a visible text element or accessibility resource ID; use coordinate taps when a custom control has no semantic click action.
+- Long-press, swipe, scroll, go Back, and return Home.
+- Enter user-provided text into a focused, non-password editable field
+- Execute a task as small verified steps: inspect the screen, perform one action, inspect again, stop on failure, and allow cancellation.
+
+This is native Android automation, not a WebView wrapper. It uses Android AccessibilityService, AccessibilityNodeInfo, GestureDescription, MediaProjection, and on-device ML Kit OCR.
 
 ## Voice architecture
 
 1. Android AudioRecord captures mono PCM16 audio at 16 kHz.
-2. OkHttp WebSocket streams audio frames to the MUNYAR gateway at /v1/live.
-3. The gateway proxies the session to the configured Gemini Live model using a server-side API key.
-4. Model audio output (PCM16 at 24 kHz) is streamed back and played by Android AudioTrack.
-5. Voice function calls can search the shared knowledge base or publish an explicitly requested contribution.
+2. OkHttp WebSocket streams audio frames to the configured MUNYAR gateway at /v1/live.
+3. The gateway proxies the session to Gemini Live using a server-side API key.
+4. Model audio output is streamed back and played through Android AudioTrack.
+5. When the user separately approves screen sharing, frames are processed locally for OCR and may be streamed as temporary visual context to the configured live model.
 
 No provider secret is embedded in the APK. The gateway owns GEMINI_API_KEY, GEMINI_LIVE_MODEL, and GEMINI_LIVE_VOICE. Provider quotas and availability apply; the app does not promise unlimited free usage.
 
-## MUNYAR BRAIN 0.11.0 — major phone-agent upgrade
+## Permissions and user control
 
-This development phase adds:
-- A dedicated Android microphone foreground service with an ongoing session notification and stop action.
-- Runtime permission flow for microphone and Android 13+ notifications.
-- Bluetooth permission requested only when the user selects a Bluetooth headset.
-- An optional floating MUNYAR launcher; Android's overlay special access is requested only when enabled.
-- One-tap voice start from the floating launcher (subject to microphone permission).
-- Model-generated multi-step task plans, shown to the user for review and explicit approval before execution.
-- Sequential allowlisted actions, progress reporting, and cancellation between steps.
-- Task plan lifecycle tests and a documented least-privilege permission model.
+- Microphone: requested when the user starts a voice session.
+- Accessibility: the user must enable MUNYAR BRAIN in Android Accessibility settings. Android does not permit an app to silently grant itself this access.
+- Screen sharing: Android displays its own system consent prompt; the user can stop capture through the system or the ongoing notification.
+- Notifications: requested on Android 13+ for the foreground voice service.
+- Bluetooth Connect: requested only when Bluetooth audio routing is selected.
+- Display over other apps: optional, only for the floating launcher.
 
-Current actions remain deliberately limited to opening supported apps, web search, and Android Settings. This release does not automate arbitrary taps, read other apps' screens, send messages, publish content, make purchases, or alter accounts.
+## Safety boundaries and limitations
 
-## Phone agent capabilities
+- Password fields, detected OTP/security-code fields, and known financial app/screen patterns are blocked by local checks. These are defensive heuristics, not a guarantee that every third-party app labels its fields correctly.
+- The agent must not read or extract passwords, OTPs, payment credentials, or private financial information.
+- It must not silently send messages, publish content, make purchases, transfer money, delete user data, or complete other consequential actions.
+- Android protected windows, permission dialogs, secure surfaces, OEM-specific screens, and apps that expose no accessibility information may prevent automation.
+- Screen content shared with Gemini is sent to the configured provider for inference. The app does not persist captured frames or OCR summaries, but provider-side handling is governed by that provider's terms and settings.
+- The user can stop the voice session or cancel an active task at any time.
 
-The voice agent can request a constrained set of native Android actions:
-- Open supported installed apps (Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, Maps).
-- Open a web search in the default browser.
-- Open Android Settings.
-
-Actions are executed locally by the Android app through explicit Intents. Unknown actions and unsupported apps are rejected. This phase does not use AccessibilityService, arbitrary screen tapping, screen scraping, text injection, or silent message/post/purchase actions. See [Phone Agent Architecture](docs/PHONE_AGENT_ARCHITECTURE.md).
-
-## Shared knowledge
-
-- The voice agent can search shared approved Q&A before answering knowledge questions.
-- It can add a valid contribution immediately when a user explicitly asks to teach/share it.
-- Responses do not identify contributors.
-- Basic sensitive-data checks are applied. Do not submit passwords, access tokens, financial details, or other confidential data.
-- Contributions from users may be inappropriate or inaccurate; project owners are not responsible for user-submitted material.
+The app does not promise unrestricted control of every app. Android permissions, secure surfaces, and app-specific protections remain in force.
 
 ## Build and verification
 
 - Android min SDK 26, target SDK 35, JDK 17.
-- gradle testDebugUnitTest
-- gradle assembleDebug
+- Run Android unit tests with `gradle testDebugUnitTest`.
+- Build a debug APK with `gradle assembleDebug`.
+- CI verifies gateway tests, Android unit tests, APK assembly, and debug signature. A debug-signed APK is for installation/testing, not a Play Store release.
 
-CI creates a debug-signed APK for installation and testing. It is not a Play Store release signature.
+## Physical-device acceptance
 
-## Known release gates
+A successful CI build does not prove that all apps expose usable accessibility trees or that audio routing works on every OEM device. Validate app discovery, screen inspection, tapping, typing, scrolling, screen-share start/stop, speaker, earpiece, Bluetooth, interruption, network recovery, and cancellation on the target phone.
 
-- A successful CI build verifies source compilation, unit tests, APK generation, and debug signature only.
-- A real upstream Gemini Live handshake and two-way audio test still require a configured provider key and a deployed gateway.
-- Microphone routing, speaker playback, echo cancellation, interruptions, network recovery, and long-session behavior must be verified on physical Android devices before production release.
-- Provider usage is subject to the selected model's current quotas and terms.
-
-MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved native actions for alarms, timers, dialer handoff, and map destination lookup.

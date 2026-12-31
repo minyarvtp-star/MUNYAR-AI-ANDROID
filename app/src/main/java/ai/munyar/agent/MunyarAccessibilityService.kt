@@ -357,7 +357,12 @@ class MunyarAccessibilityService : AccessibilityService() {
             if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
             val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            scrollFirstAvailable(root, action, 0)
+            // Prefer the app's semantic scroll action. Some apps render custom
+            // lists that do not expose AccessibilityNodeInfo.isScrollable; use a
+            // bounded swipe fallback on those screens.
+            scrollFirstAvailable(root, action, 0) ||
+                swipeAt(0.5f, if (forward) 0.78f else 0.24f,
+                    0.5f, if (forward) 0.24f else 0.78f, 420L)
         } finally { root.recycle() }
     }
 
@@ -388,9 +393,13 @@ class MunyarAccessibilityService : AccessibilityService() {
     }
 
     private fun hasSafeFieldMetadata(node: AccessibilityNodeInfo): Boolean {
+        if (node.isPassword) return false
         val metadata = listOfNotNull(node.viewIdResourceName, node.hintText?.toString(),
             node.contentDescription?.toString(), node.text?.toString()).joinToString(" ").lowercase()
-        if (metadata.isBlank()) return false
+        // Many real search/message fields expose no hint or resource ID. An unlabeled,
+        // non-password field is writable only with text explicitly supplied by the user;
+        // the service never reads or returns its existing value.
+        if (metadata.isBlank()) return true
         val markers = listOf("password", "passwd", "passcode", "otp", "one-time", "verification",
             "security code", "pin", "رمز", "كلمة المرور", "كلمه المرور", "تحقق", "مصادقة",
             "رمز التحقق", "رمز التأكيد", "الرقم السري", "بطاقة", "card number", "cvv", "cvc", "iban")
@@ -413,7 +422,8 @@ class MunyarAccessibilityService : AccessibilityService() {
     private fun collect(node: AccessibilityNodeInfo, out: MutableList<String>, depth: Int) {
         if (depth > 14 || out.size >= 60 || !node.isVisibleToUser) return
         if (!node.isPassword) {
-            val label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim()
+            val label = (node.text?.toString() ?: node.contentDescription?.toString()
+                ?: node.hintText?.toString()).orEmpty().trim()
             val resourceId = node.viewIdResourceName?.takeLast(120).orEmpty()
             // Include unlabeled but actionable icon views when Android exposes a resource ID.
             if ((label.isNotBlank() && label.length <= 220) || (node.isClickable && resourceId.isNotBlank())) {

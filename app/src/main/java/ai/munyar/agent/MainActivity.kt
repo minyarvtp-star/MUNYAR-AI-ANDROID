@@ -23,6 +23,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -87,6 +88,7 @@ private fun MunyarVoiceApp() {
     var planGoal by remember { mutableStateOf("") }
     var planSteps by remember { mutableStateOf(emptyList<String>()) }
     var planProgress by remember { mutableStateOf("") }
+    var showAbout by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -350,11 +352,35 @@ private fun MunyarVoiceApp() {
             onToggleScreenVision = { toggleScreenVision() },
             overlayEnabled = overlayEnabled,
             onToggleOverlay = { toggleOverlay() },
+            onAbout = { showAbout = true },
             onEnableAccessibility = {
                 voiceStatus = "فعّل خدمة MUNYAR من خدمات إمكانية الوصول في إعدادات الهاتف. يمكنك إيقافها في أي وقت."
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         )
+        if (showAbout) {
+            AlertDialog(
+                onDismissRequest = { showAbout = false },
+                title = { Text("حول MUNYAR BRAIN") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("MUNYAR BRAIN مشروع مستقل مبني على Android وKotlin.")
+                        Text("يتضمن محرك مطابقة أسماء التطبيقات المقتبس والمعدّل من PhoneDive.")
+                        Text("PhoneDive — Copyright © 2026 Omar Altamimi (عمر التميمي)")
+                        Text("المصدر الأصلي: https://github.com/tamtom/phonedive")
+                        Text("هذا الإصدار المشتق مرخّص وفق GNU GPLv3. راجع ملف LICENSE وNOTICE للمعلومات الكاملة.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tamtom/phonedive")))
+                    }) { Text("مشروع PhoneDive") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAbout = false }) { Text("إغلاق") }
+                }
+            )
+        }
     }
 }
 
@@ -379,7 +405,8 @@ private fun VoiceOnlyHome(
     onToggleScreenVision: () -> Unit,
     overlayEnabled: Boolean,
     onToggleOverlay: () -> Unit,
-    onEnableAccessibility: () -> Unit
+    onEnableAccessibility: () -> Unit,
+    onAbout: () -> Unit
 ) {
     val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
         status.contains("وصل رد MUNYAR") || status.contains("MUNYAR يتحدث الآن")
@@ -647,6 +674,11 @@ private fun VoiceOnlyHome(
                     color = Color(0xFF75849B), fontSize = 10.sp
                 )
             }
+            Text(
+                "حول MUNYAR BRAIN • PhoneDive attribution",
+                Modifier.clickable(onClick = onAbout).padding(vertical = 8.dp),
+                color = Color(0xFF8EA7C8), fontSize = 10.sp
+            )
             Spacer(Modifier.height(12.dp))
         }
     }

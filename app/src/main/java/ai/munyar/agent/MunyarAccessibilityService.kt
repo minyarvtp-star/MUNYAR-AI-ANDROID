@@ -375,7 +375,9 @@ class MunyarAccessibilityService : AccessibilityService() {
             node.contentDescription?.toString(), node.text?.toString()).joinToString(" ").lowercase()
         val sensitive = listOf("password", "passwd", "passcode", "otp", "one-time", "verification",
             "security code", "pin", "رمز التحقق", "رمز التأكيد", "كلمة المرور", "كلمه المرور",
-            "الرقم السري", "cvv", "cvc", "iban", "card number", "رقم البطاقة", "الرقم الوطني")
+            "الرقم السري", "cvv", "cvc", "iban", "card number", "رقم البطاقة", "الرقم الوطني",
+            "bank account", "account balance", "available balance", "transfer", "payment", "wallet",
+            "رصيد الحساب", "الرصيد", "حساب بنكي", "كشف حساب", "تحويل", "حوالة", "دفع", "محفظة")
         if (sensitive.any { text.contains(it) }) return true
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue

@@ -103,5 +103,5 @@ MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved na
 - Ported and adapted PhoneDive's bilingual Arabic/English app-name matching engine into the Android launcher resolver.
 - Matching now uses bilingual concept synonyms, Arabic/Latin consonant skeletons, phonetic normalization and edit-distance scoring.
 - Launcher results are collapsed by package and equal-confidence collisions are rejected instead of guessing.
-- Added an in-app About attribution and GPLv3/NOTICE files for the adapted upstream component.
+- Added an in-app About attribution (Omar Altamimi, https://omartamimi.com, and https://github.com/tamtom/phonedive) plus GPLv3/NOTICE files for the adapted upstream component.
 - This increment improves app discovery and launch matching; it does not claim full PhoneDive parity or universal control of every app.

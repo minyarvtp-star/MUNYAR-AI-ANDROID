@@ -75,3 +75,12 @@ CI creates a debug-signed APK for installation and testing. It is not a Play Sto
 - Provider usage is subject to the selected model's current quotas and terms.
 
 MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved native actions for alarms, timers, dialer handoff, and map destination lookup.
+
+
+## MUNYAR BRAIN 0.22.0 — live spatial screen map
+- Ordinary phone actions (tap, long-press, swipe, typing, clear/select-all, IME, scroll, navigation and app launch) execute directly after the user's request; confirmation is reserved for purchase, payment and money-transfer completion.
+- Accessibility elements are indexed with normalized screen bounds, role, label and view ID. The current map is cached locally for up to five minutes and refreshed after window, content, focus and scroll events.
+- ML Kit OCR adds visual text-line bounds to the same map. Keyboard keys are mapped individually when the active keyboard exposes them through Android Accessibility.
+- Live capture is sampled more frequently and at a higher working resolution. Frames remain ephemeral; password/OTP contents are neither indexed nor sent to the model.
+- Coordinates are hints, not permanent truth: targets must be revalidated against the current screen before actions. Android permission/security surfaces and protected windows remain controlled by Android.
+- OCR currently uses the bundled Latin ML Kit recognizer; Arabic labels are obtained primarily from the Accessibility tree. Custom canvas controls without accessibility metadata may only be approximated visually.

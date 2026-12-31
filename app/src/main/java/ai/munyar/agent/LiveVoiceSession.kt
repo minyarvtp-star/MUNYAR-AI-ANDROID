@@ -68,6 +68,17 @@ class LiveVoiceSession(
     @Volatile private var assistantVolume = 0.85f
     private var outputRmsEnvelope = 0.12
 
+    /** Send a single user-consented, bounded screen frame as transient visual context. */
+    fun sendScreenFrame(jpeg: ByteArray): Boolean {
+        if (!running.get() || !ready || jpeg.isEmpty() || jpeg.size > 340_000) return false
+        val encoded = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+        val payload = JSONObject().put(
+            "realtimeInput",
+            JSONObject().put("video", JSONObject().put("mimeType", "image/jpeg").put("data", encoded))
+        )
+        return socket?.send(payload.toString()) == true
+    }
+
     fun setSpeakerEnabled(enabled: Boolean) {
         val selected = if (enabled) routeController.selectSpeaker() else routeController.selectEarpiece()
         if (selected) {
@@ -175,7 +186,7 @@ class LiveVoiceSession(
                     val goal = args.optString("goal").trim().take(240)
                     val rawSteps = args.optJSONArray("steps")
                     val actions = mutableListOf<PlannedPhoneAction>()
-                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() in 1..8) {
+                    if (goal.isNotBlank() && rawSteps != null && rawSteps.length() == 1) {
                         for (stepIndex in 0 until rawSteps.length()) {
                             val step = rawSteps.optJSONObject(stepIndex) ?: continue
                             val actionName = step.optString("action")
@@ -209,19 +220,34 @@ class LiveVoiceSession(
                                     actionArgs.put("place", step.optString("place"))
                                     "فتح الخرائط إلى ${step.optString("place")}".take(100)
                                 }
+                                "inspect_visible_screen" -> "فحص عناصر الشاشة الظاهرة"
+                                "tap_visible_text" -> {
+                                    actionArgs.put("text", step.optString("text"))
+                                    "النقر على عنصر ظاهر: ${step.optString("text")}".take(100)
+                                }
+                                "type_into_focused_field" -> {
+                                    actionArgs.put("text", step.optString("text"))
+                                    "إدخال نص في الحقل المحدد"
+                                }
+                                "scroll_visible_screen" -> {
+                                    actionArgs.put("forward", step.optBoolean("forward", true))
+                                    if (step.optBoolean("forward", true)) "تمرير الشاشة للأسفل" else "تمرير الشاشة للأعلى"
+                                }
+                                "press_back" -> "الرجوع إلى الشاشة السابقة"
+                                "go_home" -> "العودة إلى الشاشة الرئيسية"
                                 else -> ""
                             }
                             if (label.isNotBlank()) actions += PlannedPhoneAction(actionName, actionArgs, label)
                         }
                     }
                     val ok = goal.isNotBlank() && rawSteps != null &&
-                        rawSteps.length() in 1..8 && actions.size == rawSteps.length()
+                        rawSteps.length() == 1 && actions.size == rawSteps.length()
                     if (ok) onTaskPlan(goal, actions)
                     val response = JSONObject()
                         .put("ok", ok)
                         .put("needs_user_confirmation", ok)
                         .put("steps", actions.size)
-                        .put("message", if (ok) "خطة جاهزة وتنتظر موافقة المستخدم." else "تعذر إنشاء خطة آمنة.")
+                        .put("message", if (ok) "خطوة آمنة واحدة جاهزة للمراجعة والموافقة." else "تعذر إنشاء خطة آمنة.")
                     responses.put(JSONObject().put("id", callId)
                         .put("name", callName).put("response", response))
                     postStatus(if (ok) "جهزت خطة من ${actions.size} خطوات. راجعها ثم وافق." else "تعذر إعداد خطة صالحة.")

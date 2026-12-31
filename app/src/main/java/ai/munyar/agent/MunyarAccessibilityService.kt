@@ -41,7 +41,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_SCROLLED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
                 indicatorHandler.removeCallbacks(mapRefresh)
-                indicatorHandler.postDelayed(mapRefresh, 140)
+                indicatorHandler.postDelayed(mapRefresh, 220)
             }
         }
     }
@@ -466,7 +466,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             val elements = org.json.JSONArray()
             collectMap(root, elements, 0, metrics.widthPixels, metrics.heightPixels)
             ScreenMapStore.save(this, root.packageName?.toString().orEmpty(),
-                metrics.widthPixels, metrics.heightPixels, elements)
+                metrics.widthPixels, metrics.heightPixels, elements, screenClass = root.className?.toString().orEmpty())
             ScreenMapStore.read(this)
         } finally { root.recycle() }
     }

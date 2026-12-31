@@ -350,10 +350,11 @@ class MunyarAccessibilityService : AccessibilityService() {
     }
 
     /** Resolves a fresh numbered screen marker to a semantic click or guarded coordinate fallback. */
-    fun clickMarker(markerId: Int): Boolean {
-        if (markerId !in 1..260 || !isSafeForAccessibilityInspection()) return false
+    fun clickMarker(markerId: Int, expectedRevision: Long): Boolean {
+        if (markerId !in 1..260 || expectedRevision <= 0L || !isSafeForAccessibilityInspection()) return false
         val fresh = captureScreenMap()
         val map = runCatching { org.json.JSONObject(fresh) }.getOrNull() ?: return false
+        if (map.optLong("revision", -1L) != expectedRevision) return false
         val elements = map.optJSONArray("accessibility") ?: return false
         val target = (0 until elements.length()).asSequence()
             .mapNotNull(elements::optJSONObject)
@@ -687,7 +688,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun inspect(): String? = serviceRef.get()?.let { it.captureScreenMap().ifBlank { it.visibleSummary() } }
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true
-        fun clickMarker(markerId: Int): Boolean = serviceRef.get()?.clickMarker(markerId) == true
+        fun clickMarker(markerId: Int, expectedRevision: Long): Boolean = serviceRef.get()?.clickMarker(markerId, expectedRevision) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true
         fun clearFocusedText(): Boolean = serviceRef.get()?.clearFocusedText() == true
         fun selectAllFocusedText(): Boolean = serviceRef.get()?.selectAllFocusedText() == true

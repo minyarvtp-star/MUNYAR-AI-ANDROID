@@ -229,8 +229,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun isCurrentScreenSafe(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            isAllowedRoot(root) && !isFinancialPackage(root.packageName?.toString().orEmpty()) &&
-                !containsSensitiveContent(root, 0)
+            isAllowedRoot(root) && !containsPurchaseOrPaymentAction(root, 0)
         } finally { root.recycle() }
     }
 
@@ -353,8 +352,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword ||
-                    !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
                 val args = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
                 }
@@ -384,7 +382,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
                 val length = focused.text?.length ?: return false
                 if (length <= 0) return false
                 val args = Bundle().apply {
@@ -404,7 +402,7 @@ class MunyarAccessibilityService : AccessibilityService() {
             if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
                 focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
             } finally { focused.recycle() }
         } finally { root.recycle() }
@@ -554,9 +552,7 @@ class MunyarAccessibilityService : AccessibilityService() {
 
     companion object {
         private val serviceRef = AtomicReference<MunyarAccessibilityService?>(null)
-        private val BLOCKED_PACKAGES = setOf("com.android.systemui",
-            "com.android.permissioncontroller", "com.google.android.permissioncontroller",
-            "com.android.packageinstaller", "com.google.android.packageinstaller", "com.google.android.gms")
+        private val BLOCKED_PACKAGES = setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.android.packageinstaller", "com.google.android.packageinstaller")
         fun showTaskIndicator(message: String) { serviceRef.get()?.renderTaskIndicator(message) }
         fun hideTaskIndicator() { serviceRef.get()?.hideTaskIndicator() }
         fun isEnabled(): Boolean = serviceRef.get() != null

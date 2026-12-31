@@ -269,7 +269,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. تتوفر أيضاً إجراءات اختيارية لفهم واجهة التطبيق الحالية، فحص الشاشة، النقر على عنصر ظاهر، إدخال نص عادي في حقل محدد، التمرير والرجوع والعودة للرئيسية. لا تستخدم فحص الشاشة إلا عند تفعيل المستخدم للمشاركة. في مهام التطبيقات ابدأ بفحص الشاشة، ثم اقترح خطوة آمنة واحدة فقط وانتظر موافقة المستخدم قبل تنفيذها. في مهام التطبيقات أنشئ خطة من خطوة واحدة عبر prepare_phone_task، وانتظر موافقة المستخدم قبل التنفيذ. بعد الموافقة الأولى تابع الخطوات الآمنة واحدة تلو الأخرى مع إعادة فحص الشاشة، وتوقف عند الشك أو الحاجة إلى إجراء حساس. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. تتوفر لك أدوات تحكم أصلية بواجهة Android: فتح أي تطبيق مثبت يطلبه المستخدم، فحص عناصر الشاشة بعد تفعيل المشاركة، النقر على عنصر ظاهر أو إحداثيات نسبية، الضغط المطوّل، السحب، الكتابة في حقل عادي، التمرير والرجوع. نفّذ طلب المستخدم مباشرة إذا كان آمناً، واستخدم prepare_phone_task بخطوة واحدة في كل مرة مع فحص النتيجة قبل الخطوة التالية. لا تعرض أي نص أو تسمية فوق التطبيقات؛ المؤشر المرئي الوحيد سهم/نقطة بلا كلمات يطابق موضع النقر أو السحب. لا تفحص أو تلتقط أو تقرأ كلمات المرور أو رموز OTP أو بيانات البطاقات أو بيانات الاعتماد مطلقاً. في التطبيقات البنكية والمحافظ والدفع والتحويل والشراء، أوقف التنفيذ الآلي واطلب موافقة صريحة مستقلة قبل أي إجراء ذي أثر مالي؛ لا تتجاوز تأكيدات التطبيق نفسه ولا تنفذ الدفع أو التحويل أو الشراء نيابة عن المستخدم. إذا تعذر ضمان تصنيف الشاشة أو سلامة الإجراء فتوقف واطلب من المستخدم إكماله بنفسه. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة." }]
           },
           tools: [{
             functionDeclarations: [
@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare exactly one safe Android action for review and approval. For app control, inspect the visible screen first, then choose one visible safe action. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, type_into_focused_field, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare exactly one safe Android action for review and approval. For app control, inspect the visible screen first, then choose one visible safe action. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, scroll_visible_screen, press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -308,7 +308,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -318,7 +318,14 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                           phone_number: { type: "STRING" },
                           place: { type: "STRING" },
                           text: { type: "STRING" },
-                          forward: { type: "BOOLEAN" }
+                          forward: { type: "BOOLEAN" },
+                          x: { type: "NUMBER" },
+                          y: { type: "NUMBER" },
+                          start_x: { type: "NUMBER" },
+                          start_y: { type: "NUMBER" },
+                          end_x: { type: "NUMBER" },
+                          end_y: { type: "NUMBER" },
+                          duration_ms: { type: "INTEGER" }
                         },
                         required: ["action"]
                       }

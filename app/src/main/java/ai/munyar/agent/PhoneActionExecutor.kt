@@ -18,6 +18,8 @@ class PhoneActionExecutor(context: Context) {
 
     fun execute(name: String, args: JSONObject): JSONObject = when (name) {
         "open_phone_app" -> openApp(args.optString("app_name"))
+        "read_device_notifications" -> readDeviceNotifications()
+        "open_notification_access_settings" -> openNotificationAccessSettings()
         "search_web" -> searchWeb(args.optString("query"))
         "open_device_settings" -> openSettings()
         "set_alarm" -> setAlarm(args)

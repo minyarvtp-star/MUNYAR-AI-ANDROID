@@ -163,7 +163,7 @@ class PhoneActionExecutor(context: Context) {
     } catch (_: Exception) { result(false, "activity_unavailable", "لا يوجد تطبيق مناسب لتنفيذ هذا الإجراء على الهاتف.") }
 
     private fun inspectVisibleScreen(): JSONObject {
-        if (!MunyarAccessibilityService.isSafeForVisualStreaming()) {
+        if (!MunyarAccessibilityService.isSafeForAccessibilityInspection()) {
             return result(false, "sensitive_screen_blocked",
                 "حجبت قراءة الشاشة ومشاركتها لأنها قد تعرض بيانات دفع أو حقولاً سرية. لن أتابع التخمين داخل هذه الشاشة.")
         }

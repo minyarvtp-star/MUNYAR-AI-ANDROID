@@ -62,20 +62,27 @@ class LiveVoiceSession(
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var speakerEnabled = true
+    @Volatile private var bluetoothEnabled = false
     private val firstOutputChunkReceived = AtomicBoolean(false)
     private val firstOutputPcmPlayed = AtomicBoolean(false)
     @Volatile private var assistantVolume = 0.85f
     private var outputRmsEnvelope = 0.12
 
     fun setSpeakerEnabled(enabled: Boolean) {
-        speakerEnabled = enabled
         val selected = if (enabled) routeController.selectSpeaker() else routeController.selectEarpiece()
-        if (!selected) postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
+        if (selected) {
+            speakerEnabled = enabled
+            bluetoothEnabled = false
+        } else postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
     }
 
     fun setBluetoothRoute(): Boolean {
         val selected = routeController.selectBluetooth()
-        if (!selected) postStatus("لم يتم العثور على سماعة Bluetooth متوافقة أو تعذر تفعيلها.")
+        if (selected) {
+            bluetoothEnabled = true
+        } else {
+            postStatus("لم يتم العثور على سماعة Bluetooth متوافقة أو تعذر تفعيلها.")
+        }
         return selected
     }
 
@@ -413,7 +420,12 @@ class LiveVoiceSession(
             recorder = record
             player = track
             routeController.refresh()
-            if (speakerEnabled) routeController.selectSpeaker() else routeController.selectEarpiece()
+            // Preserve a Bluetooth selection made while Gemini was still completing setup.
+            when {
+                bluetoothEnabled -> routeController.selectBluetooth()
+                speakerEnabled -> routeController.selectSpeaker()
+                else -> routeController.selectEarpiece()
+            }
             echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
             automaticGainControl = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null

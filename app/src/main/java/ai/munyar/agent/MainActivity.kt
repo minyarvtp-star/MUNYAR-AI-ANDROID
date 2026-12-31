@@ -72,6 +72,7 @@ private fun MunyarVoiceApp() {
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
+    var bluetoothEnabled by remember { mutableStateOf(false) }
     var assistantVolume by remember { mutableFloatStateOf(0.85f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
@@ -141,6 +142,7 @@ private fun MunyarVoiceApp() {
             .putExtra(VoiceForegroundService.EXTRA_MODE, interruptionMode)
             .putExtra(VoiceForegroundService.EXTRA_VOLUME, assistantVolume)
             .putExtra(VoiceForegroundService.EXTRA_SPEAKER, speakerEnabled)
+            .putExtra(VoiceForegroundService.EXTRA_BLUETOOTH, bluetoothEnabled)
         ContextCompat.startForegroundService(context, intent)
         voiceActive = true
         voiceStatus = "جارٍ تشغيل المساعد الصوتي في خدمة آمنة..."
@@ -149,6 +151,9 @@ private fun MunyarVoiceApp() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            grants[Manifest.permission.BLUETOOTH_CONNECT] != true
+        ) bluetoothEnabled = false
         if (grants[Manifest.permission.RECORD_AUDIO] == true) beginVoice()
         else voiceStatus = "الميكروفون مطلوب للمحادثة الصوتية. يمكنك تفعيله من إعدادات التطبيق."
     }
@@ -169,8 +174,10 @@ private fun MunyarVoiceApp() {
     val bluetoothPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
-        else voiceStatus = "لم يتم منح إذن Bluetooth."
+        if (granted) {
+            bluetoothEnabled = true
+            context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
+        } else voiceStatus = "لم يتم منح إذن Bluetooth."
     }
 
     fun toggleVoice() {
@@ -181,6 +188,9 @@ private fun MunyarVoiceApp() {
         } else {
             val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
+            if (bluetoothEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                permissions += Manifest.permission.BLUETOOTH_CONNECT
+            }
             val missing = permissions.filter {
                 ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
             }
@@ -204,6 +214,7 @@ private fun MunyarVoiceApp() {
         ) {
             bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
+            bluetoothEnabled = true
             context.startService(Intent(context, VoiceForegroundService::class.java).setAction(VoiceForegroundService.ACTION_BLUETOOTH))
         }
     }
@@ -250,7 +261,17 @@ private fun MunyarVoiceApp() {
                 planSteps = emptyList()
                 planProgress = ""
             },
-            onToggle = { toggleVoice() }
+            onToggle = { toggleVoice() },
+            speakerEnabled = speakerEnabled,
+            bluetoothEnabled = bluetoothEnabled,
+            onSpeakerToggle = { enabled ->
+                speakerEnabled = enabled
+                bluetoothEnabled = false
+                context.startService(Intent(context, VoiceForegroundService::class.java)
+                    .setAction(VoiceForegroundService.ACTION_ROUTE)
+                    .putExtra(VoiceForegroundService.EXTRA_SPEAKER, enabled))
+            },
+            onBluetoothClick = { chooseBluetooth() }
         )
     }
 }
@@ -265,7 +286,11 @@ private fun VoiceOnlyHome(
     planProgress: String,
     onExecutePlan: () -> Unit,
     onCancelPlan: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    speakerEnabled: Boolean,
+    bluetoothEnabled: Boolean,
+    onSpeakerToggle: (Boolean) -> Unit,
+    onBluetoothClick: () -> Unit
 ) {
     val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
         status.contains("وصل رد MUNYAR") || status.contains("MUNYAR يتحدث الآن")
@@ -317,6 +342,39 @@ private fun VoiceOnlyHome(
                 Text(if (active) "إنهاء المحادثة" else "ابدأ التحدث",
                     fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
+            Row(
+                Modifier.fillMaxWidth().widthIn(max = 340.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { onSpeakerToggle(true) },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (speakerEnabled) Aqua else CardDark,
+                        contentColor = if (speakerEnabled) Void else Ice
+                    )
+                ) { Text("مكبر الهاتف", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { onSpeakerToggle(false) },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (!speakerEnabled) Aqua else CardDark,
+                        contentColor = if (!speakerEnabled) Void else Ice
+                    )
+                ) { Text("سماعة الأذن", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = onBluetoothClick,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (bluetoothEnabled) Aqua else Color(0xFF243B58),
+                        contentColor = if (bluetoothEnabled) Void else Ice
+                    )
+                ) { Text("Bluetooth", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(18.dp))
             if (planSteps.isNotEmpty()) {
                 Spacer(Modifier.height(22.dp))
                 Surface(

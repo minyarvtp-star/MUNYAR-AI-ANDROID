@@ -391,8 +391,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               }
             ]
           }],
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
+          // Native speech-to-speech only. Do not request input/output transcripts.
           realtimeInputConfig: {
             automaticActivityDetection: {
               disabled: false,

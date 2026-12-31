@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare exactly one safe Android action for review and approval. For app control, inspect the visible screen first, then choose one visible safe action. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare exactly one safe Android action for review and approval. For app control, inspect the visible screen first, then choose one visible safe action. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, scroll_visible_screen, press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -308,7 +308,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -318,6 +318,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                           phone_number: { type: "STRING" },
                           place: { type: "STRING" },
                           text: { type: "STRING" },
+                          view_id: { type: "STRING" },
                           forward: { type: "BOOLEAN" },
                           x: { type: "NUMBER" },
                           y: { type: "NUMBER" },

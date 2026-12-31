@@ -44,7 +44,7 @@ prompt = PROMPT_ADAPTER.read_text(encoding="utf-8")
 prompt = replace_once(
     prompt,
     'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode)',
-    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode) + "\n\n" + MUNYAR_IDENTITY',
+    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode) + "\\n\\n" + MUNYAR_IDENTITY',
     "MUNYAR turn-based provider identity",
 )
 prompt = replace_once(
@@ -67,7 +67,7 @@ live = replace_once(
     live,
     '): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode)',
     '''): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode) +
-        "\n\n" + MUNYAR_IDENTITY
+        "\\n\\n" + MUNYAR_IDENTITY
 
     private const val MUNYAR_IDENTITY = """
         ASSISTANT IDENTITY:

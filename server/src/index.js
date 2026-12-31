@@ -222,7 +222,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
     const mode = ["quiet", "balanced", "fast"].includes(requestedMode) ? requestedMode : "balanced";
     const vad = {
       quiet: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 220, silence: 1000 },
-      balanced: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 120, silence: 700 },
+      balanced: { start: "START_SENSITIVITY_LOW", end: "END_SENSITIVITY_LOW", prefix: 180, silence: 850 },
       fast: { start: "START_SENSITIVITY_HIGH", end: "END_SENSITIVITY_HIGH", prefix: 60, silence: 500 }
     }[mode];
     const apiKey = process.env.GEMINI_API_KEY;

@@ -225,7 +225,26 @@ class LiveVoiceSession(
                                 "inspect_visible_screen" -> "فحص عناصر الشاشة الظاهرة"
                                 "tap_visible_text" -> {
                                     actionArgs.put("text", step.optString("text"))
-                                    "النقر على عنصر ظاهر: ${step.optString("text")}".take(100)
+                                    "النقر على عنصر ظاهر".take(100)
+                                }
+                                "tap_screen" -> {
+                                    actionArgs.put("x", step.optDouble("x", -1.0))
+                                    actionArgs.put("y", step.optDouble("y", -1.0))
+                                    "نقر موضعي على الشاشة"
+                                }
+                                "long_press_screen" -> {
+                                    actionArgs.put("x", step.optDouble("x", -1.0))
+                                    actionArgs.put("y", step.optDouble("y", -1.0))
+                                    actionArgs.put("duration_ms", step.optLong("duration_ms", 800L))
+                                    "ضغط مطوّل على الشاشة"
+                                }
+                                "swipe_screen" -> {
+                                    actionArgs.put("start_x", step.optDouble("start_x", -1.0))
+                                    actionArgs.put("start_y", step.optDouble("start_y", -1.0))
+                                    actionArgs.put("end_x", step.optDouble("end_x", -1.0))
+                                    actionArgs.put("end_y", step.optDouble("end_y", -1.0))
+                                    actionArgs.put("duration_ms", step.optLong("duration_ms", 450L))
+                                    "سحب عنصر على الشاشة"
                                 }
                                 "type_into_focused_field" -> {
                                     actionArgs.put("text", step.optString("text"))
@@ -598,7 +617,8 @@ class LiveVoiceSession(
     private val AUTO_EXECUTE_ACTIONS = setOf(
         "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
         "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text",
-        "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"
+        "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
+        "tap_screen", "long_press_screen", "swipe_screen"
     )
 
     private fun postStatus(value: String) = main.post { onStatus(value) }

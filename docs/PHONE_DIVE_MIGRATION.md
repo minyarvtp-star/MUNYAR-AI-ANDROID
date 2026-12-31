@@ -16,7 +16,7 @@ This document records the engineering review of [PhoneDive](https://github.com/t
 
 MUNYAR remains a native Kotlin Android app. We are not replacing it with JavaScript, Flutter or a WebView. The existing MUNYAR voice gateway and audio stack remain the product foundation.
 
-The first migration increment adds a conservative semantic target resolver and tests. It normalizes Arabic labels, prefers a unique exact match, permits a unique partial match only when there is no exact match, and rejects ambiguity. This addresses a key failure mode in generic screen automation: choosing the first of multiple similar controls.
+The first migration increment adds a conservative semantic target resolver and tests. The screen map now carries a revision, content fingerprint, element identity, class, enabled/focused/selected/scrollable state, and numbered Set-of-Marks IDs. When optional screen sharing is active, the current actionable elements are drawn as numbered overlays on the ephemeral frame; the planner is instructed to match markers only against the latest map and never reuse stale coordinates. It normalizes Arabic labels, prefers a unique exact match, permits a unique partial match only when there is no exact match, and rejects ambiguity. This addresses a key failure mode in generic screen automation: choosing the first of multiple similar controls.
 
 Subsequent increments are planned in this order:
 

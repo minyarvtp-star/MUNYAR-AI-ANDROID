@@ -393,7 +393,7 @@ if failed:
 # MUNYAR icon system: consistent 24dp rounded-line vector assets, tinted by the UI.
 ICON_DIR = APP / "res" / "drawable"
 ICON_PATHS = {
-    "ic_munyar_brain": "M54 8c-11 0-20 8-21 19-8 2-13 9-13 17 0 6 3 11 8 14-2 10 5 20 15 21 3 7 9 11 16 11 7 0 13-4 16-11 10-1 17-11 15-21 5-3 8-8 8-14 0-8-5-15-13-17C74 16 65 8 54 8z M54 20v54 M39 34h10l5 7 7-7h9 M36 56h11l7-7 7 7h13",
+    "ic_munyar_brain": "M9 4a4 4 0 0 0-4 4 4 4 0 0 0 1 2.6A4.5 4.5 0 0 0 7 19h10a4 4 0 0 0 1-7.8A4.5 4.5 0 0 0 10 4H9z M12 5v14 M8 9h2 M14 9h2 M8 15h2 M14 15h2",
     "ic_munyar_screen": "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M8 22h8 M12 19v3 M8 10h8 M8 14h5",
     "ic_munyar_search": "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z M16 16l5 5",
     "ic_munyar_phone": "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M10 6h4 M11 18h2",

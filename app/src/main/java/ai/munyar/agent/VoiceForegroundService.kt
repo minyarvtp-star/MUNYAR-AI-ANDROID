@@ -11,13 +11,16 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class VoiceForegroundService : Service() {
-    private var session: LiveVoiceSession? = null
+    @Volatile private var session: LiveVoiceSession? = null
     private var pendingPlan: List<PlannedPhoneAction> = emptyList()
     private val planStore = TaskPlanStore()
     private val planExecutor = Executors.newSingleThreadExecutor()
     private val cancelPlan = AtomicBoolean(false)
+    private val continueApprovedTask = AtomicBoolean(false)
+    private val taskStepCount = AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -30,6 +33,7 @@ class VoiceForegroundService : Service() {
             ACTION_EXECUTE_PLAN -> executePendingPlan()
             ACTION_CANCEL_PLAN -> {
                 cancelPlan.set(true)
+                continueApprovedTask.set(false)
                 planStore.cancel()
                 pendingPlan = emptyList()
                 sendEvent(EVENT_PLAN, "")
@@ -73,10 +77,17 @@ class VoiceForegroundService : Service() {
                 val items = org.json.JSONArray()
                 actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
                 payload.put("steps", items)
-                sendEvent(EVENT_PLAN, payload.toString())
+                if (continueApprovedTask.get()) {
+                    sendEvent(EVENT_PLAN, "")
+                    sendEvent(EVENT_STATUS, "MUNYAR يتابع المهمة ويتحقق من الشاشة.")
+                    executePendingPlan()
+                } else {
+                    sendEvent(EVENT_PLAN, payload.toString())
+                }
             }
         )
         session = created
+        ScreenVisionService.setFrameSink { frame -> session?.sendScreenFrame(frame) }
         created.setAssistantVolume(volume)
         if (bluetooth) {
             if (!created.setBluetoothRoute()) created.setSpeakerEnabled(speaker)
@@ -94,13 +105,23 @@ class VoiceForegroundService : Service() {
         }
         pendingPlan = emptyList()
         cancelPlan.set(false)
+        if (!continueApprovedTask.get()) taskStepCount.set(0)
+        continueApprovedTask.set(true)
         val plan = planStore.snapshot()
         planExecutor.execute {
             val executor = PhoneActionExecutor(this)
             actions.forEachIndexed { index, action ->
+                if (taskStepCount.incrementAndGet() > MAX_TASK_STEPS) {
+                    continueApprovedTask.set(false)
+                    sendEvent(EVENT_STATUS, "أوقفت المهمة بعد بلوغ الحد الآمن للخطوات.")
+                    session?.sendFollowUpText("توقفت المهمة بعد بلوغ حد الحماية. أخبر المستخدم بما تم ولا تدّعِ اكتمالها.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
                 if (cancelPlan.get()) {
                     sendEvent(EVENT_STATUS, "تم إيقاف تنفيذ الخطة بناءً على طلبك.")
                     session?.sendFollowUpText("أوقف المستخدم تنفيذ الخطة. لا تتابع أي إجراء آخر.")
+                    continueApprovedTask.set(false)
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
@@ -116,14 +137,25 @@ class VoiceForegroundService : Service() {
                     .put("ok", result.optBoolean("ok"))
                     .put("message", result.optString("message"))
                 sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
+                if (action.name == "inspect_visible_screen" && result.optBoolean("ok")) {
+                    session?.sendFollowUpText(
+                        "نتيجة فحص الشاشة الحالية (محتوى مؤقت): " + result.optString("message").take(1000) +
+                        ". اقترح خطوة آمنة واحدة تالية عبر prepare_phone_task. المستخدم وافق مسبقاً على المهمة؛ تابع الخطوات الآمنة فقط، ولا ترسل أو تنشر أو تشتري أو تحذف أو تتصل. أوقف المهمة إذا كانت الشاشة حساسة أو غير واضحة."
+                    )
+                    sendEvent(EVENT_STATUS, "تم فحص الشاشة؛ يجري تحديد الخطوة الآمنة التالية.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
                 if (!result.optBoolean("ok")) {
                     val failure = result.optString("message", "تعذر تنفيذ الإجراء.")
                     sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: $failure")
                     session?.sendFollowUpText("تعذر إكمال المهمة. توقفت عند الخطوة ${index + 1}: $failure لا تدّعِ أن المهمة اكتملت.")
+                    continueApprovedTask.set(false)
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
             }
+            continueApprovedTask.set(false)
             val summary = if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت جميع خطوات المهمة بنجاح."
             sendEvent(EVENT_STATUS, summary)
             session?.sendFollowUpText(summary + " أخبر المستخدم بالنتيجة باختصار.")
@@ -132,6 +164,8 @@ class VoiceForegroundService : Service() {
     }
 
     private fun stopSession() {
+        ScreenVisionService.setFrameSink(null)
+        continueApprovedTask.set(false)
         session?.stop()
         session = null
         sendEvent(EVENT_STOPPED, "تم إيقاف الجلسة الصوتية.")
@@ -173,7 +207,9 @@ class VoiceForegroundService : Service() {
 
     override fun onDestroy() {
         cancelPlan.set(true)
+        continueApprovedTask.set(false)
         planExecutor.shutdownNow()
+        ScreenVisionService.setFrameSink(null)
         session?.stop()
         session = null
         super.onDestroy()
@@ -200,5 +236,6 @@ class VoiceForegroundService : Service() {
         const val EVENT_PLAN_PROGRESS = "ai.munyar.agent.voice.PLAN_PROGRESS"
         private const val CHANNEL_ID = "munyar_voice_session"
         private const val NOTIFICATION_ID = 7301
+        private const val MAX_TASK_STEPS = 24
     }
 }

@@ -379,7 +379,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun selectAllFocusedText(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
@@ -399,7 +399,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (android.os.Build.VERSION.SDK_INT < 30 || action.lowercase() !in setOf("enter", "search", "done", "next", "go", "send")) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
@@ -414,7 +414,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             scrollFirstAvailable(root, action, 0)

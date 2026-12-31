@@ -33,7 +33,18 @@ class MunyarAccessibilityService : AccessibilityService() {
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    private val mapRefresh = Runnable { captureScreenMap() }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
+                indicatorHandler.removeCallbacks(mapRefresh)
+                indicatorHandler.postDelayed(mapRefresh, 140)
+            }
+        }
+    }
     override fun onInterrupt() = Unit
     override fun onDestroy() { hideTaskIndicatorOnMain(); serviceRef.compareAndSet(this, null); super.onDestroy() }
 
@@ -227,7 +238,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "لا توجد شاشة تطبيق قابلة للفحص حالياً."
         return try {
             val pkg = root.packageName?.toString().orEmpty()
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return "هذه الشاشة محمية؛ تم حظر فحصها."
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return "هذه الشاشة محمية؛ تم حظر فحصها."
             val out = ArrayList<String>(60)
             collect(root, out, 0)
             buildString {
@@ -242,7 +253,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (target.length < 2 || isRiskyActionLabel(target)) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
             try {
                 val candidates = matches.filter { candidate ->
@@ -339,7 +350,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (value.isBlank()) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword ||
@@ -412,48 +423,86 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
-    private fun isFinancialPackage(packageName: String): Boolean {
-        val value = packageName.lowercase()
-        return listOf("bank", "wallet", "payment", "finance", "crypto", "paypal",
-            "venmo", "revolut", "wise", "zelle", "paytm", "mada", "cash", "stripe")
-            .any(value::contains)
+    private fun isPurchasePaymentMarker(value: String): Boolean {
+        val text = value.lowercase()
+        val markers = listOf(
+            "checkout", "purchase", "buy now", "place order", "complete order", "confirm payment",
+            "make payment", "pay now", "payment method", "send money", "transfer money",
+            "cash out", "withdraw", "top up", "billing", "شراء", "اشتر", "إتمام الشراء",
+            "اتمام الشراء", "الدفع", "ادفع", "تأكيد الدفع", "تاكيد الدفع", "إتمام الطلب",
+            "اتمام الطلب", "تحويل الأموال", "تحويل الاموال", "إرسال الأموال", "ارسال الاموال",
+            "سحب الأموال", "سحب الاموال", "شحن الرصيد", "دفع الآن", "ادفع الآن"
+        )
+        return markers.any(text::contains)
     }
 
-    private fun containsSensitiveContent(node: AccessibilityNodeInfo, depth: Int): Boolean {
+    private fun containsPurchaseOrPaymentAction(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 14 || !node.isVisibleToUser) return false
-        if (node.isPassword || (node.isEditable && !hasSafeFieldMetadata(node))) return true
         val text = listOfNotNull(node.viewIdResourceName, node.hintText?.toString(),
-            node.contentDescription?.toString(), node.text?.toString()).joinToString(" ").lowercase()
-        val sensitive = listOf("password", "passwd", "passcode", "otp", "one-time", "verification",
-            "security code", "pin", "رمز التحقق", "رمز التأكيد", "كلمة المرور", "كلمه المرور",
-            "الرقم السري", "cvv", "cvc", "iban", "card number", "رقم البطاقة", "الرقم الوطني",
-            "bank account", "account balance", "available balance", "transfer", "payment", "wallet",
-            "رصيد الحساب", "الرصيد", "حساب بنكي", "كشف حساب", "تحويل", "حوالة", "دفع", "محفظة")
-        if (sensitive.any { text.contains(it) }) return true
+            node.contentDescription?.toString(), node.text?.toString()).joinToString(" ")
+        if (isPurchasePaymentMarker(text)) return true
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val found = try { containsSensitiveContent(child, depth + 1) } finally { child.recycle() }
+            val found = try { containsPurchaseOrPaymentAction(child, depth + 1) } finally { child.recycle() }
             if (found) return true
         }
         return false
     }
 
-    private fun hasSafeFieldMetadata(node: AccessibilityNodeInfo): Boolean {
-        val metadata = listOfNotNull(node.viewIdResourceName, node.hintText?.toString(),
-            node.contentDescription?.toString(), node.text?.toString()).joinToString(" ").lowercase()
-        if (metadata.isBlank()) return false
-        val markers = listOf("password", "passwd", "passcode", "otp", "one-time", "verification",
-            "security code", "pin", "رمز", "كلمة المرور", "كلمه المرور", "تحقق", "مصادقة",
-            "رمز التحقق", "رمز التأكيد", "الرقم السري", "بطاقة", "card number", "cvv", "cvc", "iban")
-        return markers.none { metadata.contains(it) }
+    /** Secret input values are never read or saved; typing into a requested field remains available. */
+    private fun hasSafeFieldMetadata(node: AccessibilityNodeInfo): Boolean =
+        !isPurchasePaymentMarker(listOfNotNull(node.viewIdResourceName, node.hintText?.toString(),
+            node.contentDescription?.toString()).joinToString(" "))
+
+    private fun isRiskyActionLabel(label: String): Boolean = isPurchasePaymentMarker(label)
+
+    /** Builds and persists the current screen's element map, with normalized geometry. */
+    fun captureScreenMap(): String {
+        val root = rootInActiveWindow ?: return ScreenMapStore.read(this)
+        return try {
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) {
+                ScreenMapStore.clear(this)
+                return ""
+            }
+            val metrics = resources.displayMetrics
+            val elements = org.json.JSONArray()
+            collectMap(root, elements, 0, metrics.widthPixels, metrics.heightPixels)
+            ScreenMapStore.save(this, root.packageName?.toString().orEmpty(),
+                metrics.widthPixels, metrics.heightPixels, elements)
+            ScreenMapStore.read(this)
+        } finally { root.recycle() }
     }
 
-    private fun isRiskyActionLabel(label: String): Boolean {
-        val normalized = label.trim().lowercase()
-        val markers = listOf("send", "submit", "post", "publish", "share", "buy", "purchase", "pay",
-            "transfer", "delete", "confirm", "call", "ارسال", "إرسال", "نشر", "مشاركة", "شراء",
-            "دفع", "تحويل", "حذف", "تأكيد", "اتصال", "إتمام", "تأكيد الطلب")
-        return markers.any { normalized == it || normalized.contains(it) }
+    private fun collectMap(node: AccessibilityNodeInfo, out: org.json.JSONArray, depth: Int,
+                           screenWidth: Int, screenHeight: Int) {
+        if (depth > 18 || out.length() >= 260 || !node.isVisibleToUser) return
+        val bounds = android.graphics.Rect()
+        node.getBoundsInScreen(bounds)
+        if (!bounds.isEmpty && bounds.width() > 0 && bounds.height() > 0) {
+            val label = when {
+                node.isPassword -> "[حقل كلمة مرور]"
+                else -> listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+                    node.hintText?.toString()).joinToString(" ").trim().take(180)
+            }
+            val resourceId = node.viewIdResourceName.orEmpty()
+            if (label.isNotBlank() || node.isClickable || node.isEditable || resourceId.isNotBlank()) {
+                val role = when {
+                    node.isPassword -> "password_field"
+                    node.isEditable -> "text_field"
+                    node.isClickable -> "button_or_icon"
+                    node.isScrollable -> "scroll_container"
+                    else -> "element"
+                }
+                out.put(ScreenMapStore.element(label, role, resourceId, bounds,
+                    screenWidth, screenHeight, node.isClickable, node.isEditable))
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            try { collectMap(child, out, depth + 1, screenWidth, screenHeight) }
+            finally { child.recycle() }
+            if (out.length() >= 260) break
+        }
     }
 
     private fun isAllowedRoot(root: AccessibilityNodeInfo): Boolean {
@@ -512,7 +561,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun hideTaskIndicator() { serviceRef.get()?.hideTaskIndicator() }
         fun isEnabled(): Boolean = serviceRef.get() != null
         fun isCurrentScreenSafe(): Boolean = serviceRef.get()?.isCurrentScreenSafe() == true
-        fun inspect(): String? = serviceRef.get()?.visibleSummary()
+        fun inspect(): String? = serviceRef.get()?.let { it.captureScreenMap().ifBlank { it.visibleSummary() } }
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true

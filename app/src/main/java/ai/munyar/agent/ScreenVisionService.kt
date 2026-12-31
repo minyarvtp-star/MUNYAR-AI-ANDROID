@@ -167,10 +167,15 @@ class ScreenVisionService : Service() {
                             .distinct().take(MAX_LINES).joinToString("\n").take(MAX_CHARS)
                         val purchaseFlow = containsPurchasePaymentMarker(text)
                         val secretScreen = containsSecretInputMarker(text)
-                        if (purchaseFlow) {
+                        val accessibilitySafe = MunyarAccessibilityService.isSafeForVisualStreaming()
+                        if (purchaseFlow || secretScreen || !accessibilitySafe) {
                             latestSummary.set("")
                             ScreenMapStore.clear(this)
-                            sendStatus("تم إيقاف الرؤية والتنفيذ لهذه الشاشة لأنها تتضمن شراءً أو دفعاً.")
+                            sendStatus(
+                                if (purchaseFlow) "تم حجب مشاركة الشاشة لأنها تتضمن شراءً أو دفعاً."
+                                else if (secretScreen || !accessibilitySafe) "تم حجب مشاركة الشاشة لحماية بيانات حساسة أو حقول سرية."
+                                else "تم حجب مشاركة الشاشة."
+                            )
                         } else {
                             val visual = org.json.JSONArray()
                             if (!secretScreen) {
@@ -189,8 +194,8 @@ class ScreenVisionService : Service() {
                                 }
                             }
                             ScreenMapStore.updateVisual(this, visual)
-                            latestSummary.set(if (secretScreen) "" else text)
-                            if (!secretScreen && MunyarAccessibilityService.isCurrentScreenSafe()) streamFrame(frame)
+                            latestSummary.set(text)
+                            streamFrame(frame)
                             sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة؛ OCR للنص اللاتيني وقراءة عناصر Android المتاحة.")
                         }
                     } catch (_: Exception) {
@@ -302,7 +307,7 @@ class ScreenVisionService : Service() {
         const val EXTRA_VALUE = "value"
         private const val CHANNEL_ID = "munyar_screen_capture"
         private const val NOTIFICATION_ID = 7412
-        private const val FRAME_INTERVAL_MS = 320L
+        private const val FRAME_INTERVAL_MS = 200L
         private const val MAX_LINES = 35
         private const val MAX_CHARS = 2600
         private const val MAX_FRAME_BYTES = 340_000

@@ -74,7 +74,7 @@ private fun MunyarVoiceApp() {
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
     var bluetoothEnabled by remember { mutableStateOf(false) }
-    var assistantVolume by remember { mutableFloatStateOf(0.85f) }
+    var assistantVolume by remember { mutableFloatStateOf(0.55f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
     var screenVisionActive by remember { mutableStateOf(false) }
@@ -311,6 +311,8 @@ private fun MunyarVoiceApp() {
             onBluetoothClick = { chooseBluetooth() },
             screenVisionActive = screenVisionActive,
             onToggleScreenVision = { toggleScreenVision() },
+            overlayEnabled = overlayEnabled,
+            onToggleOverlay = { toggleOverlay() },
             onEnableAccessibility = {
                 voiceStatus = "فعّل خدمة MUNYAR من خدمات إمكانية الوصول في إعدادات الهاتف. يمكنك إيقافها في أي وقت."
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -336,6 +338,8 @@ private fun VoiceOnlyHome(
     onBluetoothClick: () -> Unit,
     screenVisionActive: Boolean,
     onToggleScreenVision: () -> Unit,
+    overlayEnabled: Boolean,
+    onToggleOverlay: () -> Unit,
     onEnableAccessibility: () -> Unit
 ) {
     val isSpeaking = status.contains("تشغيل الصوت") || status.contains("تشغيله") ||
@@ -517,6 +521,13 @@ private fun VoiceOnlyHome(
                         )
                     ) {
                         Text(if (screenVisionActive) "إيقاف رؤية الشاشة" else "تفعيل رؤية الشاشة بموافقة Android", fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onToggleOverlay,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text(if (overlayEnabled) "إخفاء مساعد MUNYAR العائم" else "إظهار مساعد MUNYAR العائم", color = Ice, fontSize = 12.sp)
                     }
                     Text(
                         "التحكم بالتطبيقات ورؤية الشاشة ميزتان اختياريتان. تتطلبان أذونات منفصلة. عند المشاركة قد تُرسل لقطات مصغّرة مؤقتاً إلى Gemini بعد فحص محلي احترازي. لا تفعّلها في التطبيقات البنكية أو صفحات كلمات المرور ورموز التحقق.",

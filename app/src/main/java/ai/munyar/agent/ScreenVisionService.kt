@@ -41,6 +41,7 @@ class ScreenVisionService : Service() {
     private var workerHandler: Handler? = null
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val lastFrameAt = AtomicLong(0L)
+    private val frameProcessing = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -155,6 +156,7 @@ class ScreenVisionService : Service() {
         }
 
         val frame = bitmap ?: return
+        if (!frameProcessing.compareAndSet(false, true)) { frame.recycle(); return }
         try {
             recognizer.process(InputImage.fromBitmap(frame, 0))
                 .addOnSuccessListener { result ->
@@ -180,9 +182,10 @@ class ScreenVisionService : Service() {
                     // Deliberately do not log OCR input, output, or exception details.
                     sendStatus("مشاركة الشاشة تعمل؛ تعذرت قراءة النص في هذه اللقطة.")
                 }
-                .addOnCompleteListener { frame.recycle() }
+                .addOnCompleteListener { frame.recycle(); frameProcessing.set(false) }
         } catch (_: Exception) {
             frame.recycle()
+            frameProcessing.set(false)
         }
     }
 
@@ -271,7 +274,7 @@ class ScreenVisionService : Service() {
         const val EXTRA_VALUE = "value"
         private const val CHANNEL_ID = "munyar_screen_capture"
         private const val NOTIFICATION_ID = 7412
-        private const val FRAME_INTERVAL_MS = 1300L
+        private const val FRAME_INTERVAL_MS = 650L
         private const val MAX_LINES = 35
         private const val MAX_CHARS = 2600
         private const val MAX_FRAME_BYTES = 340_000

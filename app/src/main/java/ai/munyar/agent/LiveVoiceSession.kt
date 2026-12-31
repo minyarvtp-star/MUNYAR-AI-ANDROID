@@ -65,7 +65,7 @@ class LiveVoiceSession(
     @Volatile private var bluetoothEnabled = false
     private val firstOutputChunkReceived = AtomicBoolean(false)
     private val firstOutputPcmPlayed = AtomicBoolean(false)
-    @Volatile private var assistantVolume = 0.85f
+    @Volatile private var assistantVolume = 0.55f
     private var outputRmsEnvelope = 0.12
 
     /** Send a single user-consented, bounded screen frame as transient visual context. */
@@ -84,6 +84,8 @@ class LiveVoiceSession(
         if (selected) {
             speakerEnabled = enabled
             bluetoothEnabled = false
+            if (enabled) assistantVolume = assistantVolume.coerceAtMost(0.58f)
+            runCatching { player?.setVolume(assistantVolume) }
         } else postStatus("تعذر اختيار المخرج المطلوب؛ تحقق من توصيل الجهاز الصوتي.")
     }
 
@@ -243,14 +245,15 @@ class LiveVoiceSession(
                     val ok = goal.isNotBlank() && rawSteps != null &&
                         rawSteps.length() == 1 && actions.size == rawSteps.length()
                     if (ok) onTaskPlan(goal, actions)
+                    val requiresConfirmation = actions.any { it.name !in AUTO_EXECUTE_ACTIONS }
                     val response = JSONObject()
                         .put("ok", ok)
-                        .put("needs_user_confirmation", ok)
+                        .put("needs_user_confirmation", ok && requiresConfirmation)
                         .put("steps", actions.size)
-                        .put("message", if (ok) "خطوة آمنة واحدة جاهزة للمراجعة والموافقة." else "تعذر إنشاء خطة آمنة.")
+                        .put("message", if (!ok) "تعذر إنشاء خطة آمنة." else if (requiresConfirmation) "هذه الخطوة تحتاج مراجعتك." else "إجراء منخفض المخاطر؛ يمكن تنفيذه مباشرة ضمن طلبك.")
                     responses.put(JSONObject().put("id", callId)
                         .put("name", callName).put("response", response))
-                    postStatus(if (ok) "جهزت خطة من ${actions.size} خطوات. راجعها ثم وافق." else "تعذر إعداد خطة صالحة.")
+                    postStatus(if (!ok) "تعذر إعداد خطة صالحة." else if (requiresConfirmation) "جهزت خطوة تحتاج موافقتك." else "جارٍ تنفيذ طلبك والتحقق من النتيجة.")
                 }
                 if (responses.length() > 0) {
                     socket?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
@@ -384,9 +387,9 @@ class LiveVoiceSession(
         // Faster attack, slower release keeps gain changes smooth between chunks.
         val envelopeRate = if (rms > outputRmsEnvelope) 0.35 else 0.08
         outputRmsEnvelope += (rms - outputRmsEnvelope) * envelopeRate
-        val targetRms = 0.14
-        val adaptiveGain = (targetRms / outputRmsEnvelope.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 2.1)
-        val limiterDrive = 1.25
+        val targetRms = 0.11
+        val adaptiveGain = (targetRms / outputRmsEnvelope.coerceAtLeast(0.012)).pow(0.55).coerceIn(0.8, 1.55)
+        val limiterDrive = 1.05
         i = 0
         while (i + 1 < input.size) {
             val sample = ((input[i].toInt() and 0xff) or (input[i + 1].toInt() shl 8)).toShort().toInt()
@@ -424,7 +427,7 @@ class LiveVoiceSession(
                 .build()
 
             val record = AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.MIC)
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 .setAudioFormat(audioFormatIn)
                 .setBufferSizeInBytes(maxOf(inputMin * 2, 6_400))
                 .build()
@@ -591,6 +594,12 @@ class LiveVoiceSession(
         playbackQueue.clear()
         playback.shutdownNow()
     }
+
+    private val AUTO_EXECUTE_ACTIONS = setOf(
+        "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
+        "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text",
+        "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"
+    )
 
     private fun postStatus(value: String) = main.post { onStatus(value) }
     private fun postError(value: String) = main.post { onError(value) }

@@ -314,7 +314,9 @@ class MunyarAccessibilityService : AccessibilityService() {
                     }
                 }
                 if (candidates.size != 1) return false
-                val node = candidates.single()
+                val node = ScreenTargetResolver.uniqueMatch(candidates, target) { candidate ->
+                    listOfNotNull(candidate.text?.toString(), candidate.contentDescription?.toString()).joinToString(" ")
+                } ?: return false
                 val bounds = android.graphics.Rect(); node.getBoundsInScreen(bounds)
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
                 // Prefer semantic Android click actions. If a custom icon exposes no working

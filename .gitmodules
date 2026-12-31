@@ -1,0 +1,3 @@
+[submodule "phonedive"]
+	path = phonedive
+	url = https://github.com/tamtom/phonedive.git

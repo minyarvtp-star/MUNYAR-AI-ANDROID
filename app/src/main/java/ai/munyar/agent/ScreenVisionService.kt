@@ -206,7 +206,9 @@ class ScreenVisionService : Service() {
         val markers = listOf(
             "password", "passcode", "one-time", "verification code", "security code",
             "credit card", "card number", "cvv", "cvc", "رمز التحقق", "كلمة المرور",
-            "الرقم السري", "رقم البطاقة", "رمز التأكيد", "الدفع"
+            "الرقم السري", "رقم البطاقة", "رمز التأكيد", "الدفع", "bank account",
+            "account balance", "available balance", "transfer", "payment", "wallet",
+            "رصيد الحساب", "الرصيد", "حساب بنكي", "كشف حساب", "تحويل", "حوالة", "محفظة"
         )
         return markers.any(normalized::contains)
     }

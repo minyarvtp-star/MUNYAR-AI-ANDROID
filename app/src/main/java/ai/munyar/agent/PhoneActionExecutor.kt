@@ -45,6 +45,22 @@ class PhoneActionExecutor(context: Context) {
         else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")
     }
 
+    private fun readDeviceNotifications(): JSONObject {
+        val snapshot = MunyarNotificationListenerService.read(appContext)
+            ?: return result(false, "notification_access_required",
+                "صلاحية قراءة الإشعارات غير مفعّلة. افتح إعدادات الوصول إلى الإشعارات وفعّل MUNYAR BRAIN مرة واحدة.")
+        val rows = runCatching { org.json.JSONArray(snapshot) }.getOrNull()
+            ?: return result(false, "notification_read_failed", "تعذر قراءة الإشعارات حالياً.")
+        return result(true, "notifications_read", "الإشعارات الحديثة (حتى 20 إشعاراً، مع حجب الرموز والمحتوى الحساس): $rows")
+    }
+
+    private fun openNotificationAccessSettings(): JSONObject = try {
+        appContext.startActivity(MunyarNotificationListenerService.settingsIntent())
+        result(true, "notification_settings_opened", "فتحت إعدادات الوصول إلى الإشعارات. فعّل MUNYAR BRAIN يدوياً؛ لا يمكن منح هذه الصلاحية تلقائياً.")
+    } catch (_: Exception) {
+        result(false, "notification_settings_unavailable", "تعذر فتح إعدادات الوصول إلى الإشعارات.")
+    }
+
     private fun openApp(rawName: String): JSONObject {
         val appName = rawName.trim().lowercase()
         if (appName.length !in 2..80) return result(false, "invalid_app_name", "لم أفهم اسم التطبيق المطلوب.")

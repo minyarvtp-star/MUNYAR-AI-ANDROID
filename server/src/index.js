@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare exactly one validated next Android action. The Android host will execute it, inspect the resulting screen, and send a fresh observation for the next decision. Choose the action from the current visible UI, not from a stale multi-step sequence. Ordinary actions run automatically; require explicit user confirmation before completing a purchase, payment, or money transfer. Supported actions: open_phone_app, read_device_notifications, open_notification_access_settings, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare exactly one validated next Android action. The Android host will execute it, inspect the resulting screen, and send a fresh observation for the next decision. Choose the action from the current visible UI, not from a stale multi-step sequence. Ordinary actions run automatically; require explicit user confirmation before completing a purchase, payment, or money transfer. Supported actions: open_phone_app, read_device_notifications, open_notification_access_settings, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen_marker, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -308,7 +308,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action", "scroll_visible_screen", "press_back", "go_home"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen_marker", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action", "scroll_visible_screen", "press_back", "go_home"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -320,6 +320,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                           text: { type: "STRING" },
                           ime_action: { type: "STRING", enum: ["enter", "search", "done", "next", "go", "send"] },
                           view_id: { type: "STRING" },
+                          marker_id: { type: "INTEGER" },
                           forward: { type: "BOOLEAN" },
                           x: { type: "NUMBER" },
                           y: { type: "NUMBER" },

@@ -49,6 +49,30 @@
             android:name=".VoiceForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <service
+            android:name=".MunyarQuickSettingsTile"
+            android:label="MUNYAR"
+            android:icon="@drawable/ic_notification"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.tile"
+                android:resource="@xml/munyar_quick_settings_tile" />
+        </service>
+        <receiver
+            android:name=".MunyarHomeWidget"
+            android:label="MUNYAR BRAIN"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/munyar_widget_info" />
+        </receiver>
         <service android:name=".FloatingAssistantService" android:exported="false" />
         <service android:name=".ScreenVisionService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <activity android:name=".ReminderSettingsActivity" android:exported="false" />

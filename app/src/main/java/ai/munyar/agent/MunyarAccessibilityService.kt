@@ -246,7 +246,9 @@ class MunyarAccessibilityService : AccessibilityService() {
             val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
             try {
                 val candidates = matches.filter { candidate ->
-                    if (!candidate.isVisibleToUser || !candidate.isEnabled || candidate.isPassword) false
+                    val candidateLabel = listOfNotNull(candidate.text?.toString(), candidate.contentDescription?.toString()).joinToString(" ")
+                    if (!candidate.isVisibleToUser || !candidate.isEnabled || candidate.isPassword ||
+                        isRiskyActionLabel(candidateLabel)) false
                     else if (candidate.isClickable) true
                     else {
                         val parent = candidate.parent ?: return@filter false
@@ -260,6 +262,8 @@ class MunyarAccessibilityService : AccessibilityService() {
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
                 // Prefer semantic Android click actions. If a custom icon exposes no working
                 // click action, fall back to a real coordinate gesture at its visible bounds.
+                // Move the visible pointer to the resolved target before dispatching the click.
+                animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                 val clicked = if (node.isClickable) {
                     node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } else {
@@ -277,7 +281,6 @@ class MunyarAccessibilityService : AccessibilityService() {
                     handled
                 }
                 if (clicked) {
-                    animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                     true
                 } else {
                     val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
@@ -307,6 +310,8 @@ class MunyarAccessibilityService : AccessibilityService() {
                 val bounds = android.graphics.Rect()
                 node.getBoundsInScreen(bounds)
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+                // Move the visible pointer to the resolved target before dispatching the click.
+                animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                 var clickable: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
                 var handled = false
                 var depth = 0
@@ -319,7 +324,6 @@ class MunyarAccessibilityService : AccessibilityService() {
                     current.recycle()
                 }
                 if (handled) {
-                    animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                     true
                 } else {
                     val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)

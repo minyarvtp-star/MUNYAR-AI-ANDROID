@@ -159,12 +159,38 @@ class VoiceForegroundService : Service() {
                     sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
-                // Continue the already validated sequence without asking the user again.
-                // A short settle window lets the target app render the next screen before
-                // the following action; explicit inspect steps still return fresh context.
-                try { Thread.sleep(450) } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    cancelPlan.set(true)
+                // Verify that Android exposes a usable foreground screen after each action.
+                // This is an actual post-action observation, not merely a fixed sleep.
+                var verified = false
+                var lastObservation = ""
+                for (attempt in 0..2) {
+                    if (cancelPlan.get()) break
+                    try { Thread.sleep(if (attempt == 0) 250 else 400) }
+                    catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        cancelPlan.set(true)
+                        return@execute
+                    }
+                    val observation = executor.execute("inspect_visible_screen", org.json.JSONObject())
+                    if (observation.optBoolean("ok")) {
+                        verified = true
+                        lastObservation = observation.optString("message").take(1200)
+                        break
+                    }
+                    lastObservation = observation.optString("message")
+                }
+                if (cancelPlan.get()) {
+                    continueApprovedTask.set(false)
+                    sendEvent(EVENT_STATUS, "تم إيقاف المهمة بناءً على طلبك.")
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
+                if (!verified) {
+                    val failure = "نفّذت الإجراء، لكن لم أستطع التحقق من الشاشة التالية: " + lastObservation
+                    sendEvent(EVENT_STATUS, failure)
+                    session?.sendFollowUpText(failure + " لا تتابع التخمين، واشرح للمستخدم أن التحقق لم ينجح.")
+                    continueApprovedTask.set(false)
+                    sendEvent(EVENT_PLAN, "")
                     return@execute
                 }
             }
@@ -259,6 +285,7 @@ class VoiceForegroundService : Service() {
             "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
             "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
             "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action",
+            "read_device_notifications", "open_notification_access_settings",
             "scroll_visible_screen", "press_back", "go_home",
             "tap_screen", "long_press_screen", "swipe_screen"
         )

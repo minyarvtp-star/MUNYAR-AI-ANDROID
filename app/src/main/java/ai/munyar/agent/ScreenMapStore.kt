@@ -2,6 +2,12 @@ package ai.munyar.agent
 
 import android.content.Context
 import android.graphics.Rect
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Color
+import android.graphics.Typeface
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -69,6 +75,51 @@ object ScreenMapStore {
             .putString(KEY_MAP, current.toString())
             .putString(PROFILE_PREFIX + profileId, current.toString())
             .apply()
+    }
+
+
+    /** Draws numbered Set-of-Marks hints for actionable accessibility elements onto an ephemeral frame. */
+    fun annotateBitmap(context: Context, bitmap: Bitmap): Int {
+        val raw = read(context)
+        if (raw.isBlank()) return 0
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
+        val elements = root.optJSONArray("accessibility") ?: return 0
+        val canvas = runCatching { Canvas(bitmap) }.getOrNull() ?: return 0
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(45, 220, 205)
+            style = Paint.Style.STROKE
+            strokeWidth = (bitmap.width / 360f).coerceIn(2f, 5f)
+        }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 22, 38); style = Paint.Style.FILL }
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = (bitmap.width / 24f).coerceIn(18f, 30f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        var count = 0
+        for (i in 0 until minOf(elements.length(), 80)) {
+            val item = elements.optJSONObject(i) ?: continue
+            if (!item.optBoolean("clickable") && !item.optBoolean("editable")) continue
+            if (!item.optBoolean("enabled", true)) continue
+            val left = item.optDouble("x", -1.0).toFloat() * bitmap.width
+            val top = item.optDouble("y", -1.0).toFloat() * bitmap.height
+            val right = left + item.optDouble("width", 0.0).toFloat() * bitmap.width
+            val bottom = top + item.optDouble("height", 0.0).toFloat() * bitmap.height
+            if (left < 0f || top < 0f || right > bitmap.width || bottom > bitmap.height ||
+                right <= left || bottom <= top) continue
+            canvas.drawRoundRect(RectF(left, top, right, bottom), 5f, 5f, outline)
+            val number = item.optInt("som_id", i + 1).toString()
+            val badgeWidth = text.measureText(number) + 18f
+            val badgeHeight = text.textSize + 12f
+            val badgeTop = (top - badgeHeight).coerceAtLeast(0f)
+            val badgeLeft = left.coerceAtMost((bitmap.width - badgeWidth).coerceAtLeast(0f))
+            val badge = RectF(badgeLeft, badgeTop, (badgeLeft + badgeWidth).coerceAtMost(bitmap.width),
+                (badgeTop + badgeHeight).coerceAtMost(bitmap.height))
+            canvas.drawRoundRect(badge, 7f, 7f, fill)
+            canvas.drawText(number, badge.left + 9f, badge.bottom - 7f, text)
+            count++
+        }
+        return count
     }
 
     fun read(context: Context): String {

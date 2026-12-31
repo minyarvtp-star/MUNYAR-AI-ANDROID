@@ -3,7 +3,6 @@ package ai.munyar.agent
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.os.Bundle
-import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.WindowManager
@@ -349,26 +348,6 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
-    /** Submit a search-like focused field only; never invoke a generic Enter/Send action. */
-    fun pressImeAction(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        val root = rootInActiveWindow ?: return false
-        return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) ||
-                containsSensitiveContent(root, 0)) return false
-            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-            try {
-                val metadata = listOfNotNull(focused.viewIdResourceName, focused.hintText?.toString(),
-                    focused.contentDescription?.toString(), focused.text?.toString()).joinToString(" ").lowercase()
-                val searchField = listOf("search", "query", "url", "address", "بحث", "استعلام", "رابط", "عنوان")
-                    .any(metadata::contains)
-                focused.isVisibleToUser && focused.isEditable && !focused.isPassword &&
-                    hasSafeFieldMetadata(focused) && searchField &&
-                    focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
-            } finally { focused.recycle() }
-        } finally { root.recycle() }
-    }
-
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
@@ -499,7 +478,6 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
         fun goHome(): Boolean = serviceRef.get()?.goHome() == true
         fun pressBack(): Boolean = serviceRef.get()?.pressBack() == true
-        fun pressImeAction(): Boolean = serviceRef.get()?.pressImeAction() == true
         fun tapAt(x: Float, y: Float): Boolean = serviceRef.get()?.tapAt(x, y) == true
         fun longPressAt(x: Float, y: Float, durationMs: Long): Boolean = serviceRef.get()?.longPressAt(x, y, durationMs) == true
         fun swipeAt(sx: Float, sy: Float, ex: Float, ey: Float, durationMs: Long): Boolean = serviceRef.get()?.swipeAt(sx, sy, ex, ey, durationMs) == true

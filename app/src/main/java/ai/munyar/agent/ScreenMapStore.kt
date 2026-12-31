@@ -84,6 +84,7 @@ object ScreenMapStore {
         if (raw.isBlank()) return 0
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
         val elements = root.optJSONArray("accessibility") ?: return 0
+        if (bitmap.width <= 0 || bitmap.height <= 0) return 0
         val canvas = runCatching { Canvas(bitmap) }.getOrNull() ?: return 0
         val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(45, 220, 205)

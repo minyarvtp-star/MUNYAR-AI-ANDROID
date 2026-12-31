@@ -77,11 +77,15 @@ class VoiceForegroundService : Service() {
                 val items = org.json.JSONArray()
                 actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
                 payload.put("steps", items)
-                if (continueApprovedTask.get()) {
+                val lowRisk = actions.all { it.name in AUTO_EXECUTE_ACTIONS }
+                if (lowRisk || continueApprovedTask.get()) {
+                    continueApprovedTask.set(true)
                     sendEvent(EVENT_PLAN, "")
-                    sendEvent(EVENT_STATUS, "MUNYAR يتابع المهمة ويتحقق من الشاشة.")
+                    sendEvent(EVENT_STATUS, if (lowRisk) "أنفّذ طلبك الآن وأتحقق من النتيجة." else "MUNYAR يتابع المهمة ويتحقق من الشاشة.")
+                    MunyarAccessibilityService.showTaskIndicator(actions.firstOrNull()?.label ?: "أفهم طلبك")
                     executePendingPlan()
                 } else {
+                    MunyarAccessibilityService.showTaskIndicator("أحتاج موافقتك قبل هذه الخطوة")
                     sendEvent(EVENT_PLAN, payload.toString())
                 }
             }
@@ -126,6 +130,7 @@ class VoiceForegroundService : Service() {
                     return@execute
                 }
                 plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
+                MunyarAccessibilityService.showTaskIndicator(action.label)
                 val result = executor.execute(action.name, action.args)
                 plan?.steps?.getOrNull(index)?.let {
                     planStore.update(it.id, if (result.optBoolean("ok")) PlanStepState.DONE else PlanStepState.FAILED, result.optString("message"))
@@ -158,6 +163,7 @@ class VoiceForegroundService : Service() {
                     session?.sendFollowUpText(
                         "تم تنفيذ الخطوة الآمنة التالية: ${action.label}. افحص الشاشة الحالية الآن باستخدام prepare_phone_task مع inspect_visible_screen كخطوة واحدة، ثم قرر ما إذا كانت المهمة اكتملت أو توجد خطوة آمنة أخرى. لا تفترض النجاح دون فحص."
                     )
+                    MunyarAccessibilityService.showTaskIndicator("أتحقق من نتيجة: ${action.label}")
                     sendEvent(EVENT_STATUS, "تمت الخطوة؛ يجري فحص الشاشة للتحقق من النتيجة.")
                     sendEvent(EVENT_PLAN, "")
                     return@execute
@@ -166,6 +172,7 @@ class VoiceForegroundService : Service() {
             continueApprovedTask.set(false)
             val summary = if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت جميع خطوات المهمة بنجاح."
             sendEvent(EVENT_STATUS, summary)
+            MunyarAccessibilityService.showTaskIndicator(summary)
             session?.sendFollowUpText(summary + " أخبر المستخدم بالنتيجة باختصار.")
             sendEvent(EVENT_PLAN, "")
         }
@@ -249,5 +256,10 @@ class VoiceForegroundService : Service() {
         private const val CHANNEL_ID = "munyar_voice_session"
         private const val NOTIFICATION_ID = 7301
         private const val MAX_TASK_STEPS = 24
+        private val AUTO_EXECUTE_ACTIONS = setOf(
+            "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
+            "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text",
+            "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"
+        )
     }
 }

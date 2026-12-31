@@ -45,3 +45,9 @@ CI unit tests and debug APK assembly validate compilation and automated checks o
 ## Platform constraints
 
 Android AccessibilityService is a user-enabled accessibility facility, not unrestricted remote control. Some apps expose incomplete trees, custom drawing surfaces, secure windows, or app-specific behavior. No implementation can honestly guarantee control of every app or every screen.
+
+
+## 0.22.0 spatial perception and execution policy
+The agent maintains a local spatial index of visible Android accessibility nodes (role, safe label, resource ID, normalized bounds, click/edit flags) and merges OCR text-line rectangles from the live screen stream. Window/content/scroll/focus events trigger a debounced refresh; a recent map is cached locally for at most five minutes. The agent must revalidate targets against the live tree before dispatching gestures because layouts can move.
+
+Ordinary actions are executed directly when requested. Explicit user confirmation is required only before completing a purchase, payment, or money transfer. Secret field contents are never read into the map or transmitted; entering a secret is allowed on the user's explicit instruction. MediaProjection remains Android-consented and visible, and Android-protected permission surfaces are not bypassed. OCR is Latin-script; Arabic screen text is primarily sourced from Accessibility metadata. Canvas-only elements may not expose exact semantic targets.

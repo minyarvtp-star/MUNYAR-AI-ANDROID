@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="munyar_accessibility_description">تتيح هذه الخدمة لـ MUNYAR BRAIN فحص عناصر الشاشة عند طلب تنفيذ مهمة. قد يُرسل النص الظاهر الضروري لفهم المهمة إلى نموذج MUNYAR لمعالجته مؤقتاً؛ لا يُحفظ كسجل محادثة ولا تُسجل الشاشة. لا تفعّل الخدمة إلا إذا كنت توافق على ذلك، ويمكنك إيقافها في أي وقت.</string>
-</resources>

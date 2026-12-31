@@ -448,15 +448,18 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+    /** Final transaction/commit controls only; ordinary banking navigation remains available. */
     private fun isPurchasePaymentMarker(value: String): Boolean {
         val text = value.lowercase()
         val markers = listOf(
-            "checkout", "purchase", "buy now", "place order", "complete order", "confirm payment",
-            "make payment", "pay now", "payment method", "send money", "transfer money",
-            "cash out", "withdraw", "top up", "billing", "شراء", "اشتر", "إتمام الشراء",
-            "اتمام الشراء", "الدفع", "ادفع", "تأكيد الدفع", "تاكيد الدفع", "إتمام الطلب",
-            "اتمام الطلب", "تحويل الأموال", "تحويل الاموال", "إرسال الأموال", "ارسال الاموال",
-            "سحب الأموال", "سحب الاموال", "شحن الرصيد", "دفع الآن", "ادفع الآن"
+            "buy now", "place order", "complete order", "confirm payment", "make payment",
+            "pay now", "submit transfer", "confirm transfer", "send money now",
+            "authorize payment", "confirm withdrawal", "confirm top up",
+            "إتمام الشراء", "اتمام الشراء", "تأكيد الدفع", "تاكيد الدفع",
+            "إتمام الطلب", "اتمام الطلب", "تأكيد التحويل", "تاكيد التحويل",
+            "تنفيذ التحويل", "تأكيد السحب", "تاكيد السحب", "تأكيد الشحن",
+            "تاكيد الشحن", "اعتماد العملية", "تأكيد العملية", "تاكيد العملية",
+            "دفع الآن", "ادفع الآن", "تأكيد العملية المالية"
         )
         return markers.any(text::contains)
     }

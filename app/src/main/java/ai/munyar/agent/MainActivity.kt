@@ -529,6 +529,7 @@ private fun VoiceOnlyHome(
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = { onMicMuteToggle(!microphoneMuted) },
+                        enabled = active,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.outlinedButtonColors(

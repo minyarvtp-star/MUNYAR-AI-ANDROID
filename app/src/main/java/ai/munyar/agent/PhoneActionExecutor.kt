@@ -41,6 +41,15 @@ class PhoneActionExecutor(context: Context) {
         "select_all_focused_text" -> accessibilityResult(if (MunyarAccessibilityService.selectAllFocusedText()) "تم تحديد النص داخل الحقل." else null)
         "press_ime_action" -> accessibilityResult(if (MunyarAccessibilityService.performImeAction(args.optString("action", "enter"))) "تم إرسال أمر لوحة المفاتيح." else null)
         "scroll_visible_screen" -> accessibilityResult(if (MunyarAccessibilityService.scroll(args.optBoolean("forward", true))) "تم تمرير الشاشة." else null)
+        "scroll_until_text" -> {
+            val target = args.optString("text")
+            val maxScrolls = args.optInt("max_scrolls", 6).coerceIn(0, 8)
+            if (MunyarAccessibilityService.scrollUntilText(target, maxScrolls)) {
+                result(true, "text_found", "وصلت إلى النص المطلوب داخل الشاشة. افحص الشاشة الحالية قبل اختيار العنصر.")
+            } else {
+                result(false, "text_not_found", "لم أجد النص بشكل فريد بعد $maxScrolls تمريرات كحد أقصى، أو أن الشاشة لا تسمح بالتمرير الآمن.")
+            }
+        }
         "press_back" -> accessibilityResult(if (MunyarAccessibilityService.pressBack()) "تم الرجوع إلى الشاشة السابقة." else null)
         "go_home" -> accessibilityResult(if (MunyarAccessibilityService.goHome()) "تم الرجوع إلى الشاشة الرئيسية." else null)
         else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")

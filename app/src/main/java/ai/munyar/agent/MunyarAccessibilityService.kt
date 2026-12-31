@@ -313,7 +313,6 @@ class MunyarAccessibilityService : AccessibilityService() {
                         finally { parent.recycle() }
                     }
                 }
-                if (candidates.size != 1) return false
                 val node = ScreenTargetResolver.uniqueMatch(candidates, target) { candidate ->
                     listOfNotNull(candidate.text?.toString(), candidate.contentDescription?.toString()).joinToString(" ")
                 } ?: return false
@@ -594,7 +593,10 @@ class MunyarAccessibilityService : AccessibilityService() {
                     else -> "element"
                 }
                 out.put(ScreenMapStore.element(label, role, resourceId, bounds,
-                    screenWidth, screenHeight, node.isClickable, node.isEditable))
+                    screenWidth, screenHeight, node.isClickable, node.isEditable,
+                    enabled = node.isEnabled, focused = node.isFocused,
+                    selected = node.isSelected, scrollable = node.isScrollable,
+                    className = node.className?.toString().orEmpty()))
             }
         }
         for (i in 0 until node.childCount) {

@@ -117,6 +117,24 @@ class MunyarAccessibilityService : AccessibilityService() {
         showPointerOnMain((x.coerceIn(0f, 1f) * w).toInt(), (y.coerceIn(0f, 1f) * h).toInt(), state)
     }
 
+    /** Called from the task worker so the pointer reaches the target before semantic click. */
+    private fun animatePointerToBlocking(x: Int, y: Int) {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        indicatorHandler.post {
+            val size = (48f * resources.displayMetrics.density).toInt()
+            val sx = indicatorParams?.let { it.x + size / 3 }?.toFloat()
+                ?: (resources.displayMetrics.widthPixels / 2f)
+            val sy = indicatorParams?.let { it.y + size / 3 }?.toFloat()
+                ?: (resources.displayMetrics.heightPixels / 2f)
+            animatePointerOnMain(sx, sy, x.toFloat(), y.toFloat(), 150, PointerPhase.MOVE) {
+                movePointerNow(x, y, PointerPhase.TAP)
+                latch.countDown()
+            }
+        }
+        try { latch.await(700, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+    }
+
     private fun dispatchTouch(x: Float, y: Float, durationMs: Long): Boolean {
         if (!isCurrentScreenSafe() || x !in 0f..1f || y !in 0f..1f) return false
         val w = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
@@ -209,7 +227,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "لا توجد شاشة تطبيق قابلة للفحص حالياً."
         return try {
             val pkg = root.packageName?.toString().orEmpty()
-            if (!isAllowedRoot(root) || containsSensitiveContent(root, 0)) return "هذه الشاشة تحتوي على بيانات حساسة أو تابعة للنظام؛ تم حظر فحصها."
+            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return "هذه الشاشة محمية؛ تم حظر فحصها."
             val out = ArrayList<String>(60)
             collect(root, out, 0)
             buildString {
@@ -259,7 +277,7 @@ class MunyarAccessibilityService : AccessibilityService() {
                     handled
                 }
                 if (clicked) {
-                    showPointerOnMain(bounds.centerX(), bounds.centerY(), PointerPhase.TAP)
+                    animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                     true
                 } else {
                     val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)

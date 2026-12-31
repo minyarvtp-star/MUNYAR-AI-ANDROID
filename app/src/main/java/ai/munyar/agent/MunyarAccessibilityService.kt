@@ -9,16 +9,18 @@ import android.view.WindowManager
 import android.view.Gravity
 import android.graphics.PixelFormat
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.widget.TextView
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
 import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.atomic.AtomicReference
 
 /** Explicitly opt-in UI bridge. Screen content is read on demand and never persisted or logged. */
 class MunyarAccessibilityService : AccessibilityService() {
-    private var indicator: TextView? = null
+    private var indicator: PointerView? = null
+    private var indicatorParams: WindowManager.LayoutParams? = null
     private val indicatorHandler = Handler(Looper.getMainLooper())
     private var indicatorHide: Runnable? = null
     override fun onServiceConnected() {
@@ -33,51 +35,121 @@ class MunyarAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
     override fun onDestroy() { hideTaskIndicatorOnMain(); serviceRef.compareAndSet(this, null); super.onDestroy() }
 
-    private fun renderTaskIndicator(message: String) {
-        val safe = message.trim().take(90)
-        indicatorHandler.post { renderTaskIndicatorOnMain(safe) }
-    }
+    private enum class PointerPhase { MOVE, TAP, HOLD }
 
-    private fun renderTaskIndicatorOnMain(safe: String) {
-        if (safe.isBlank()) { hideTaskIndicator(); return }
-        val label = indicator ?: TextView(this).also { view ->
-            view.setTextColor(Color.WHITE)
-            view.textSize = 12f
-            view.typeface = Typeface.DEFAULT_BOLD
-            view.setPadding(18, 13, 18, 13)
-            view.background = GradientDrawable().apply {
-                setColor(Color.rgb(14, 34, 57))
-                cornerRadius = 34f
-                setStroke(2, Color.rgb(93, 228, 208))
-            }
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START; x = 16; y = 150 }
-            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).addView(view, params) }
-                .onFailure { return }
-            indicator = view
-            view
+    private class PointerView(context: android.content.Context) : View(context) {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(20, 210, 190); style = Paint.Style.FILL }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.5f }
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(20, 210, 190); style = Paint.Style.STROKE; strokeWidth = 3.5f }
+        var phase = PointerPhase.MOVE
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val pointer = Path().apply { moveTo(5f, 4f); lineTo(5f, 39f); lineTo(14f, 30f); lineTo(21f, 43f); lineTo(27f, 40f); lineTo(20f, 27f); lineTo(33f, 26f); close() }
+            canvas.drawPath(pointer, fill); canvas.drawPath(pointer, edge)
+            if (phase != PointerPhase.MOVE) canvas.drawCircle(20f, 20f, if (phase == PointerPhase.TAP) 16f else 19f, ring)
         }
-        label.text = "➤  MUNYAR يعمل الآن\n$safe"
-        indicatorHide?.let(indicatorHandler::removeCallbacks)
-        val hide = Runnable { hideTaskIndicatorOnMain() }
-        indicatorHide = hide
-        indicatorHandler.postDelayed(hide, 2600)
     }
 
-    private fun hideTaskIndicator() {
-        indicatorHandler.post { hideTaskIndicatorOnMain() }
+    private fun renderTaskIndicator(message: String) {
+        val metrics = resources.displayMetrics
+        showPointerOnMain(metrics.widthPixels / 2, metrics.heightPixels / 2, PointerPhase.MOVE)
     }
+
+    private fun showPointerOnMain(x: Int, y: Int, phase: PointerPhase) {
+        indicatorHandler.post {
+            val size = (48f * resources.displayMetrics.density).toInt()
+            val view = indicator ?: PointerView(this).also { v ->
+                val params = WindowManager.LayoutParams(
+                    size, size, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+                ).apply { gravity = Gravity.TOP or Gravity.START; this.x = 0; this.y = 0 }
+                runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).addView(v, params) }
+                    .onFailure { return@post }
+                indicatorParams = params
+                indicator = v
+                v
+            }
+            view.phase = phase
+            indicatorParams?.let { params ->
+                params.x = (x - size / 3).coerceAtLeast(0)
+                params.y = (y - size / 3).coerceAtLeast(0)
+                runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
+            }
+            view.invalidate()
+            indicatorHide?.let(indicatorHandler::removeCallbacks)
+            val hide = Runnable { hideTaskIndicatorOnMain() }
+            indicatorHide = hide
+            indicatorHandler.postDelayed(hide, 1100)
+        }
+    }
+
+    fun movePointer(x: Float, y: Float, phase: String = "move") {
+        val w = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
+        val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+        val state = when (phase) { "tap" -> PointerPhase.TAP; "hold" -> PointerPhase.HOLD; else -> PointerPhase.MOVE }
+        showPointerOnMain((x.coerceIn(0f, 1f) * w).toInt(), (y.coerceIn(0f, 1f) * h).toInt(), state)
+    }
+
+    private fun dispatchTouch(x: Float, y: Float, durationMs: Long): Boolean {
+        if (!isCurrentScreenSafe()) return false
+        val w = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
+        val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+        val px = x.coerceIn(0f, 1f) * w
+        val py = y.coerceIn(0f, 1f) * h
+        showPointerOnMain(px.toInt(), py.toInt(), if (durationMs > 200) PointerPhase.HOLD else PointerPhase.TAP)
+        val path = Path().apply { moveTo(px, py); lineTo(px + 0.5f, py + 0.5f) }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        indicatorHandler.post {
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(80, 2500)))
+                .build()
+            val accepted = dispatchGesture(gesture, object : android.accessibilityservice.AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) { completed.set(true); latch.countDown() }
+                override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) { latch.countDown() }
+            }, null)
+            if (!accepted) latch.countDown()
+        }
+        return try { latch.await(3500, java.util.concurrent.TimeUnit.MILLISECONDS) && completed.get() }
+        catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
+    }
+
+    fun tapAt(x: Float, y: Float): Boolean = dispatchTouch(x, y, 90)
+    fun longPressAt(x: Float, y: Float, durationMs: Long): Boolean = dispatchTouch(x, y, durationMs.coerceIn(500, 2500))
+
+    fun swipeAt(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long): Boolean {
+        if (!isCurrentScreenSafe()) return false
+        val w = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
+        val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+        val sx = startX.coerceIn(0f, 1f) * w; val sy = startY.coerceIn(0f, 1f) * h
+        val ex = endX.coerceIn(0f, 1f) * w; val ey = endY.coerceIn(0f, 1f) * h
+        val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        showPointerOnMain(sx.toInt(), sy.toInt(), PointerPhase.MOVE)
+        indicatorHandler.post {
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(150, 1800)))
+                .build()
+            val accepted = dispatchGesture(gesture, object : android.accessibilityservice.AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) { completed.set(true); showPointerOnMain(ex.toInt(), ey.toInt(), PointerPhase.TAP); latch.countDown() }
+                override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) { latch.countDown() }
+            }, null)
+            if (!accepted) latch.countDown()
+        }
+        return try { latch.await(2500, java.util.concurrent.TimeUnit.MILLISECONDS) && completed.get() }
+        catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
+    }
+
+    private fun hideTaskIndicator() { indicatorHandler.post { hideTaskIndicatorOnMain() } }
 
     private fun hideTaskIndicatorOnMain() {
         indicatorHide?.let(indicatorHandler::removeCallbacks)
         indicatorHide = null
         indicator?.let { view -> runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) } }
         indicator = null
+        indicatorParams = null
     }
 
     fun isCurrentScreenSafe(): Boolean {
@@ -123,6 +195,8 @@ class MunyarAccessibilityService : AccessibilityService() {
                 }
                 if (candidates.size != 1) return false
                 val node = candidates.single()
+                val bounds = android.graphics.Rect(); node.getBoundsInScreen(bounds)
+                showPointerOnMain(bounds.centerX(), bounds.centerY(), PointerPhase.TAP)
                 if (node.isClickable) node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 else {
                     val parent = node.parent ?: return false
@@ -253,5 +327,8 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
         fun goHome(): Boolean = serviceRef.get()?.goHome() == true
         fun pressBack(): Boolean = serviceRef.get()?.pressBack() == true
+        fun tapAt(x: Float, y: Float): Boolean = serviceRef.get()?.tapAt(x, y) == true
+        fun longPressAt(x: Float, y: Float, durationMs: Long): Boolean = serviceRef.get()?.longPressAt(x, y, durationMs) == true
+        fun swipeAt(sx: Float, sy: Float, ex: Float, ey: Float, durationMs: Long): Boolean = serviceRef.get()?.swipeAt(sx, sy, ex, ey, durationMs) == true
     }
 }

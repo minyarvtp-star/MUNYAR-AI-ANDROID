@@ -1,0 +1,42 @@
+# PhoneDive-inspired Android engine migration
+
+This document records the engineering review of [PhoneDive](https://github.com/tamtom/phonedive) and the MUNYAR BRAIN migration direction.
+
+## Source project review
+
+- Android implementation language: Kotlin, Android SDK, Gradle Kotlin DSL.
+- UI: native Android UI with Jetpack Compose and Material components.
+- Automation: Android AccessibilityService, AccessibilityNodeInfo, GestureDescription and editor actions.
+- Observation: semantic accessibility tree, screen geometry, screen-change fingerprints and optional image-based Set-of-Marks annotations.
+- Execution: command grammar, semantic target resolution, fresh target checks, action receipts, then re-observation.
+- Voice: streaming/live model adapters, local commands, voice activity detection and audio route handling.
+- Tests: local parser, command, safety-gate, protocol and state-machine unit tests.
+
+## MUNYAR migration strategy
+
+MUNYAR remains a native Kotlin Android app. We are not replacing it with JavaScript, Flutter or a WebView. The existing MUNYAR voice gateway and audio stack remain the product foundation.
+
+The first migration increment adds a conservative semantic target resolver and tests. It normalizes Arabic labels, prefers a unique exact match, permits a unique partial match only when there is no exact match, and rejects ambiguity. This addresses a key failure mode in generic screen automation: choosing the first of multiple similar controls.
+
+Subsequent increments are planned in this order:
+
+1. Enrich the screen map with stable element identity, role, enabled/focused/selected/scrollable state and a content fingerprint. Keep secrets and password values out.
+2. Add Set-of-Marks image annotations linked to the current accessibility element IDs, with coordinates treated only as hints.
+3. Add fresh-observation action receipts and a bounded multi-action executor. Re-observe after navigation, scrolling, app switches, failed actions or layout changes; only batch actions when the target set is proven stable.
+4. Add deterministic local command handling for stop, pause, resume, mute, back, home, scroll and app launch.
+5. Add app-specific navigation/search adapters where public accessibility metadata is insufficient.
+6. Expand physical-device tests for Android versions, OEM skins, Arabic/English, WebViews, custom canvases and accessibility failures.
+7. Revisit audio VAD, echo handling, route recovery and foreground lifecycle independently from the UI automation engine.
+
+## Safety and platform boundaries
+
+- Keep Android Accessibility, microphone and MediaProjection permissions user-enabled and system-controlled.
+- Do not read or store password/OTP values.
+- Never auto-confirm payment, purchase, transfer or other irreversible financial actions.
+- Do not replay stale coordinates after a screen transition.
+- Reject ambiguous targets rather than guessing.
+- A secure window or an app that exposes no usable accessibility metadata may remain uncontrollable.
+
+## Upstream project and licensing
+
+PhoneDive is the upstream reference project: https://github.com/tamtom/phonedive. Its repository declares GPL-3.0-only and includes additional attribution terms in its source headers and NOTICE. This migration increment is an independently written resolver based on the reviewed interaction pattern; it does not copy PhoneDive source files. Any future direct code reuse must be reviewed for GPL-3.0 and attribution compliance before it is merged or distributed.

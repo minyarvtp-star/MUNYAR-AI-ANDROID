@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare exactly one validated next Android action. The Android host will execute it, inspect the resulting screen, and send a fresh observation for the next decision. Choose the action from the current visible UI, not from a stale multi-step sequence. Ordinary actions run automatically; require explicit user confirmation before completing a purchase, payment, or money transfer. Supported actions: open_phone_app, read_device_notifications, open_notification_access_settings, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen_marker (send both marker_id and screen_revision from the latest screen map), tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare exactly one validated next Android action. The Android host will execute it, inspect the resulting screen, and send a fresh observation for the next decision. Choose the action from the current visible UI, not from a stale multi-step sequence. Ordinary actions run automatically; require explicit user confirmation before completing a purchase, payment, or money transfer. Supported actions: open_phone_app, read_device_notifications, open_notification_access_settings, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen_marker (send both marker_id and screen_revision from the latest screen map), tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, scroll_until_text (bounded search through the current scrollable screen; it only locates text and never taps), press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -308,7 +308,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen_marker", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action", "scroll_visible_screen", "press_back", "go_home"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen_marker", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action", "scroll_visible_screen", "scroll_until_text", "press_back", "go_home"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -322,7 +322,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                           view_id: { type: "STRING" },
                           marker_id: { type: "INTEGER" },
                           screen_revision: { type: "INTEGER" },
-                          forward: { type: "BOOLEAN" },
+                          forward: { type: "BOOLEAN" },\n                          max_scrolls: { type: "INTEGER", description: "Maximum forward scrolls for scroll_until_text, from 0 to 8." },
                           x: { type: "NUMBER" },
                           y: { type: "NUMBER" },
                           start_x: { type: "NUMBER" },

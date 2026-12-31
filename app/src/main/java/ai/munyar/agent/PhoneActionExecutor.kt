@@ -34,6 +34,9 @@ class PhoneActionExecutor(context: Context) {
             args.optDouble("end_x", -1.0).toFloat(), args.optDouble("end_y", -1.0).toFloat(),
             args.optLong("duration_ms", 450L))) "تم تنفيذ حركة السحب." else null)
         "type_into_focused_field" -> accessibilityResult(if (MunyarAccessibilityService.type(args.optString("text"))) "تم إدخال النص في الحقل المحدد." else null)
+        "clear_focused_field" -> accessibilityResult(if (MunyarAccessibilityService.clearFocusedText()) "تم مسح محتوى الحقل المحدد." else null)
+        "select_all_focused_text" -> accessibilityResult(if (MunyarAccessibilityService.selectAllFocusedText()) "تم تحديد النص داخل الحقل." else null)
+        "press_ime_action" -> accessibilityResult(if (MunyarAccessibilityService.performImeAction(args.optString("action", "enter"))) "تم إرسال أمر لوحة المفاتيح." else null)
         "scroll_visible_screen" -> accessibilityResult(if (MunyarAccessibilityService.scroll(args.optBoolean("forward", true))) "تم تمرير الشاشة." else null)
         "press_back" -> accessibilityResult(if (MunyarAccessibilityService.pressBack()) "تم الرجوع إلى الشاشة السابقة." else null)
         "go_home" -> accessibilityResult(if (MunyarAccessibilityService.goHome()) "تم الرجوع إلى الشاشة الرئيسية." else null)

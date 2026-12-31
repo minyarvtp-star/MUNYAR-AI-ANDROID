@@ -241,6 +241,27 @@ class MunyarAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+    /** Accessibility inspection can redact password nodes while still exposing safe UI controls. */
+    fun isSafeForAccessibilityInspection(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try { isAllowedRoot(root) && !containsFinalTransactionContent(root, 0) }
+        finally { root.recycle() }
+    }
+
+    private fun containsFinalTransactionContent(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 18 || !node.isVisibleToUser) return false
+        val metadata = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+            node.hintText?.toString(), node.viewIdResourceName).joinToString(" ")
+        if (isPurchasePaymentMarker(metadata)) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = try { containsFinalTransactionContent(child, depth + 1) }
+                finally { child.recycle() }
+            if (found) return true
+        }
+        return false
+    }
+
     private fun containsSensitiveVisualContent(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 18 || !node.isVisibleToUser) return false
         if (node.isPassword) return true
@@ -639,6 +660,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun isEnabled(): Boolean = serviceRef.get() != null
         fun isCurrentScreenSafe(): Boolean = serviceRef.get()?.isCurrentScreenSafe() == true
         fun isSafeForVisualStreaming(): Boolean = serviceRef.get()?.isSafeForVisualStreaming() == true
+        fun isSafeForAccessibilityInspection(): Boolean = serviceRef.get()?.isSafeForAccessibilityInspection() == true
         fun inspect(): String? = serviceRef.get()?.let { it.captureScreenMap().ifBlank { it.visibleSummary() } }
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true

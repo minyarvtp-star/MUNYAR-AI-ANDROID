@@ -13,21 +13,34 @@ import org.json.JSONObject
 object ScreenMapStore {
     private const val PREFS = "munyar_screen_map_v1"
     private const val KEY_MAP = "latest_map"
+    private const val PROFILE_PREFIX = "screen_profile_"
     private const val MAX_ELEMENTS = 260
 
     @Synchronized
     fun save(context: Context, packageName: String, width: Int, height: Int,
-             accessibility: JSONArray, visual: JSONArray = JSONArray()) {
+             accessibility: JSONArray, visual: JSONArray = JSONArray(), screenClass: String = "") {
         if (packageName.isBlank() || width <= 0 || height <= 0) return
         val root = JSONObject()
             .put("package", packageName)
             .put("width", width)
             .put("height", height)
+            .put("screen_class", screenClass.take(180))
             .put("updated_at", System.currentTimeMillis())
             .put("accessibility", trimArray(accessibility))
             .put("visual", trimArray(visual))
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_MAP, root.toString()).apply()
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val latest = runCatching { JSONObject(prefs.getString(KEY_MAP, "{}") ?: "{}") }.getOrNull()
+        val unchanged = latest != null &&
+            latest.optString("package") == packageName &&
+            latest.optString("screen_class") == screenClass &&
+            latest.optInt("width") == width && latest.optInt("height") == height &&
+            latest.optJSONArray("accessibility")?.toString() == root.optJSONArray("accessibility")?.toString()
+        if (unchanged) return
+        val profileId = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
+        prefs.edit()
+            .putString(KEY_MAP, root.toString())
+            .putString(PROFILE_PREFIX + profileId, root.toString())
+            .apply()
     }
 
     @Synchronized
@@ -37,7 +50,15 @@ object ScreenMapStore {
         if (current.optString("package").isBlank()) return
         current.put("visual", trimArray(visual))
             .put("updated_at", System.currentTimeMillis())
-        prefs.edit().putString(KEY_MAP, current.toString()).apply()
+        val packageName = current.optString("package")
+        val screenClass = current.optString("screen_class")
+        val width = current.optInt("width")
+        val height = current.optInt("height")
+        val profileId = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
+        prefs.edit()
+            .putString(KEY_MAP, current.toString())
+            .putString(PROFILE_PREFIX + profileId, current.toString())
+            .apply()
     }
 
     fun read(context: Context): String {
@@ -47,6 +68,13 @@ object ScreenMapStore {
         val age = System.currentTimeMillis() - map.optLong("updated_at", 0L)
         if (age !in 0..300_000L) return ""
         return map.toString().take(28_000)
+    }
+
+    /** Previously learned geometry for the same app/activity and display size. Never execute it without live revalidation. */
+    fun readProfile(context: Context, packageName: String, screenClass: String, width: Int, height: Int): String {
+        val id = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(PROFILE_PREFIX + id, "") ?: ""
     }
 
     fun clear(context: Context) {

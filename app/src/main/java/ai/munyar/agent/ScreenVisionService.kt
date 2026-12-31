@@ -297,7 +297,8 @@ class ScreenVisionService : Service() {
 
     override fun onDestroy() {
         stopCapture()
-        runCatching { recognizer.close() }
+        runCatching { latinRecognizer.close() }
+        runCatching { arabicRecognizer.close() }
         super.onDestroy()
     }
 

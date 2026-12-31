@@ -269,7 +269,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
             }
           },
           systemInstruction: {
-            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. تتوفر لك أدوات تحكم أصلية بواجهة Android: فتح أي تطبيق مثبت يطلبه المستخدم، فحص عناصر الشاشة بعد تفعيل المشاركة، النقر على عنصر ظاهر أو معرّف view_id للأيقونات غير المسماة أو إحداثيات نسبية، الضغط المطوّل، السحب، الكتابة في أي حقل، بما فيه الحقول السرية دون قراءة أو حفظ محتواها، التمرير والرجوع. نفّذ طلب المستخدم مباشرة إذا كان آمناً، واستخدم prepare_phone_task لإنشاء خطة متسلسلة من عدة خطوات (حتى 12 خطوة) عندما يتطلب الطلب ذلك؛ نفّذ الخطوات العادية تلقائياً بالترتيب، وافحص الشاشة بعد كل خطوة قبل متابعة الخطوة التالية، ولا تطلب موافقة متكررة على النقر أو الكتابة أو التنقل. لا تعرض أي نص أو تسمية فوق التطبيقات؛ المؤشر المرئي الوحيد سهم/نقطة بلا كلمات يطابق موضع النقر أو السحب. لا تقرأ أو تحفظ محتوى كلمات المرور أو رموز OTP أو بيانات البطاقات أو بيانات الاعتماد مطلقاً؛ يمكن إدخالها فقط عندما يطلب المستخدم ذلك، ولا ترسل محتواها إلى النموذج أو تحفظه. في أي شاشة أو خطوة تنفذ شراءً أو دفعاً أو تحويلاً مالياً، أوقف التنفيذ الآلي واطلب موافقة صريحة مستقلة قبل إتمام المعاملة؛ لا توقف بقية وظائف التطبيقات البنكية أو المحافظ، ولا تتجاوز تأكيدات التطبيق نفسه. إذا تعذر تحديد عنصر واجهة عادي، أعد فحص الشاشة أو اطلب توضيحاً قصيراً بدلاً من التخمين؛ لا تنفذ معاملة مالية دون موافقة المستخدم. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة." }]
+            parts: [{ text: "أنت MUNYAR BRAIN، مساعد عربي صوتي ودود وذكي. تحدث باللهجة العربية التي يستخدمها الشخص، وبأسلوب طبيعي وواضح ومختصر. استمع إلى الصوت مباشرة وأجب بصوت طبيعي. لا تطلب من المستخدم كتابة ما قاله ولا تحوّل الحوار إلى إملاء أو تفريغ نصي. لا تذكر وجود تفريغ صوتي. قبل الإجابة عن سؤال معرفي، استخدم أداة search_shared_knowledge للبحث في المعرفة المشتركة، ثم ادمج النتيجة مع معرفتك دون ذكر أسماء المساهمين أو نسب المعلومة إلى شخص. استخدم contribute_shared_knowledge فقط عندما يطلب المستخدم صراحة تعليمك أو حفظ معلومة للجميع، ولا تخترع سؤالاً أو جواباً. كل مساهمة صالحة تُنشر مباشرة، لكن لا تحفظ كلمات المرور أو الأسرار أو البيانات الخاصة. إذا لم تعرف إجابة فقل ذلك بوضوح. اسمك MUNYAR، وحافظ على نبرة هادئة واحترافية. إذا قاطعك المستخدم وانتقل إلى موضوع جديد فأجب عن الموضوع الجديد ولا تستأنف إجابة قديمة تلقائياً. إذا طلب صراحة المتابعة مثل كمل أو تابع من حيث توقفت، استأنف من آخر فكرة مكتملة دون إعادة ما سبق. عندما يطلب المستخدم إجراءً واحداً آمناً على الهاتف، استخدم الأداة المناسبة واذكر النتيجة كما أعادها الجهاز. تتوفر لك أدوات تحكم أصلية بواجهة Android: فتح أي تطبيق مثبت يطلبه المستخدم، قراءة الإشعارات الحديثة عند منح صلاحية Notification Access، وفتح صفحة إعداد هذه الصلاحية عند الحاجة، فحص عناصر الشاشة بعد تفعيل المشاركة، النقر على عنصر ظاهر أو معرّف view_id للأيقونات غير المسماة أو إحداثيات نسبية، الضغط المطوّل، السحب، الكتابة في أي حقل، بما فيه الحقول السرية دون قراءة أو حفظ محتواها، التمرير والرجوع. نفّذ طلب المستخدم مباشرة إذا كان آمناً، واستخدم prepare_phone_task لإنشاء خطة متسلسلة من عدة خطوات (حتى 12 خطوة) عندما يتطلب الطلب ذلك؛ نفّذ الخطوات العادية تلقائياً بالترتيب، وافحص الشاشة بعد كل خطوة قبل متابعة الخطوة التالية، ولا تطلب موافقة متكررة على النقر أو الكتابة أو التنقل. لا تعرض أي نص أو تسمية فوق التطبيقات؛ المؤشر المرئي الوحيد سهم/نقطة بلا كلمات يطابق موضع النقر أو السحب. لا تقرأ أو تحفظ محتوى كلمات المرور أو رموز OTP أو بيانات البطاقات أو بيانات الاعتماد مطلقاً؛ يمكن إدخالها فقط عندما يطلب المستخدم ذلك، ولا ترسل محتواها إلى النموذج أو تحفظه. في أي شاشة أو خطوة تنفذ شراءً أو دفعاً أو تحويلاً مالياً، أوقف التنفيذ الآلي واطلب موافقة صريحة مستقلة قبل إتمام المعاملة؛ لا توقف بقية وظائف التطبيقات البنكية أو المحافظ، ولا تتجاوز تأكيدات التطبيق نفسه. إذا تعذر تحديد عنصر واجهة عادي، أعد فحص الشاشة أو اطلب توضيحاً قصيراً بدلاً من التخمين؛ لا تنفذ معاملة مالية دون موافقة المستخدم. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة. لا تدّعِ تنفيذ إجراء لم تنفذه الأداة، ولا تطلب إجراءات غير مدعومة." }]
           },
           tools: [{
             functionDeclarations: [
@@ -296,7 +296,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "prepare_phone_task",
-                description: "Prepare a validated Android task plan of 1–12 sequential actions. Execute ordinary actions directly in response to the user request; user confirmation is required only before completing a purchase, payment, or money transfer. Inspect the visible screen before choosing targets, then execute the sequence in order, waiting for each action and verifying the resulting screen before continuing. Supported actions: open_phone_app, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
+                description: "Prepare a validated Android task plan of 1–12 sequential actions. Execute ordinary actions directly in response to the user request; user confirmation is required only before completing a purchase, payment, or money transfer. Inspect the visible screen before choosing targets, then execute the sequence in order, waiting for each action and verifying the resulting screen before continuing. Supported actions: open_phone_app, read_device_notifications, open_notification_access_settings, search_web, open_device_settings, set_alarm, set_timer, open_dialer, navigate_to_place, inspect_visible_screen, tap_visible_text, tap_accessibility_id, tap_screen, long_press_screen, swipe_screen, type_into_focused_field, clear_focused_field, select_all_focused_text, press_ime_action, scroll_visible_screen, press_back, go_home.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -308,7 +308,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                       items: {
                         type: "OBJECT",
                         properties: {
-                          action: { type: "STRING", enum: ["open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action", "scroll_visible_screen", "press_back", "go_home"] },
+                          action: { type: "STRING", enum: ["open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action", "scroll_visible_screen", "press_back", "go_home"] },
                           app_name: { type: "STRING" },
                           query: { type: "STRING" },
                           hour: { type: "INTEGER" },
@@ -344,6 +344,16 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                   properties: { app_name: { type: "STRING", description: "The app name in Arabic or English." } },
                   required: ["app_name"]
                 }
+              },
+              {
+                name: "read_device_notifications",
+                description: "Read up to 20 currently active notifications on the user's Android device after the user has enabled MUNYAR notification access in Android settings. OTP-like codes and sensitive notification bodies are redacted; do not request or expose secrets.",
+                parameters: { type: "OBJECT", properties: {} }
+              },
+              {
+                name: "open_notification_access_settings",
+                description: "Open Android's notification access settings so the user can enable MUNYAR BRAIN once. Android requires the user to grant this special access manually.",
+                parameters: { type: "OBJECT", properties: {} }
               },
               {
                 name: "search_web",
@@ -460,7 +470,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       }
 
       const toolResponse = message?.toolResponse?.functionResponses;
-      const allowedPhoneTools = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
+      const allowedPhoneTools = new Set(["prepare_phone_task", "open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
       const validToolResponse = message && Object.keys(message).length === 1 &&
         Array.isArray(toolResponse) && toolResponse.length > 0 && toolResponse.length <= 3 &&
         toolResponse.every(item => item && typeof item.id === "string" && item.id.length <= 128 &&
@@ -508,7 +518,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (message?.serverContent?.turnComplete) console.info("live_turn_complete", "input_frames", clientAudioFrames, "audio_chunks", modelAudioChunks);
       const calls = message?.toolCall?.functionCalls;
       if (Array.isArray(calls) && calls.length) {
-        const phoneToolNames = new Set(["prepare_phone_task", "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
+        const phoneToolNames = new Set(["prepare_phone_task", "open_phone_app", "read_device_notifications", "open_notification_access_settings", "search_web", "open_device_settings", "set_alarm", "set_timer", "open_dialer", "navigate_to_place"]);
         const phoneActionCalls = calls.filter(call => phoneToolNames.has(call?.name));
         const brainToolCalls = calls.filter(call => !phoneToolNames.has(call?.name));
         if (phoneActionCalls.length && client.readyState === WebSocket.OPEN) {

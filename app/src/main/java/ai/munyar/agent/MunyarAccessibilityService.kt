@@ -414,15 +414,21 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (depth > 14 || out.size >= 60 || !node.isVisibleToUser) return
         if (!node.isPassword) {
             val label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim()
-            if (label.isNotBlank() && label.length <= 220) {
+            val resourceId = node.viewIdResourceName?.takeLast(120).orEmpty()
+            // Include unlabeled but actionable icon views when Android exposes a resource ID.
+            if ((label.isNotBlank() && label.length <= 220) || (node.isClickable && resourceId.isNotBlank())) {
                 val role = when {
                     node.isEditable -> "حقل"
-                    node.isClickable -> "زر"
+                    node.isClickable -> "زر/أيقونة قابلة للنقر"
                     node.isScrollable -> "قائمة قابلة للتمرير"
                     else -> "عنصر"
                 }
-                val id = node.viewIdResourceName?.takeLast(90)?.let { " [id:$it]" }.orEmpty()
-                out += "$role: $label$id"
+                val displayLabel = if (label.isBlank()) "عنصر تفاعلي بلا تسمية" else label
+                val id = if (resourceId.isNotBlank()) " [id:$resourceId]" else ""
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                val position = if (!bounds.isEmpty) " [الموضع:${bounds.centerX()},${bounds.centerY()}]" else ""
+                out += "$role: $displayLabel$id$position"
             }
         }
         for (i in 0 until node.childCount) {

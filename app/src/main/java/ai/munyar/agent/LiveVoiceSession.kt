@@ -223,6 +223,8 @@ class LiveVoiceSession(
                                     actionArgs.put("place", step.optString("place"))
                                     "فتح الخرائط إلى ${step.optString("place")}".take(100)
                                 }
+                                "read_device_notifications" -> "قراءة الإشعارات الحديثة بعد تفعيل صلاحيتها"
+                                "open_notification_access_settings" -> "فتح إعداد صلاحية الإشعارات"
                                 "inspect_visible_screen" -> "فحص عناصر الشاشة الظاهرة"
                                 "tap_visible_text" -> {
                                     actionArgs.put("text", step.optString("text"))
@@ -643,6 +645,7 @@ class LiveVoiceSession(
         "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
         "tap_screen", "long_press_screen", "swipe_screen", "type_into_focused_field",
         "clear_focused_field", "select_all_focused_text", "press_ime_action",
+        "read_device_notifications", "open_notification_access_settings",
         "scroll_visible_screen", "press_back", "go_home"
     )
 

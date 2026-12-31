@@ -22,7 +22,7 @@ private object PhoneDiveWords {
         .replace(punctuation, " ")
         .split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
-    fun hasArabic(text: String) = text.any { it in '\\u0600'..'\\u06FF' }
+    fun hasArabic(text: String) = text.any { it.code in 0x0600..0x06FF }
 }
 
 object PhoneDiveBilingualAppMatch {

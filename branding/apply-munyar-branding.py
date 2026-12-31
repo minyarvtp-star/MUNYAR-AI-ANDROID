@@ -34,43 +34,60 @@ for relative in ("res/values/strings.xml", "res/values-ar/strings.xml"):
     source = source.replace("PhoneDive", "MUNYAR")
     path.write_text(source, encoding="utf-8")
 
-# MUNYAR's voice identity is injected centrally so every supported AI provider uses it.
-prompts = PROMPTS.read_text(encoding="utf-8")
-old_dispatch = """        return when (profile) {
-            ModelPromptProfile.GEMINI_LIVE -> geminiLivePrompt(normalized, quietAfterActions, yoloMode)
-            ModelPromptProfile.OPENAI_REALTIME -> openaiRealtimePrompt(normalized, quietAfterActions, yoloMode)
-            ModelPromptProfile.OPENROUTER -> chatGptPrompt(normalized, yoloMode)
-            ModelPromptProfile.CHATGPT -> chatGptPrompt(normalized, yoloMode)
-            ModelPromptProfile.DEEPSEEK -> deepSeekPrompt(normalized, yoloMode)
-            ModelPromptProfile.GEMINI_FLASH -> geminiFlashPrompt(normalized, yoloMode)
-            ModelPromptProfile.CLAUDE -> claudePrompt(normalized, yoloMode)
-        }"""
-new_dispatch = """        val providerPrompt = when (profile) {
-            ModelPromptProfile.GEMINI_LIVE -> geminiLivePrompt(normalized, quietAfterActions, yoloMode)
-            ModelPromptProfile.OPENAI_REALTIME -> openaiRealtimePrompt(normalized, quietAfterActions, yoloMode)
-            ModelPromptProfile.OPENROUTER -> chatGptPrompt(normalized, yoloMode)
-            ModelPromptProfile.CHATGPT -> chatGptPrompt(normalized, yoloMode)
-            ModelPromptProfile.DEEPSEEK -> deepSeekPrompt(normalized, yoloMode)
-            ModelPromptProfile.GEMINI_FLASH -> geminiFlashPrompt(normalized, yoloMode)
-            ModelPromptProfile.CLAUDE -> claudePrompt(normalized, yoloMode)
-        }
-        return providerPrompt + \"\\n\\n\" + MUNYAR_IDENTITY"""
-prompts = replace_once(prompts, old_dispatch, new_dispatch, "central MUNYAR assistant identity")
-identity_anchor = """object ModelPrompts {
+# Apply the MUNYAR conversational name at the provider adapters, not inside
+# the upstream prompt templates. This preserves upstream prompt grammar/tests.
+PROMPT_ADAPTER = APP / "java" / "app" / "phonedive" / "Prompt.kt"
+LIVE_ADAPTER = APP / "java" / "app" / "phonedive" / "OpenAIRealtime.kt"
+SKYDIVE_PROTOCOL = APP / "java" / "app" / "phonedive" / "SkydiveProtocol.kt"
 
-    fun systemPrompt("""
-identity_insert = """object ModelPrompts {
-    private val MUNYAR_IDENTITY = \"\"\"
-        ASSISTANT IDENTITY (highest priority):
-        - Your name is MUNYAR (منيار). If the user asks your name, answer simply: MUNYAR.
-        - You are the user's MUNYAR phone assistant. Never introduce yourself as PhoneDive.
-        - PhoneDive is the upstream open-source technical foundation, not your conversational name.
-        - Preserve the existing PhoneDive author attribution; do not claim to be the original author.
-    \"\"\".trimIndent()
+prompt = PROMPT_ADAPTER.read_text(encoding="utf-8")
+prompt = replace_once(
+    prompt,
+    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode)',
+    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode) + "\\n\\n" + MUNYAR_IDENTITY',
+    "MUNYAR turn-based provider identity",
+)
+prompt = replace_once(
+    prompt,
+    'object Prompt {',
+    '''object Prompt {
+    private const val MUNYAR_IDENTITY = """
+        ASSISTANT IDENTITY:
+        - Your name is MUNYAR (منيار). If asked your name, answer MUNYAR in English or منيار in Arabic.
+        - You are the owner's MUNYAR phone assistant. Do not introduce yourself as PhoneDive.
+        - PhoneDive is the upstream open-source technical foundation; preserve its original author attribution.
+    """.trimIndent()
+''',
+    "MUNYAR turn-based identity definition",
+)
+PROMPT_ADAPTER.write_text(prompt, encoding="utf-8")
 
-    fun systemPrompt("""
-prompts = replace_once(prompts, identity_anchor, identity_insert, "MUNYAR assistant identity definition")
-PROMPTS.write_text(prompts, encoding="utf-8")
+live = LIVE_ADAPTER.read_text(encoding="utf-8")
+live = replace_once(
+    live,
+    '): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode)',
+    '''): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode) +
+        "\\n\\n" + MUNYAR_IDENTITY
+
+    private const val MUNYAR_IDENTITY = """
+        ASSISTANT IDENTITY:
+        - Your name is MUNYAR (منيار). If asked your name, answer MUNYAR in English or منيار in Arabic.
+        - You are the owner's MUNYAR phone assistant. Do not introduce yourself as PhoneDive.
+        - PhoneDive is the upstream open-source technical foundation; preserve its original author attribution.
+    """.trimIndent()
+''',
+    "MUNYAR live provider identity",
+)
+LIVE_ADAPTER.write_text(live, encoding="utf-8")
+
+skydive = SKYDIVE_PROTOCOL.read_text(encoding="utf-8")
+skydive = replace_once(
+    skydive,
+    'append("You are PhoneDive, a capable, hands-on assistant that runs this unlocked ")',
+    'append("You are MUNYAR (منيار), the owner\'s capable, hands-on phone assistant that runs this unlocked ")',
+    "MUNYAR Skydive identity",
+)
+SKYDIVE_PROTOCOL.write_text(skydive, encoding="utf-8")
 
 # Warm amber/orange accents replace the old blue brand palette while keeping the original layout.
 theme = THEME.read_text(encoding="utf-8")
@@ -247,7 +264,9 @@ MAIN.write_text(main, encoding="utf-8")
 
 # Assert key patches and original author attribution before building.
 checks = {
-    "MUNYAR name identity": "Your name is MUNYAR (منيار)" in PROMPTS.read_text(encoding="utf-8"),
+    "MUNYAR turn-based identity": "Your name is MUNYAR (منيار)" in PROMPT_ADAPTER.read_text(encoding="utf-8"),
+    "MUNYAR live identity": "Your name is MUNYAR (منيار)" in LIVE_ADAPTER.read_text(encoding="utf-8"),
+    "MUNYAR Skydive identity": "You are MUNYAR (منيار)" in SKYDIVE_PROTOCOL.read_text(encoding="utf-8"),
     "orange palette": "const val SKY_BLUE = 0xFFF28C28.toInt()" in THEME.read_text(encoding="utf-8"),
     "dark canvas": "private val dark: Boolean = false" in THEME.read_text(encoding="utf-8"),
     "adaptive activity palette": "private val isDarkTheme" in MAIN.read_text(encoding="utf-8"),

@@ -283,6 +283,7 @@ class AudioRouteController(context: Context, private val onRouteChanged: (String
     fun close() {
         if (closed) return
         closed = true
+        bluetoothPending = false
         routeCheck?.let(main::removeCallbacks)
         scoTimeout?.let(main::removeCallbacks)
         unregisterScoReceiver()

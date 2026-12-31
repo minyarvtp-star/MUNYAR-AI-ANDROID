@@ -186,7 +186,7 @@ async function runLiveBrainTool(call) {
 }
 
 function attachLiveVoice(server, allowRequest, upstreamFactory) {
-  const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const liveServer = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   const maxSessions = Math.max(1, Math.min(8, Number(process.env.GEMINI_LIVE_MAX_SESSIONS || 3)));
   let activeSessions = 0;
 
@@ -409,6 +409,16 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
       if (isBinary || upstream.readyState !== WebSocket.OPEN) return;
       let message;
       try { message = JSON.parse(raw.toString()); } catch { client.close(1003, "invalid_message"); return; }
+      const video = message?.realtimeInput?.video;
+      const hasOnlyVideo = message && Object.keys(message).length === 1 &&
+        message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&
+        video && Object.keys(video).every(key => key === "mimeType" || key === "data");
+      if (hasOnlyVideo && video.mimeType === "image/jpeg" &&
+          typeof video.data === "string" && video.data.length >= 4 &&
+          video.data.length <= 460_000 && /^[A-Za-z0-9+/]*={0,2}$/.test(video.data)) {
+        upstream.send(raw.toString());
+        return;
+      }
       const audio = message?.realtimeInput?.audio;
       const hasOnlyAudio = message && Object.keys(message).length === 1 &&
         message.realtimeInput && Object.keys(message.realtimeInput).length === 1 &&

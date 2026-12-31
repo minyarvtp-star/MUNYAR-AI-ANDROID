@@ -54,7 +54,7 @@ new_dispatch = """        val providerPrompt = when (profile) {
             ModelPromptProfile.GEMINI_FLASH -> geminiFlashPrompt(normalized, yoloMode)
             ModelPromptProfile.CLAUDE -> claudePrompt(normalized, yoloMode)
         }
-        return providerPrompt + \"\\\\n\\\\n\" + MUNYAR_IDENTITY"""
+        return providerPrompt + \"\\n\\n\" + MUNYAR_IDENTITY"""
 prompts = replace_once(prompts, old_dispatch, new_dispatch, "central MUNYAR assistant identity")
 identity_anchor = """object ModelPrompts {
 

@@ -96,7 +96,7 @@ class ScreenVisionService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val scale = minOf(1f, 900f / metrics.widthPixels.toFloat())
+        val scale = minOf(1f, 1200f / metrics.widthPixels.toFloat())
         val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
         val height = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
         val density = metrics.densityDpi
@@ -160,22 +160,37 @@ class ScreenVisionService : Service() {
         try {
             recognizer.process(InputImage.fromBitmap(frame, 0))
                 .addOnSuccessListener { result ->
-                    val text = result.text.lineSequence()
-                        .map { it.trim() }
-                        .filter { it.length >= 2 }
-                        .take(MAX_LINES)
-                        .joinToString("\n")
-                        .take(MAX_CHARS)
-                    val safeAccessibilityTree = MunyarAccessibilityService.isCurrentScreenSafe()
-                    if (!containsSensitiveMarker(text) && safeAccessibilityTree) {
-                        latestSummary.set(text)
-                        // Fail closed: stream pixels only when Accessibility can inspect the
-                        // active app and confirm that the visible tree is not sensitive.
-                        streamFrame(frame)
-                        sendStatus(if (text.isBlank()) "مشاركة الشاشة تعمل؛ لم يظهر نص قابل للقراءة." else "تم تحديث فهم الشاشة.")
-                    } else {
+                    val lines = result.text.lineSequence().map { it.trim() }.filter { it.length >= 2 }.take(MAX_LINES).toList()
+                    val text = lines.joinToString("\n").take(MAX_CHARS)
+                    val purchaseFlow = containsPurchasePaymentMarker(text)
+                    val secretScreen = containsSecretInputMarker(text)
+                    val accessibilityMap = MunyarAccessibilityService.inspect().orEmpty()
+                    if (purchaseFlow) {
                         latestSummary.set("")
-                        sendStatus("تعذر التحقق من أمان الشاشة أو ظهرت بيانات حساسة؛ تم حظر إرسال اللقطة.")
+                        ScreenMapStore.clear(this)
+                        sendStatus("تم إيقاف الرؤية والتنفيذ لهذه الشاشة لأنها تتضمن شراءً أو دفعاً.")
+                    } else {
+                        val visual = org.json.JSONArray()
+                        result.textBlocks.forEach { block ->
+                            block.lines.forEach { line ->
+                                val box = line.boundingBox ?: return@forEach
+                                val label = line.text.trim()
+                                if (label.isNotBlank() && !containsSecretInputMarker(label) && visual.length() < 260) {
+                                    visual.put(org.json.JSONObject()
+                                        .put("label", label.take(180))
+                                        .put("role", "ocr_text")
+                                        .put("x", box.left.toFloat() / frame.width.coerceAtLeast(1))
+                                        .put("y", box.top.toFloat() / frame.height.coerceAtLeast(1))
+                                        .put("width", box.width().toFloat() / frame.width.coerceAtLeast(1))
+                                        .put("height", box.height().toFloat() / frame.height.coerceAtLeast(1)))
+                                }
+                            }
+                        }
+                        ScreenMapStore.updateVisual(this, visual)
+                        latestSummary.set(if (secretScreen) "" else text)
+                        // Password/OTP text is never sent to the model or persisted in the spatial map.
+                        if (!secretScreen && MunyarAccessibilityService.isCurrentScreenSafe()) streamFrame(frame)
+                        sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة والعناصر المرئية.")
                     }
                 }
                 .addOnFailureListener {
@@ -201,16 +216,20 @@ class ScreenVisionService : Service() {
         }
     }
 
-    private fun containsSensitiveMarker(value: String): Boolean {
+    private fun containsPurchasePaymentMarker(value: String): Boolean {
         val normalized = value.lowercase()
-        val markers = listOf(
-            "password", "passcode", "one-time", "verification code", "security code",
-            "credit card", "card number", "cvv", "cvc", "رمز التحقق", "كلمة المرور",
-            "الرقم السري", "رقم البطاقة", "رمز التأكيد", "الدفع", "bank account",
-            "account balance", "available balance", "transfer", "payment", "wallet",
-            "رصيد الحساب", "الرصيد", "حساب بنكي", "كشف حساب", "تحويل", "حوالة", "محفظة"
-        )
-        return markers.any(normalized::contains)
+        return listOf("checkout", "purchase", "buy now", "place order", "confirm payment",
+            "make payment", "pay now", "send money", "transfer money", "شراء", "إتمام الشراء",
+            "الدفع", "ادفع الآن", "تأكيد الدفع", "إتمام الطلب", "تحويل الأموال", "تحويل الاموال",
+            "إرسال الأموال", "ارسال الاموال", "سحب الأموال", "شحن الرصيد")
+            .any(normalized::contains)
+    }
+
+    private fun containsSecretInputMarker(value: String): Boolean {
+        val normalized = value.lowercase()
+        return listOf("password", "passcode", "one-time", "verification code", "security code",
+            "cvv", "cvc", "رمز التحقق", "كلمة المرور", "الرقم السري", "رمز التأكيد")
+            .any(normalized::contains)
     }
 
     private fun releaseCaptureResources() {
@@ -276,7 +295,7 @@ class ScreenVisionService : Service() {
         const val EXTRA_VALUE = "value"
         private const val CHANNEL_ID = "munyar_screen_capture"
         private const val NOTIFICATION_ID = 7412
-        private const val FRAME_INTERVAL_MS = 650L
+        private const val FRAME_INTERVAL_MS = 320L
         private const val MAX_LINES = 35
         private const val MAX_CHARS = 2600
         private const val MAX_FRAME_BYTES = 340_000

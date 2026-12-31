@@ -74,7 +74,7 @@ private fun MunyarVoiceApp() {
     var inputLevel by remember { mutableFloatStateOf(0f) }
     var speakerEnabled by remember { mutableStateOf(true) }
     var bluetoothEnabled by remember { mutableStateOf(false) }
-    var assistantVolume by remember { mutableFloatStateOf(0.85f) }
+    var assistantVolume by remember { mutableFloatStateOf(0.55f) }
     var interruptionMode by remember { mutableStateOf("balanced") }
     var overlayEnabled by remember { mutableStateOf(false) }
     var screenVisionActive by remember { mutableStateOf(false) }

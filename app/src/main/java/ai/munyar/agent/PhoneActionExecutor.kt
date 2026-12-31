@@ -29,6 +29,7 @@ class PhoneActionExecutor(context: Context) {
         "inspect_visible_screen" -> inspectVisibleScreen()
         "tap_visible_text" -> accessibilityResult(if (MunyarAccessibilityService.click(args.optString("text"))) "تم النقر على العنصر الظاهر." else null)
         "tap_accessibility_id" -> accessibilityResult(if (MunyarAccessibilityService.clickViewId(args.optString("view_id"))) "تم النقر على العنصر المحدد." else null)
+        "tap_screen_marker" -> accessibilityResult(if (MunyarAccessibilityService.clickMarker(args.optInt("marker_id", -1), args.optLong("screen_revision", -1L))) "تم النقر على علامة الشاشة المحددة بعد تحديث الخريطة." else null)
         "tap_screen" -> accessibilityResult(if (MunyarAccessibilityService.tapAt(args.optDouble("x", -1.0).toFloat(), args.optDouble("y", -1.0).toFloat())) "تم تنفيذ النقر في الموضع المحدد." else null)
         "long_press_screen" -> accessibilityResult(if (MunyarAccessibilityService.longPressAt(args.optDouble("x", -1.0).toFloat(), args.optDouble("y", -1.0).toFloat(), args.optLong("duration_ms", 800L))) "تم تنفيذ الضغط المطوّل." else null)
         "swipe_screen" -> accessibilityResult(if (MunyarAccessibilityService.swipeAt(
@@ -40,6 +41,15 @@ class PhoneActionExecutor(context: Context) {
         "select_all_focused_text" -> accessibilityResult(if (MunyarAccessibilityService.selectAllFocusedText()) "تم تحديد النص داخل الحقل." else null)
         "press_ime_action" -> accessibilityResult(if (MunyarAccessibilityService.performImeAction(args.optString("action", "enter"))) "تم إرسال أمر لوحة المفاتيح." else null)
         "scroll_visible_screen" -> accessibilityResult(if (MunyarAccessibilityService.scroll(args.optBoolean("forward", true))) "تم تمرير الشاشة." else null)
+        "scroll_until_text" -> {
+            val target = args.optString("text")
+            val maxScrolls = args.optInt("max_scrolls", 6).coerceIn(0, 8)
+            if (MunyarAccessibilityService.scrollUntilText(target, maxScrolls)) {
+                result(true, "text_found", "وصلت إلى النص المطلوب داخل الشاشة. افحص الشاشة الحالية قبل اختيار العنصر.")
+            } else {
+                result(false, "text_not_found", "لم أجد النص بشكل فريد بعد $maxScrolls تمريرات كحد أقصى، أو أن الشاشة لا تسمح بالتمرير الآمن.")
+            }
+        }
         "press_back" -> accessibilityResult(if (MunyarAccessibilityService.pressBack()) "تم الرجوع إلى الشاشة السابقة." else null)
         "go_home" -> accessibilityResult(if (MunyarAccessibilityService.goHome()) "تم الرجوع إلى الشاشة الرئيسية." else null)
         else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")
@@ -69,43 +79,89 @@ class PhoneActionExecutor(context: Context) {
 
     private fun openApp(rawName: String): JSONObject {
         val requested = normalizeAppLabel(rawName)
-        if (requested.length !in 2..80) return result(false, "invalid_app_name", "لم أفهم اسم التطبيق المطلوب.")
+        if (requested.length !in 2..80) {
+            return result(false, "invalid_app_name", "لم أفهم اسم التطبيق المطلوب.")
+        }
+
+        val pm = appContext.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activities = try { appContext.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DEFAULT_ONLY) }
-            catch (_: Exception) { emptyList() }
-        val candidates = activities.mapNotNull { info ->
-            val label = normalizeAppLabel(info.loadLabel(appContext.packageManager).toString())
-            val packageName = normalizeAppLabel(info.activityInfo.packageName.substringAfterLast('.'))
-            val score = when {
-                label == requested -> 100
-                label.startsWith(requested) || requested.startsWith(label) -> 85
-                label.contains(requested) || requested.contains(label) -> 70
-                packageName == requested -> 95
-                packageName.contains(requested) -> 65
-                else -> {
-                    val wanted = requested.split(" ").filter { it.length > 1 }.toSet()
-                    val actual = "$label $packageName".split(" ").toSet()
-                    val overlap = wanted.intersect(actual).size
-                    if (wanted.isNotEmpty() && overlap > 0) 35 + overlap * 10 else 0
-                }
+        val activities = try {
+            pm.queryIntentActivities(launcher, PackageManager.MATCH_DEFAULT_ONLY)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (activities.isEmpty()) {
+            return result(false, "app_not_found", "لم أجد تطبيقات قابلة للتشغيل على هذا الهاتف.")
+        }
+
+        // Prefer a unique, high-confidence bilingual match. Score both the visible
+        // launcher label and the package suffix, then collapse duplicate activities
+        // belonging to the same package before checking ambiguity.
+        data class Candidate(
+            val info: android.content.pm.ResolveInfo,
+            val score: PhoneDiveBilingualAppMatch.MatchScore,
+        )
+        val byPackage = LinkedHashMap<String, Candidate>()
+        for (info in activities) {
+            val label = runCatching { info.loadLabel(pm).toString() }.getOrDefault("")
+            val packageAlias = info.activityInfo.packageName.substringAfterLast('.').replace('.', ' ')
+            val labelScore = PhoneDiveBilingualAppMatch.scorePair(rawName, label)
+            val packageScore = PhoneDiveBilingualAppMatch.scorePair(rawName, packageAlias)
+            val score = if (packageScore.totalPoints > labelScore.totalPoints) packageScore else labelScore
+            if (!score.isConfident) continue
+            val key = info.activityInfo.packageName
+            val previous = byPackage[key]
+            if (previous == null ||
+                score.distinctiveMatches > previous.score.distinctiveMatches ||
+                (score.distinctiveMatches == previous.score.distinctiveMatches &&
+                    score.totalPoints > previous.score.totalPoints)
+            ) byPackage[key] = Candidate(info, score)
+        }
+
+        val ranked = byPackage.values.sortedWith(
+            compareByDescending<Candidate> { it.score.distinctiveMatches }
+                .thenByDescending { it.score.totalPoints }
+                .thenBy { it.score.appTokenCount }
+        )
+        val selected = ranked.firstOrNull()
+        if (selected == null) {
+            // Preserve a safe exact-match fallback for launcher labels and package suffixes.
+            val exact = activities.filter { info ->
+                normalizeAppLabel(runCatching { info.loadLabel(pm).toString() }.getOrDefault("")) == requested ||
+                    normalizeAppLabel(info.activityInfo.packageName.substringAfterLast('.').replace('.', ' ')) == requested
+            }.distinctBy { it.activityInfo.packageName }
+            if (exact.size != 1) {
+                val code = if (exact.size > 1) "app_name_ambiguous" else "app_not_found"
+                val message = if (exact.size > 1) "وجدت أكثر من تطبيق مطابق. اذكر الاسم الكامل للتطبيق."
+                    else "لم أجد تطبيقاً مثبتاً يطابق «$rawName». جرّب الاسم الظاهر تحت أيقونة التطبيق."
+                return result(false, code, message)
             }
-            if (score > 0) Triple(info, label, score) else null
-        }.sortedByDescending { it.third }
-        val match = candidates.firstOrNull()
-            ?: return result(false, "app_not_found", "لم أجد تطبيقاً مثبتاً يطابق «$rawName». جرّب الاسم الظاهر تحت أيقونة التطبيق.")
-        if (candidates.size > 1 && candidates[0].third == candidates[1].third &&
-            candidates[0].first.activityInfo.packageName != candidates[1].first.activityInfo.packageName) {
+            return launchResolvedApp(exact.single())
+        }
+
+        val second = ranked.getOrNull(1)
+        if (second != null &&
+            second.score.distinctiveMatches == selected.score.distinctiveMatches &&
+            second.score.totalPoints == selected.score.totalPoints &&
+            second.info.activityInfo.packageName != selected.info.activityInfo.packageName
+        ) {
             return result(false, "app_name_ambiguous", "وجدت أكثر من تطبيق باسم متقارب. اذكر الاسم الكامل للتطبيق.")
         }
-        val info = match.first
+        return launchResolvedApp(selected.info)
+    }
+
+    private fun launchResolvedApp(info: android.content.pm.ResolveInfo): JSONObject {
         val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setClassName(info.activityInfo.packageName, info.activityInfo.name)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             appContext.startActivity(launch)
-            result(true, "launched", "أرسلت أمر فتح التطبيق إلى Android.")
-        } catch (_: Exception) { result(false, "launch_failed", "تعذر فتح التطبيق على هذا الهاتف.") }
+            result(true, "launched", "تم فتح " + runCatching { info.loadLabel(appContext.packageManager).toString() }.getOrDefault("التطبيق") + ".")
+        } catch (_: Exception) {
+            result(false, "launch_failed", "تعذر فتح التطبيق على هذا الهاتف.")
+        }
     }
+
     private fun searchWeb(rawQuery: String): JSONObject {
         val query = rawQuery.trim()
         if (query.length !in 2..240) return result(false, "invalid_query", "عبارة البحث فارغة أو طويلة.")

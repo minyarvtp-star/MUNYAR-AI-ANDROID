@@ -313,8 +313,9 @@ class MunyarAccessibilityService : AccessibilityService() {
                         finally { parent.recycle() }
                     }
                 }
-                if (candidates.size != 1) return false
-                val node = candidates.single()
+                val node = ScreenTargetResolver.uniqueMatch(candidates, target) { candidate ->
+                    listOfNotNull(candidate.text?.toString(), candidate.contentDescription?.toString()).joinToString(" ")
+                } ?: return false
                 val bounds = android.graphics.Rect(); node.getBoundsInScreen(bounds)
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
                 // Prefer semantic Android click actions. If a custom icon exposes no working
@@ -346,6 +347,25 @@ class MunyarAccessibilityService : AccessibilityService() {
                 }
             } finally { matches.forEach { it.recycle() } }
         } finally { root.recycle() }
+    }
+
+    /** Resolves a fresh numbered screen marker to a semantic click or guarded coordinate fallback. */
+    fun clickMarker(markerId: Int, expectedRevision: Long): Boolean {
+        if (markerId !in 1..260 || expectedRevision <= 0L || !isSafeForAccessibilityInspection()) return false
+        val fresh = captureScreenMap()
+        val map = runCatching { org.json.JSONObject(fresh) }.getOrNull() ?: return false
+        if (map.optLong("revision", -1L) != expectedRevision) return false
+        val elements = map.optJSONArray("accessibility") ?: return false
+        val target = (0 until elements.length()).asSequence()
+            .mapNotNull(elements::optJSONObject)
+            .firstOrNull { it.optInt("som_id", -1) == markerId } ?: return false
+        val label = target.optString("label").trim()
+        val viewId = target.optString("view_id").trim()
+        if (label.isNotBlank() && !label.startsWith("[حقل") && clickVisibleText(label)) return true
+        if (viewId.isNotBlank() && clickViewId(viewId)) return true
+        val x = target.optDouble("x", -1.0) + target.optDouble("width", 0.0) / 2.0
+        val y = target.optDouble("y", -1.0) + target.optDouble("height", 0.0) / 2.0
+        return tapAt(x.toFloat(), y.toFloat())
     }
 
     fun clickViewId(raw: String): Boolean {
@@ -467,6 +487,67 @@ class MunyarAccessibilityService : AccessibilityService() {
                 else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             scrollFirstAvailable(root, action, 0)
         } finally { root.recycle() }
+    }
+
+    /**
+     * Bounded in-app text search: inspect the current accessibility tree, scroll one
+     * visible container at a time, and re-check after each layout update. It never taps.
+     * Ambiguous matches are rejected so the planner can inspect and disambiguate.
+     */
+    fun scrollUntilText(raw: String, maxScrolls: Int = 6): Boolean {
+        val target = raw.trim().take(100)
+        val wanted = ScreenTargetResolver.normalize(target)
+        if (wanted.length < 2 || isRiskyActionLabel(target)) return false
+        val limit = maxScrolls.coerceIn(0, 8)
+
+        for (pass in 0..limit) {
+            val root = rootInActiveWindow ?: return false
+            val matchState = try {
+                if (!isAllowedRoot(root)) return false
+                val matches = runCatching { root.findAccessibilityNodeInfosByText(target).orEmpty() }
+                    .getOrDefault(emptyList())
+                try {
+                    val usable = matches.filter { node ->
+                        if (!node.isVisibleToUser || node.isPassword) return@filter false
+                        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                            .joinToString(" ").trim()
+                        label.isNotBlank() && !isRiskyActionLabel(label)
+                    }
+                    val exact = usable.filter { node ->
+                        ScreenTargetResolver.normalize(
+                            listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ")
+                        ) == wanted
+                    }
+                    when {
+                        exact.size == 1 -> 1
+                        exact.size > 1 -> -1
+                        else -> {
+                            val partial = usable.filter { node ->
+                                val label = ScreenTargetResolver.normalize(
+                                    listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ")
+                                )
+                                label.contains(wanted) || wanted.contains(label)
+                            }
+                            when (partial.size) { 1 -> 1; 0 -> 0; else -> -1 }
+                        }
+                    }
+                } finally {
+                    matches.forEach { runCatching { it.recycle() } }
+                }
+            } finally { root.recycle() }
+
+            if (matchState == 1) return true
+            if (matchState == -1 || pass == limit) return false
+
+            val scrollRoot = rootInActiveWindow ?: return false
+            val moved = try {
+                if (!isAllowedRoot(scrollRoot)) return false
+                scrollFirstAvailable(scrollRoot, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, 0)
+            } finally { scrollRoot.recycle() }
+            if (!moved) return false
+            android.os.SystemClock.sleep(240L)
+        }
+        return false
     }
 
     /** Final transaction/commit controls only; ordinary banking navigation remains available. */
@@ -592,7 +673,11 @@ class MunyarAccessibilityService : AccessibilityService() {
                     else -> "element"
                 }
                 out.put(ScreenMapStore.element(label, role, resourceId, bounds,
-                    screenWidth, screenHeight, node.isClickable, node.isEditable))
+                    screenWidth, screenHeight, node.isClickable, node.isEditable,
+                    enabled = node.isEnabled, focused = node.isFocused,
+                    selected = node.isSelected, scrollable = node.isScrollable,
+                    className = node.className?.toString().orEmpty())
+                    .put("som_id", out.length() + 1))
             }
         }
         for (i in 0 until node.childCount) {
@@ -664,11 +749,13 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun inspect(): String? = serviceRef.get()?.let { it.captureScreenMap().ifBlank { it.visibleSummary() } }
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true
+        fun clickMarker(markerId: Int, expectedRevision: Long): Boolean = serviceRef.get()?.clickMarker(markerId, expectedRevision) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true
         fun clearFocusedText(): Boolean = serviceRef.get()?.clearFocusedText() == true
         fun selectAllFocusedText(): Boolean = serviceRef.get()?.selectAllFocusedText() == true
         fun performImeAction(action: String): Boolean = serviceRef.get()?.performImeAction(action) == true
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
+        fun scrollUntilText(raw: String, maxScrolls: Int = 6): Boolean = serviceRef.get()?.scrollUntilText(raw, maxScrolls) == true
         fun goHome(): Boolean = serviceRef.get()?.goHome() == true
         fun pressBack(): Boolean = serviceRef.get()?.pressBack() == true
         fun tapAt(x: Float, y: Float): Boolean = serviceRef.get()?.tapAt(x, y) == true

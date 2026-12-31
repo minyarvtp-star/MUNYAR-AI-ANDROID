@@ -87,3 +87,35 @@ MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved na
 
 
 <!-- CI rerun after Kotlin duplicate-declaration fix. -->
+
+
+## MUNYAR BRAIN 0.25.0 — PhoneDive-inspired migration increment
+
+- Reviewed PhoneDive's Kotlin/Android architecture: AccessibilityService-based control, semantic screen observations, target freshness checks, command execution, live voice adapters, and local instant commands.
+- Added a conservative Arabic-aware target resolver: unique exact matches are preferred, unique partial matches may be used, and ambiguous targets are rejected.
+- Enriched the screen map with element identity, revision/fingerprint and actionable state; optional screen frames receive matching numbered Set-of-Marks hints.
+- Added deterministic unit tests for Arabic normalization and ambiguity handling.
+- Kept the existing MUNYAR voice gateway, safety gates, and native Android architecture. This is an incremental migration, not a claim of full PhoneDive feature parity.
+- See [PhoneDive migration review](docs/PHONE_DIVE_MIGRATION.md).
+
+
+## MUNYAR BRAIN 0.26.0 — bilingual launcher matching
+- Ported and adapted PhoneDive's bilingual Arabic/English app-name matching engine into the Android launcher resolver.
+- Matching now uses bilingual concept synonyms, Arabic/Latin consonant skeletons, phonetic normalization and edit-distance scoring.
+- Launcher results are collapsed by package and equal-confidence collisions are rejected instead of guessing.
+- Added an in-app About attribution (Omar Altamimi, https://omartamimi.com, and https://github.com/tamtom/phonedive) plus GPLv3/NOTICE files for the adapted upstream component.
+- This increment improves app discovery and launch matching; it does not claim full PhoneDive parity or universal control of every app.
+
+
+## MUNYAR BRAIN 0.27.0 — bounded in-app text search
+- Added `scroll_until_text`: searches the current Android accessibility tree, scrolls a visible container forward up to eight times, and re-checks after every scroll.
+- The action only locates text; it never taps or submits anything. The next planner turn inspects the updated screen and chooses a separate action.
+- Exact unique matches are preferred; ambiguous results are rejected instead of guessing.
+- Existing payment/transaction target checks and password/OTP protections remain in force.
+
+## MUNYAR BRAIN — Android quick controls (in progress)
+- Added a Quick Settings tile so the user can open MUNYAR directly from the Android notification shade.
+- Added a resizable home-screen widget with a one-tap entry point to the voice session.
+- Both entry points use the existing microphone permission flow; neither bypasses Android runtime permissions or starts hidden microphone capture.
+- The existing floating launcher remains available as the third in-app control surface.
+- Hardware volume-button push-to-talk and Android Default Assistant integration remain separate follow-up tasks; they are not claimed as implemented in this increment.

@@ -314,10 +314,10 @@ class VoiceForegroundService : Service() {
         private const val MAX_TASK_STEPS = 24
         private val AUTO_EXECUTE_ACTIONS = setOf(
             "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
-            "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
+            "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id", "tap_screen_marker",
             "type_into_focused_field", "clear_focused_field", "select_all_focused_text", "press_ime_action",
             "read_device_notifications", "open_notification_access_settings",
-            "scroll_visible_screen", "press_back", "go_home",
+            "scroll_visible_screen", "scroll_until_text", "press_back", "go_home",
             "tap_screen", "long_press_screen", "swipe_screen"
         )
     }

@@ -171,18 +171,20 @@ class ScreenVisionService : Service() {
                         sendStatus("تم إيقاف الرؤية والتنفيذ لهذه الشاشة لأنها تتضمن شراءً أو دفعاً.")
                     } else {
                         val visual = org.json.JSONArray()
-                        result.textBlocks.forEach { block ->
-                            block.lines.forEach { line ->
-                                val box = line.boundingBox ?: return@forEach
-                                val label = line.text.trim()
-                                if (label.isNotBlank() && !containsSecretInputMarker(label) && visual.length() < 260) {
-                                    visual.put(org.json.JSONObject()
-                                        .put("label", label.take(180))
-                                        .put("role", "ocr_text")
-                                        .put("x", box.left.toFloat() / frame.width.coerceAtLeast(1))
-                                        .put("y", box.top.toFloat() / frame.height.coerceAtLeast(1))
-                                        .put("width", box.width().toFloat() / frame.width.coerceAtLeast(1))
-                                        .put("height", box.height().toFloat() / frame.height.coerceAtLeast(1)))
+                        if (!secretScreen) {
+                            result.textBlocks.forEach { block ->
+                                block.lines.forEach lineLoop@ { line ->
+                                    val box = line.boundingBox ?: return@lineLoop
+                                    val label = line.text.trim()
+                                    if (label.isNotBlank() && visual.length() < 260) {
+                                        visual.put(org.json.JSONObject()
+                                            .put("label", label.take(180))
+                                            .put("role", "ocr_text")
+                                            .put("x", box.left.toFloat() / frame.width.coerceAtLeast(1))
+                                            .put("y", box.top.toFloat() / frame.height.coerceAtLeast(1))
+                                            .put("width", box.width().toFloat() / frame.width.coerceAtLeast(1))
+                                            .put("height", box.height().toFloat() / frame.height.coerceAtLeast(1)))
+                                    }
                                 }
                             }
                         }

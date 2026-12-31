@@ -21,6 +21,7 @@ class VoiceForegroundService : Service() {
     private val cancelPlan = AtomicBoolean(false)
     private val continueApprovedTask = AtomicBoolean(false)
     private val taskStepCount = AtomicInteger(0)
+    @Volatile private var activeTaskGoal = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,6 +75,11 @@ class VoiceForegroundService : Service() {
             onMicMuteChanged = { sendEvent(EVENT_MIC_MUTE, it.toString()) },
             interruptionMode = mode,
             onTaskPlan = { goal, actions ->
+                if (goal.isNotBlank() && goal != activeTaskGoal) {
+                    activeTaskGoal = goal
+                    taskStepCount.set(0)
+                    continueApprovedTask.set(false)
+                }
                 pendingPlan = actions
                 planStore.create(goal, actions.map { PlanStep(title = it.label, actionName = it.name) })
                 val payload = org.json.JSONObject().put("goal", goal)
@@ -81,7 +87,7 @@ class VoiceForegroundService : Service() {
                 actions.forEach { items.put(org.json.JSONObject().put("label", it.label)) }
                 payload.put("steps", items)
                 val lowRisk = actions.all { it.name in AUTO_EXECUTE_ACTIONS }
-                if (lowRisk || continueApprovedTask.get()) {
+                if (lowRisk) {
                     continueApprovedTask.set(true)
                     sendEvent(EVENT_PLAN, "")
                     sendEvent(EVENT_STATUS, if (lowRisk) "أنفّذ طلبك الآن وأتحقق من النتيجة." else "MUNYAR يتابع المهمة ويتحقق من الشاشة.")
@@ -107,102 +113,116 @@ class VoiceForegroundService : Service() {
     private fun executePendingPlan() {
         val actions = pendingPlan
         if (actions.isEmpty()) {
-            sendEvent(EVENT_STATUS, "لا توجد خطة جاهزة للتنفيذ.")
+            sendEvent(EVENT_STATUS, "لا توجد خطوة جاهزة للتنفيذ.")
             return
         }
         pendingPlan = emptyList()
         cancelPlan.set(false)
-        if (!continueApprovedTask.get()) taskStepCount.set(0)
         continueApprovedTask.set(true)
+
+        // Execute one action, then observe the new screen and re-plan from fresh evidence.
+        val action = actions.first()
         val plan = planStore.snapshot()
+        val step = plan?.steps?.firstOrNull()
         planExecutor.execute {
-            val executor = PhoneActionExecutor(this)
-            actions.forEachIndexed { index, action ->
-                if (taskStepCount.incrementAndGet() > MAX_TASK_STEPS) {
-                    continueApprovedTask.set(false)
-                    sendEvent(EVENT_STATUS, "أوقفت المهمة بعد بلوغ الحد الآمن للخطوات.")
-                    session?.sendFollowUpText("توقفت المهمة بعد بلوغ حد الحماية. أخبر المستخدم بما تم ولا تدّعِ اكتمالها.")
-                    sendEvent(EVENT_PLAN, "")
-                    return@execute
-                }
-                if (cancelPlan.get()) {
-                    sendEvent(EVENT_STATUS, "تم إيقاف تنفيذ الخطة بناءً على طلبك.")
-                    session?.sendFollowUpText("أوقف المستخدم تنفيذ الخطة. لا تتابع أي إجراء آخر.")
-                    continueApprovedTask.set(false)
-                    sendEvent(EVENT_PLAN, "")
-                    return@execute
-                }
-                plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
-                MunyarAccessibilityService.showTaskIndicator(action.label)
-                val result = executor.execute(action.name, action.args)
-                plan?.steps?.getOrNull(index)?.let {
-                    planStore.update(it.id, if (result.optBoolean("ok")) PlanStepState.DONE else PlanStepState.FAILED, result.optString("message"))
-                }
-                val progress = org.json.JSONObject()
-                    .put("index", index + 1)
-                    .put("total", actions.size)
-                    .put("label", action.label)
-                    .put("ok", result.optBoolean("ok"))
-                    .put("message", result.optString("message"))
-                sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
-                if (action.name == "inspect_visible_screen" && result.optBoolean("ok")) {
-                    session?.sendFollowUpText(
-                        "نتيجة فحص الشاشة الحالية (محتوى مؤقت): " + result.optString("message").take(1000) +
-                        ". اقترح خطوة آمنة واحدة تالية عبر prepare_phone_task. المستخدم وافق مسبقاً على المهمة؛ تابع الخطوات الآمنة فقط، ولا ترسل أو تنشر أو تشتري أو تحذف أو تتصل. أوقف المهمة إذا كانت الشاشة حساسة أو غير واضحة."
-                    )
-                    sendEvent(EVENT_STATUS, "تم فحص الشاشة؛ يجري تحديد الخطوة الآمنة التالية.")
-                    sendEvent(EVENT_PLAN, "")
-                    return@execute
-                }
-                if (!result.optBoolean("ok")) {
-                    val failure = result.optString("message", "تعذر تنفيذ الإجراء.")
-                    sendEvent(EVENT_STATUS, "توقفت الخطة عند الخطوة ${index + 1}: $failure")
-                    session?.sendFollowUpText("تعذر إكمال المهمة. توقفت عند الخطوة ${index + 1}: $failure لا تدّعِ أن المهمة اكتملت.")
-                    continueApprovedTask.set(false)
-                    sendEvent(EVENT_PLAN, "")
-                    return@execute
-                }
-                // Verify that Android exposes a usable foreground screen after each action.
-                // This is an actual post-action observation, not merely a fixed sleep.
-                var verified = false
-                var lastObservation = ""
-                for (attempt in 0..2) {
-                    if (cancelPlan.get()) break
-                    try { Thread.sleep(if (attempt == 0) 250 else 400) }
-                    catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        cancelPlan.set(true)
-                        return@execute
-                    }
-                    val observation = executor.execute("inspect_visible_screen", org.json.JSONObject())
-                    if (observation.optBoolean("ok")) {
-                        verified = true
-                        lastObservation = observation.optString("message").take(1200)
-                        break
-                    }
-                    lastObservation = observation.optString("message")
-                }
-                if (cancelPlan.get()) {
-                    continueApprovedTask.set(false)
-                    sendEvent(EVENT_STATUS, "تم إيقاف المهمة بناءً على طلبك.")
-                    sendEvent(EVENT_PLAN, "")
-                    return@execute
-                }
-                if (!verified) {
-                    val failure = "نفّذت الإجراء، لكن لم أستطع التحقق من الشاشة التالية: " + lastObservation
-                    sendEvent(EVENT_STATUS, failure)
-                    session?.sendFollowUpText(failure + " لا تتابع التخمين، واشرح للمستخدم أن التحقق لم ينجح.")
-                    continueApprovedTask.set(false)
-                    sendEvent(EVENT_PLAN, "")
-                    return@execute
-                }
+            if (taskStepCount.incrementAndGet() > MAX_TASK_STEPS) {
+                continueApprovedTask.set(false)
+                sendEvent(EVENT_STATUS, "أوقفت المهمة بعد بلوغ الحد الآمن للخطوات.")
+                session?.sendFollowUpText("توقفت المهمة بعد بلوغ حد الحماية. أخبر المستخدم بما تم ولا تدّعِ اكتمالها.")
+                sendEvent(EVENT_PLAN, "")
+                return@execute
             }
-            continueApprovedTask.set(false)
-            val summary = if (cancelPlan.get()) "تم إيقاف تنفيذ الخطة." else "اكتملت جميع خطوات المهمة بنجاح."
-            sendEvent(EVENT_STATUS, summary)
-            MunyarAccessibilityService.showTaskIndicator(summary)
-            session?.sendFollowUpText(summary + " أخبر المستخدم بالنتيجة باختصار.")
+            if (cancelPlan.get()) {
+                continueApprovedTask.set(false)
+                sendEvent(EVENT_STATUS, "تم إيقاف تنفيذ الخطة بناءً على طلبك.")
+                sendEvent(EVENT_PLAN, "")
+                return@execute
+            }
+
+            step?.let { planStore.update(it.id, PlanStepState.RUNNING) }
+            MunyarAccessibilityService.showTaskIndicator(action.label)
+            val executor = PhoneActionExecutor(this)
+            val before = executor.execute("inspect_visible_screen", org.json.JSONObject())
+            val beforeText = if (before.optBoolean("ok")) before.optString("message").take(1800)
+                else "تعذر الحصول على وصف سابق للشاشة: " + before.optString("message")
+
+            val result = executor.execute(action.name, action.args)
+            if (!result.optBoolean("ok")) {
+                step?.let { planStore.update(it.id, PlanStepState.FAILED, result.optString("message")) }
+                continueApprovedTask.set(false)
+                val failure = "لم ينجح الإجراء «${action.label}»: ${result.optString("message")}"
+                sendEvent(EVENT_STATUS, failure)
+                session?.sendFollowUpText(failure + " أخبر المستخدم بالحقيقة ولا تدّعِ نجاح الخطوة.")
+                sendEvent(EVENT_PLAN, "")
+                return@execute
+            }
+
+            var after = org.json.JSONObject()
+            for (attempt in 0..3) {
+                if (cancelPlan.get()) break
+                try { Thread.sleep(if (attempt == 0) 350L else 450L) }
+                catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    cancelPlan.set(true)
+                    break
+                }
+                after = executor.execute("inspect_visible_screen", org.json.JSONObject())
+                if (after.optBoolean("ok")) break
+            }
+
+            if (cancelPlan.get()) {
+                continueApprovedTask.set(false)
+                sendEvent(EVENT_STATUS, "تم إيقاف المهمة بناءً على طلبك.")
+                sendEvent(EVENT_PLAN, "")
+                return@execute
+            }
+            if (!after.optBoolean("ok")) {
+                step?.let { planStore.update(it.id, PlanStepState.FAILED, "تعذر التحقق من الشاشة بعد الإجراء.") }
+                continueApprovedTask.set(false)
+                val failure = "أرسل Android الإجراء، لكن تعذّر فحص الشاشة التالية: " + after.optString("message")
+                sendEvent(EVENT_STATUS, failure)
+                session?.sendFollowUpText(failure + " توقف ولا تخمّن ما حدث.")
+                sendEvent(EVENT_PLAN, "")
+                return@execute
+            }
+
+            val afterText = after.optString("message").take(2200)
+            step?.let {
+                planStore.update(it.id, PlanStepState.DONE,
+                    "أُرسل الإجراء وفُحصت الشاشة التالية؛ يجري تقييم النتيجة.")
+            }
+            val completedSteps = taskStepCount.get()
+            val progress = org.json.JSONObject()
+                .put("index", completedSteps)
+                .put("total", MAX_TASK_STEPS)
+                .put("label", action.label)
+                .put("ok", true)
+                .put("message", "تم إرسال الإجراء وفحص الشاشة التالية.")
+            sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
             sendEvent(EVENT_PLAN, "")
+            sendEvent(EVENT_STATUS, "تم تنفيذ خطوة «${action.label}»؛ أتحقق من الشاشة وأحدد الخطوة التالية.")
+
+            val continuation = """
+                المهمة التي طلبها المستخدم: ${activeTaskGoal.take(300)}
+                الخطوة التي أُرسلت إلى Android: ${action.label}
+                نتيجة أداة Android: ${result.optString("message").take(500)}
+                حالة الشاشة قبل الإجراء:
+                $beforeText
+                حالة الشاشة بعد الإجراء:
+                $afterText
+
+                تابع المهمة باستقلالية. قارن الحالتين لتقرر هل نجحت الخطوة فعلاً.
+                إذا لم تتغير الشاشة أو لم يتحقق المطلوب، لا تعتبر الخطوة ناجحة؛ اختر محاولة آمنة مختلفة أو اشرح سبب التعذر.
+                إذا بقيت خطوات، استدعِ prepare_phone_task بخطوة واحدة فقط مبنية على الشاشة الحالية، ولا تعِد تنفيذ الإجراء نفسه بلا سبب.
+                إذا اكتملت المهمة، أخبر المستخدم بالنتيجة ولا تنشئ خطة جديدة.
+                لا تطلب تدخلاً متكرراً للنقر أو الكتابة أو التنقل. لا تنفذ شراءً أو دفعاً أو تحويلاً مالياً أو تأكيداً مالياً دون موافقة صريحة.
+                لا تتجاوز حوارات أذونات Android أو الشاشات المحمية، ولا تكشف كلمات المرور أو رموز التحقق.
+            """.trimIndent()
+            continueApprovedTask.set(false)
+            if (session?.sendFollowUpText(continuation) != true) {
+                sendEvent(EVENT_STATUS, "نُفذت الخطوة وفُحصت الشاشة، لكن تعذر إرسال النتيجة إلى محرك التخطيط.")
+                sendEvent(EVENT_PLAN, "")
+            }
         }
     }
 

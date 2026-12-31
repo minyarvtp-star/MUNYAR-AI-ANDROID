@@ -175,7 +175,7 @@ class VoiceForegroundService : Service() {
         cancelPlan.set(true)
         pendingPlan = emptyList()
         ScreenVisionService.setFrameSink(null)
-        startService(Intent(this, ScreenVisionService::class.java).setAction(ScreenVisionService.ACTION_STOP))
+        stopService(Intent(this, ScreenVisionService::class.java))
         continueApprovedTask.set(false)
         session?.stop()
         session = null

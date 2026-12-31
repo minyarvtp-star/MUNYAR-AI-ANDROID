@@ -307,17 +307,16 @@ class MunyarAccessibilityService : AccessibilityService() {
                 val bounds = android.graphics.Rect()
                 node.getBoundsInScreen(bounds)
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
-                var clickable: AccessibilityNodeInfo? = node
+                var clickable: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
                 var handled = false
                 var depth = 0
                 while (clickable != null && depth++ < 6 && !handled) {
-                    if (clickable.isVisibleToUser && clickable.isEnabled && clickable.isClickable) {
-                        handled = clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    val current = clickable
+                    if (current.isVisibleToUser && current.isEnabled && current.isClickable) {
+                        handled = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     }
-                    if (clickable !== node) clickable.recycle()
-                    clickable = if (handled) null else node.parent?.also { parent ->
-                        // Continue up the hierarchy without retaining stale node references.
-                    }
+                    clickable = if (handled) null else current.parent
+                    current.recycle()
                 }
                 if (handled) {
                     animatePointerToBlocking(bounds.centerX(), bounds.centerY())

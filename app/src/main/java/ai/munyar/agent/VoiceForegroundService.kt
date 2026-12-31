@@ -259,7 +259,8 @@ class VoiceForegroundService : Service() {
         private val AUTO_EXECUTE_ACTIONS = setOf(
             "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
             "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text",
-            "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home"
+            "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
+            "tap_screen", "long_press_screen", "swipe_screen"
         )
     }
 }

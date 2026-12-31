@@ -171,6 +171,54 @@ theme = replace_once(
     "if (b.width() != lastW || b.height() != lastH || calm != lastCalm || dark != lastDark) rebuild(b)",
     "dark canvas invalidation",
 )
+# Harmonize every remaining illustration tint with the MUNYAR amber / ivory identity.
+for old, new in {
+    "0xFFBDE6FF.toInt()": "0xFFFFE2C2.toInt()",
+    "0xFF78C4FC.toInt()": "0xFFFFB45C.toInt()",
+    "0xFFFFEDBD.toInt()": "0xFFFFE0B5.toInt()",
+    "0xFFFCBC78.toInt()": "0xFFF28C28.toInt()",
+    "0xFFFFDBCF.toInt()": "0xFFFFD9B8.toInt()",
+    "0xFFFA9F8E.toInt()": "0xFFE58A4A.toInt()",
+    "0xFFCCF5FF.toInt()": "0xFFFFEAD6.toInt()",
+    "0xFF8CDDFB.toInt()": "0xFFFFC078.toInt()",
+    "0xFFC2F7ED.toInt()": "0xFFFFE0B5.toInt()",
+    "0xFF7FE0D4.toInt()": "0xFFE58A4A.toInt()",
+    "0xFFECF6FF.toInt()": "0xFFFFE9D2.toInt()",
+    "0xFFB6D9F8.toInt()": "0xFFFFC078.toInt()",
+    "0xFF8CBCEB.toInt()": "0xFFC96A10.toInt()",
+    "0xFFF3F9FF.toInt()": "0xFFFFF7EF.toInt()",
+    "0xFF62D8FF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF4CEBD6.toInt()": "0xFFFFC078.toInt()",
+    "0xFF6BE8FF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF73DBFF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF4DBBFF": "0xFFF28C28",
+    "0x1E0C1E38": "0x1F17120D",
+    "0x360C1E38": "0x3617120D",
+    "0x520C1E38": "0x5217120D",
+}.items():
+    theme = theme.replace(old, new)
+
+# Make cards and fields feel like restrained frosted glass rather than opaque flat blocks.
+theme = replace_once(
+    theme,
+    "fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE): GradientDrawable =",
+    "fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =",
+    "glass field drawable signature",
+)
+theme = replace_once(
+    theme,
+    "        setColor(DivePalette.FIELD_FILL)\n        cornerRadius = radiusDp * d",
+    "        setColor(fillColor)\n        cornerRadius = radiusDp * d",
+    "glass field drawable fill",
+)
+theme = replace_once(
+    theme,
+    "        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)\n    }\n\nfun diveFieldDrawable",
+    "        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)\n        setDither(true)\n    }\n\nfun diveFieldDrawable",
+    "glass card edge rendering",
+)
+THEME.write_text(theme, encoding="utf-8")
+
 THEME.write_text(theme, encoding="utf-8")
 
 # Activity surfaces and text now adapt to Android's current system light/dark setting.
@@ -210,6 +258,38 @@ new_palette = """    // MUNYAR orange / black / white palette; follows the Andro
     private val accentRed get() = 0xFFE45B50.toInt()
     private val dialogTheme get() = if (isDarkTheme) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
 main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette")
+# Use the adaptive translucent glass surfaces for the actual cards and editable fields.
+main = replace_once(
+    main,
+    "background = diveCardDrawable(d, 24f)\n        applySkyElevation(4f)",
+    "background = diveCardDrawable(d, 24f, strokeSubtle, bgCard)\n        applySkyElevation(5f, if (isDarkTheme) 0x554A2B14 else 0x332A1A0C)",
+    "adaptive frosted glass cards",
+)
+main = replace_once(
+    main,
+    "background = diveFieldDrawable(d, 14f)",
+    "background = diveFieldDrawable(d, 14f, strokeSubtle, bgField)",
+    "adaptive glass input fields",
+)
+# Orange primary controls use deep ink labels for accessible contrast.
+main = main.replace(
+    'text = btnLabel; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)',
+    'text = btnLabel; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFF17120D.toInt())',
+)
+main = main.replace(
+    'text = label; isAllCaps = false; textSize = if (large) 16.5f else 15f; setTextColor(Color.WHITE)',
+    'text = label; isAllCaps = false; textSize = if (large) 16.5f else 15f; setTextColor(if (color == accentBlue || color == accentGreen) 0xFF17120D.toInt() else Color.WHITE)',
+)
+# Replace residual legacy blue/navy decorative literals in this UI file only.
+for old, new in {
+    "0x100C1E38": "0x1F17120D",
+    "0x180C1E38": "0x1F17120D",
+    "0x330C1E38": "0x3317120D",
+    "0x45218DFA": "0x45C96A10",
+    "0x45D93F41": "0x45B84B3F",
+}.items():
+    main = main.replace(old, new)
+
 main = replace_once(
     main,
     "skyDrawable = DiveSkyDrawable(calm = showingSettings)",
@@ -231,6 +311,18 @@ styles = styles.replace("<item name=\"android:windowLightNavigationBar\">true</i
 STYLES.write_text(styles, encoding="utf-8")
 
 NIGHT_STYLES.parent.mkdir(parents=True, exist_ok=True)
+
+# Re-skin the adaptive launcher background while retaining the upstream foreground mark.
+LAUNCHER_BG = APP / "res" / "drawable" / "ic_launcher_background_sky.xml"
+launcher = LAUNCHER_BG.read_text(encoding="utf-8")
+launcher = replace_once(
+    launcher,
+    '<gradient\\n        android:angle="270"\\n        android:startColor="#218DFA"\\n        android:centerColor="#45B0F8"\\n        android:endColor="#C5EAFC"',
+    '<gradient\\n        android:angle="270"\\n        android:startColor="#17120D"\\n        android:centerColor="#3A2517"\\n        android:endColor="#F28C28"',
+    "MUNYAR launcher background",
+)
+LAUNCHER_BG.write_text(launcher, encoding="utf-8")
+
 NIGHT_STYLES.write_text("""<resources>
     <style name=\"Theme.PhoneDive\" parent=\"Theme.Material3.DayNight.NoActionBar\">
         <item name=\"colorPrimary\">#FFA13A</item>
@@ -268,6 +360,9 @@ checks = {
     "MUNYAR live identity": "Your name is MUNYAR (منيار)" in LIVE_ADAPTER.read_text(encoding="utf-8"),
     "MUNYAR Skydive identity": "You are MUNYAR (منيار)" in SKYDIVE_PROTOCOL.read_text(encoding="utf-8"),
     "orange palette": "const val SKY_BLUE = 0xFFF28C28.toInt()" in THEME.read_text(encoding="utf-8"),
+    "glass card surfaces": "setDither(true)" in THEME.read_text(encoding="utf-8"),
+    "glass field surfaces": "fillColor: Int = DivePalette.FIELD_FILL" in THEME.read_text(encoding="utf-8"),
+    "MUNYAR launcher background": 'android:startColor="#17120D"' in LAUNCHER_BG.read_text(encoding="utf-8"),
     "dark canvas": "private val dark: Boolean = false" in THEME.read_text(encoding="utf-8"),
     "adaptive activity palette": "private val isDarkTheme" in MAIN.read_text(encoding="utf-8"),
     "DayNight resource": NIGHT_STYLES.is_file(),

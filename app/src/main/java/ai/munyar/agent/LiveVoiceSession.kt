@@ -45,6 +45,16 @@ class LiveVoiceSession(
     private val main = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
     private val routeController = AudioRouteController(context) { route ->
+        if (route.contains("Bluetooth", ignoreCase = true)) {
+            bluetoothEnabled = true
+            speakerEnabled = false
+        } else if (route.contains("مكبر الهاتف")) {
+            bluetoothEnabled = false
+            speakerEnabled = true
+        } else if (route.contains("سماعة الأذن")) {
+            bluetoothEnabled = false
+            speakerEnabled = false
+        }
         postStatus(route)
         main.post { if (running.get()) onRouteChanged(route) }
     }
@@ -499,7 +509,10 @@ class LiveVoiceSession(
             routeController.refresh()
             // Preserve a Bluetooth selection made while Gemini was still completing setup.
             when {
-                bluetoothEnabled -> routeController.selectBluetooth()
+                bluetoothEnabled || routeController.isBluetoothRoutePending() -> {
+                    bluetoothEnabled = true
+                    speakerEnabled = false
+                }
                 speakerEnabled -> routeController.selectSpeaker()
                 else -> routeController.selectEarpiece()
             }
@@ -579,7 +592,7 @@ class LiveVoiceSession(
             for (i in 0 until count) {
                 // Keep the realtime transport cadence alive while muted, but never forward
                 // captured microphone samples until the user explicitly unmutes.
-                val sample = if (microphoneMuted) 0 else samples[i]
+                val sample: Short = if (microphoneMuted) 0.toShort() else samples[i]
                 bytes.putShort(sample)
                 val normalized = sample.toDouble() / 32768.0
                 energy += normalized * normalized

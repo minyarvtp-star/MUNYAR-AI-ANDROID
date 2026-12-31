@@ -152,6 +152,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
         val px = x * w
         val py = y * h
+        if (isSensitiveTargetAt(px.toInt(), py.toInt())) return false
         val latch = java.util.concurrent.CountDownLatch(1)
         val completed = java.util.concurrent.atomic.AtomicBoolean(false)
         indicatorHandler.post {
@@ -188,6 +189,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
         val sx = startX.coerceIn(0f, 1f) * w; val sy = startY.coerceIn(0f, 1f) * h
         val ex = endX.coerceIn(0f, 1f) * w; val ey = endY.coerceIn(0f, 1f) * h
+        if (isSensitiveTargetAt(sx.toInt(), sy.toInt()) || isSensitiveTargetAt(ex.toInt(), ey.toInt())) return false
         val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
         val latch = java.util.concurrent.CountDownLatch(1)
         val completed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -229,7 +231,8 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun isCurrentScreenSafe(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            isAllowedRoot(root) && !containsPurchaseOrPaymentAction(root, 0)
+            // Payment labels elsewhere on a screen must not disable unrelated controls.
+            isAllowedRoot(root)
         } finally { root.recycle() }
     }
 
@@ -237,7 +240,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "لا توجد شاشة تطبيق قابلة للفحص حالياً."
         return try {
             val pkg = root.packageName?.toString().orEmpty()
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return "هذه الشاشة محمية؛ تم حظر فحصها."
+            if (!isAllowedRoot(root)) return "هذه الشاشة محمية؛ تم حظر فحصها."
             val out = ArrayList<String>(60)
             collect(root, out, 0)
             buildString {
@@ -252,13 +255,13 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (target.length < 2 || isRiskyActionLabel(target)) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
             try {
                 val candidates = matches.filter { candidate ->
                     val candidateLabel = listOfNotNull(candidate.text?.toString(), candidate.contentDescription?.toString()).joinToString(" ")
                     if (!candidate.isVisibleToUser || !candidate.isEnabled || candidate.isPassword ||
-                        isRiskyActionLabel(candidateLabel)) false
+                        isRiskyActionLabel(candidateLabel) || hasRiskyClickableAncestor(candidate)) false
                     else if (candidate.isClickable) true
                     else {
                         val parent = candidate.parent ?: return@filter false
@@ -307,13 +310,14 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         return try {
             val packageName = root.packageName?.toString().orEmpty()
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val matches = runCatching { root.findAccessibilityNodeInfosByViewId(target) }.getOrNull().orEmpty()
             try {
                 val candidates = matches.filter { node ->
                     val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ")
                     node.isVisibleToUser && node.isEnabled && !node.isPassword &&
-                        !isRiskyActionLabel(label) && !isRiskyActionLabel(node.viewIdResourceName.orEmpty())
+                        !isRiskyActionLabel(label) && !isRiskyActionLabel(node.viewIdResourceName.orEmpty()) &&
+                        !hasRiskyClickableAncestor(node)
                 }
                 if (candidates.size != 1) return false
                 val node = candidates.single()
@@ -349,7 +353,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         if (value.isBlank()) return false
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
+            if (!isAllowedRoot(root)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
@@ -454,11 +458,58 @@ class MunyarAccessibilityService : AccessibilityService() {
 
     private fun isRiskyActionLabel(label: String): Boolean = isPurchasePaymentMarker(label)
 
+    /** Protect only the actual coordinate target, not every control on a screen containing payment text. */
+    private fun isSensitiveTargetAt(x: Int, y: Int): Boolean {
+        val root = rootInActiveWindow ?: return true
+        return try {
+            if (!isAllowedRoot(root)) return true
+            fun visit(node: AccessibilityNodeInfo, depth: Int): Boolean {
+                if (depth > 18 || !node.isVisibleToUser) return false
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                if (bounds.contains(x, y)) {
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+                        node.hintText?.toString(), node.viewIdResourceName).joinToString(" ")
+                    if (node.isPassword || isRiskyActionLabel(label)) return true
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    val found = try { visit(child, depth + 1) } finally { child.recycle() }
+                    if (found) return true
+                }
+                return false
+            }
+            visit(root, 0)
+        } finally { root.recycle() }
+    }
+
+    /** Prevent clicking a harmless-looking child inside a payment/transfer button. */
+    private fun hasRiskyClickableAncestor(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+        var depth = 0
+        try {
+            while (current != null && depth++ < 7) {
+                val item = current
+                val label = listOfNotNull(item.text?.toString(), item.contentDescription?.toString(),
+                    item.hintText?.toString(), item.viewIdResourceName).joinToString(" ")
+                val risky = item.isClickable && isRiskyActionLabel(label)
+                val parent = item.parent
+                item.recycle()
+                if (risky) {
+                    parent?.recycle()
+                    return true
+                }
+                current = parent
+            }
+            return false
+        } finally { current?.recycle() }
+    }
+
     /** Builds and persists the current screen's element map, with normalized geometry. */
     fun captureScreenMap(): String {
         val root = rootInActiveWindow ?: return ScreenMapStore.read(this)
         return try {
-            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) {
+            if (!isAllowedRoot(root)) {
                 ScreenMapStore.clear(this)
                 return ""
             }
@@ -474,6 +525,8 @@ class MunyarAccessibilityService : AccessibilityService() {
     private fun collectMap(node: AccessibilityNodeInfo, out: org.json.JSONArray, depth: Int,
                            screenWidth: Int, screenHeight: Int) {
         if (depth > 18 || out.length() >= 260 || !node.isVisibleToUser) return
+        if (isRiskyActionLabel(listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+                node.hintText?.toString(), node.viewIdResourceName).joinToString(" "))) return
         val bounds = android.graphics.Rect()
         node.getBoundsInScreen(bounds)
         if (!bounds.isEmpty && bounds.width() > 0 && bounds.height() > 0) {
@@ -510,6 +563,8 @@ class MunyarAccessibilityService : AccessibilityService() {
 
     private fun collect(node: AccessibilityNodeInfo, out: MutableList<String>, depth: Int) {
         if (depth > 14 || out.size >= 60 || !node.isVisibleToUser) return
+        if (isRiskyActionLabel(listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+                node.hintText?.toString(), node.viewIdResourceName).joinToString(" "))) return
         if (!node.isPassword) {
             val label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim()
             val resourceId = node.viewIdResourceName?.takeLast(120).orEmpty()

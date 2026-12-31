@@ -246,7 +246,9 @@ class MunyarAccessibilityService : AccessibilityService() {
             val matches = root.findAccessibilityNodeInfosByText(target).orEmpty()
             try {
                 val candidates = matches.filter { candidate ->
-                    if (!candidate.isVisibleToUser || !candidate.isEnabled || candidate.isPassword) false
+                    val candidateLabel = listOfNotNull(candidate.text?.toString(), candidate.contentDescription?.toString()).joinToString(" ")
+                    if (!candidate.isVisibleToUser || !candidate.isEnabled || candidate.isPassword ||
+                        isRiskyActionLabel(candidateLabel)) false
                     else if (candidate.isClickable) true
                     else {
                         val parent = candidate.parent ?: return@filter false
@@ -260,6 +262,8 @@ class MunyarAccessibilityService : AccessibilityService() {
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
                 // Prefer semantic Android click actions. If a custom icon exposes no working
                 // click action, fall back to a real coordinate gesture at its visible bounds.
+                // Move the visible pointer to the resolved target before dispatching the click.
+                animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                 val clicked = if (node.isClickable) {
                     node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } else {
@@ -277,7 +281,6 @@ class MunyarAccessibilityService : AccessibilityService() {
                     handled
                 }
                 if (clicked) {
-                    animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                     true
                 } else {
                     val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
@@ -307,6 +310,8 @@ class MunyarAccessibilityService : AccessibilityService() {
                 val bounds = android.graphics.Rect()
                 node.getBoundsInScreen(bounds)
                 if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+                // Move the visible pointer to the resolved target before dispatching the click.
+                animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                 var clickable: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
                 var handled = false
                 var depth = 0
@@ -319,7 +324,6 @@ class MunyarAccessibilityService : AccessibilityService() {
                     current.recycle()
                 }
                 if (handled) {
-                    animatePointerToBlocking(bounds.centerX(), bounds.centerY())
                     true
                 } else {
                     val width = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
@@ -344,6 +348,53 @@ class MunyarAccessibilityService : AccessibilityService() {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
                 }
                 focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally { focused.recycle() }
+        } finally { root.recycle() }
+    }
+
+    /** Clears only a currently focused, non-sensitive editable field. */
+    fun clearFocusedText(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "") }
+                focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally { focused.recycle() }
+        } finally { root.recycle() }
+    }
+
+    /** Selects all text in a safe focused field without returning its value. */
+    fun selectAllFocusedText(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
+                val length = focused.text?.length ?: return false
+                if (length <= 0) return false
+                val args = Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length)
+                }
+                focused.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+            } finally { focused.recycle() }
+        } finally { root.recycle() }
+    }
+
+    /** Requests the editor's Search/Done/Next/Go/Send action where Android supports it. */
+    fun performImeAction(action: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 30 || action.lowercase() !in setOf("enter", "search", "done", "next", "go", "send")) return false
+        val root = rootInActiveWindow ?: return false
+        return try {
+            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
+                focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
             } finally { focused.recycle() }
         } finally { root.recycle() }
     }
@@ -465,6 +516,9 @@ class MunyarAccessibilityService : AccessibilityService() {
         fun click(text: String): Boolean = serviceRef.get()?.clickVisibleText(text) == true
         fun clickViewId(id: String): Boolean = serviceRef.get()?.clickViewId(id) == true
         fun type(text: String): Boolean = serviceRef.get()?.setFocusedText(text) == true
+        fun clearFocusedText(): Boolean = serviceRef.get()?.clearFocusedText() == true
+        fun selectAllFocusedText(): Boolean = serviceRef.get()?.selectAllFocusedText() == true
+        fun performImeAction(action: String): Boolean = serviceRef.get()?.performImeAction(action) == true
         fun scroll(forward: Boolean): Boolean = serviceRef.get()?.scroll(forward) == true
         fun goHome(): Boolean = serviceRef.get()?.goHome() == true
         fun pressBack(): Boolean = serviceRef.get()?.pressBack() == true

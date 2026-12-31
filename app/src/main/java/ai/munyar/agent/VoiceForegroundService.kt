@@ -22,6 +22,7 @@ class VoiceForegroundService : Service() {
     private val continueApprovedTask = AtomicBoolean(false)
     private val taskStepCount = AtomicInteger(0)
     @Volatile private var activeTaskGoal = ""
+    @Volatile private var lastTaskActionAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,10 +76,10 @@ class VoiceForegroundService : Service() {
             onMicMuteChanged = { sendEvent(EVENT_MIC_MUTE, it.toString()) },
             interruptionMode = mode,
             onTaskPlan = { goal, actions ->
-                if (goal.isNotBlank() && goal != activeTaskGoal) {
+                if (goal.isNotBlank()) {
+                    val now = System.currentTimeMillis()
+                    if (activeTaskGoal.isBlank() || now - lastTaskActionAt > 90_000L) taskStepCount.set(0)
                     activeTaskGoal = goal
-                    taskStepCount.set(0)
-                    continueApprovedTask.set(false)
                 }
                 pendingPlan = actions
                 planStore.create(goal, actions.map { PlanStep(title = it.label, actionName = it.name) })
@@ -191,6 +192,7 @@ class VoiceForegroundService : Service() {
                 planStore.update(it.id, PlanStepState.DONE,
                     "أُرسل الإجراء وفُحصت الشاشة التالية؛ يجري تقييم النتيجة.")
             }
+            lastTaskActionAt = System.currentTimeMillis()
             val completedSteps = taskStepCount.get()
             val progress = org.json.JSONObject()
                 .put("index", completedSteps)

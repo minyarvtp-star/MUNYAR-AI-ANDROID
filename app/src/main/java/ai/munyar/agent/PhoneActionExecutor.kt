@@ -61,27 +61,51 @@ class PhoneActionExecutor(context: Context) {
         result(false, "notification_settings_unavailable", "تعذر فتح إعدادات الوصول إلى الإشعارات.")
     }
 
+    private fun normalizeAppLabel(value: String): String = value.trim().lowercase()
+        .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+        .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+        .replace("ى", "ي").replace("ة", "ه")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
     private fun openApp(rawName: String): JSONObject {
-        val appName = rawName.trim().lowercase()
-        if (appName.length !in 2..80) return result(false, "invalid_app_name", "لم أفهم اسم التطبيق المطلوب.")
+        val requested = normalizeAppLabel(rawName)
+        if (requested.length !in 2..80) return result(false, "invalid_app_name", "لم أفهم اسم التطبيق المطلوب.")
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val activities = try { appContext.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DEFAULT_ONLY) }
             catch (_: Exception) { emptyList() }
-        val match = activities.firstOrNull { it.loadLabel(appContext.packageManager).toString().trim().lowercase() == appName }
-            ?: activities.firstOrNull {
-                val label = it.loadLabel(appContext.packageManager).toString().trim().lowercase()
-                label.length >= 3 && (label.contains(appName) || appName.contains(label))
+        val candidates = activities.mapNotNull { info ->
+            val label = normalizeAppLabel(info.loadLabel(appContext.packageManager).toString())
+            val packageName = normalizeAppLabel(info.activityInfo.packageName.substringAfterLast('.'))
+            val score = when {
+                label == requested -> 100
+                label.startsWith(requested) || requested.startsWith(label) -> 85
+                label.contains(requested) || requested.contains(label) -> 70
+                packageName == requested -> 95
+                packageName.contains(requested) -> 65
+                else -> {
+                    val wanted = requested.split(" ").filter { it.length > 1 }.toSet()
+                    val actual = "$label $packageName".split(" ").toSet()
+                    val overlap = wanted.intersect(actual).size
+                    if (wanted.isNotEmpty() && overlap > 0) 35 + overlap * 10 else 0
+                }
             }
-        if (match == null) return result(false, "app_not_found", "لم أجد تطبيقاً مثبتاً يطابق الاسم المطلوب.")
+            if (score > 0) Triple(info, label, score) else null
+        }.sortedByDescending { it.third }
+        val match = candidates.firstOrNull()
+            ?: return result(false, "app_not_found", "لم أجد تطبيقاً مثبتاً يطابق «$rawName». جرّب الاسم الظاهر تحت أيقونة التطبيق.")
+        if (candidates.size > 1 && candidates[0].third == candidates[1].third &&
+            candidates[0].first.activityInfo.packageName != candidates[1].first.activityInfo.packageName) {
+            return result(false, "app_name_ambiguous", "وجدت أكثر من تطبيق باسم متقارب. اذكر الاسم الكامل للتطبيق.")
+        }
+        val info = match.first
         val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            .setClassName(match.activityInfo.packageName, match.activityInfo.name)
+            .setClassName(info.activityInfo.packageName, info.activityInfo.name)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             appContext.startActivity(launch)
-            result(true, "launched", "تم فتح ${match.loadLabel(appContext.packageManager)}.")
+            result(true, "launched", "أرسلت أمر فتح التطبيق إلى Android.")
         } catch (_: Exception) { result(false, "launch_failed", "تعذر فتح التطبيق على هذا الهاتف.") }
     }
-
     private fun searchWeb(rawQuery: String): JSONObject {
         val query = rawQuery.trim()
         if (query.length !in 2..240) return result(false, "invalid_query", "عبارة البحث فارغة أو طويلة.")

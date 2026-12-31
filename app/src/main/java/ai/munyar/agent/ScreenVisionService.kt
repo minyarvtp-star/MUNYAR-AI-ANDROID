@@ -24,7 +24,6 @@ import androidx.core.app.NotificationCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.google.mlkit.vision.text.arabic.ArabicTextRecognizerOptions
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -41,7 +40,6 @@ class ScreenVisionService : Service() {
     private var worker: HandlerThread? = null
     private var workerHandler: Handler? = null
     private val latinRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
-    private val arabicRecognizer by lazy { TextRecognition.getClient(ArabicTextRecognizerOptions.Builder().build()) }
     private val lastFrameAt = AtomicLong(0L)
     private val frameProcessing = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -161,21 +159,10 @@ class ScreenVisionService : Service() {
         if (!frameProcessing.compareAndSet(false, true)) { frame.recycle(); return }
         try {
             val input = InputImage.fromBitmap(frame, 0)
-            val latinTask = latinRecognizer.process(input)
-            val arabicTask = arabicRecognizer.process(input)
-            com.google.android.gms.tasks.Tasks.whenAllComplete(latinTask, arabicTask)
-                .addOnCompleteListener {
+            latinRecognizer.process(input)
+                .addOnSuccessListener { result ->
                     try {
-                        val results = listOfNotNull(
-                            runCatching { if (latinTask.isSuccessful) latinTask.result else null }.getOrNull(),
-                            runCatching { if (arabicTask.isSuccessful) arabicTask.result else null }.getOrNull()
-                        )
-                        if (results.isEmpty()) {
-                            sendStatus("مشاركة الشاشة تعمل؛ تعذرت قراءة النص في هذه اللقطة.")
-                            return@addOnCompleteListener
-                        }
-                        val allLines = results.flatMap { it.textBlocks.flatMap { block -> block.lines } }
-                            .distinctBy { it.text.trim().lowercase() + ":" + (it.boundingBox?.centerY() ?: -1) }
+                        val allLines = result.textBlocks.flatMap { block -> block.lines }
                         val text = allLines.map { it.text.trim() }.filter { it.length >= 2 }
                             .distinct().take(MAX_LINES).joinToString("\n").take(MAX_CHARS)
                         val purchaseFlow = containsPurchasePaymentMarker(text)
@@ -204,7 +191,7 @@ class ScreenVisionService : Service() {
                             ScreenMapStore.updateVisual(this, visual)
                             latestSummary.set(if (secretScreen) "" else text)
                             if (!secretScreen && MunyarAccessibilityService.isCurrentScreenSafe()) streamFrame(frame)
-                            sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة بالعربية والإنجليزية.")
+                            sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة؛ OCR للنص اللاتيني وقراءة عناصر Android المتاحة.")
                         }
                     } catch (_: Exception) {
                         sendStatus("تعذرت معالجة نص الشاشة في هذه اللقطة.")
@@ -298,7 +285,6 @@ class ScreenVisionService : Service() {
     override fun onDestroy() {
         stopCapture()
         runCatching { latinRecognizer.close() }
-        runCatching { arabicRecognizer.close() }
         super.onDestroy()
     }
 

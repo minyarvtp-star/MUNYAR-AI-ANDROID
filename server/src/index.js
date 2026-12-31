@@ -318,7 +318,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
                           phone_number: { type: "STRING" },
                           place: { type: "STRING" },
                           text: { type: "STRING" },
-                          action: { type: "STRING", enum: ["enter", "search", "done", "next", "go", "send"] },
+                          ime_action: { type: "STRING", enum: ["enter", "search", "done", "next", "go", "send"] },
                           view_id: { type: "STRING" },
                           forward: { type: "BOOLEAN" },
                           x: { type: "NUMBER" },

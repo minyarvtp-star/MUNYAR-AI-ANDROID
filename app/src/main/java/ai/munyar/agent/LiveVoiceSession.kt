@@ -257,7 +257,7 @@ class LiveVoiceSession(
                                 "clear_focused_field" -> "مسح محتوى الحقل المحدد"
                                 "select_all_focused_text" -> "تحديد النص داخل الحقل"
                                 "press_ime_action" -> {
-                                    actionArgs.put("action", step.optString("action", "enter"))
+                                    actionArgs.put("action", step.optString("ime_action", "enter"))
                                     "تنفيذ أمر لوحة المفاتيح"
                                 }
                                 "scroll_visible_screen" -> {

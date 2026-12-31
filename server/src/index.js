@@ -336,7 +336,7 @@ function attachLiveVoice(server, allowRequest, upstreamFactory) {
               },
               {
                 name: "open_phone_app",
-                description: "Open a common installed app on the user's Android phone when explicitly requested. Supported apps: Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, and Maps.",
+                description: "Open any installed Android app that the user explicitly names. Resolve it from launcher-visible installed applications; do not limit to a fixed app list.",
                 parameters: {
                   type: "OBJECT",
                   properties: { app_name: { type: "STRING", description: "The app name in Arabic or English." } },

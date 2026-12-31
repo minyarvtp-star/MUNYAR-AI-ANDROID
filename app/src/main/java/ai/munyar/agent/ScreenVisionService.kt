@@ -195,6 +195,8 @@ class ScreenVisionService : Service() {
                             }
                             ScreenMapStore.updateVisual(this, visual)
                             latestSummary.set(text)
+                            // Set-of-Marks IDs match the current accessibility map and are visual hints only.
+                            ScreenMapStore.annotateBitmap(this, frame)
                             streamFrame(frame)
                             sendStatus(if (text.isBlank()) "تم تحديث خريطة الشاشة." else "تم تحديث خريطة الشاشة؛ OCR للنص اللاتيني وقراءة عناصر Android المتاحة.")
                         }

@@ -105,3 +105,10 @@ MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved na
 - Launcher results are collapsed by package and equal-confidence collisions are rejected instead of guessing.
 - Added an in-app About attribution (Omar Altamimi, https://omartamimi.com, and https://github.com/tamtom/phonedive) plus GPLv3/NOTICE files for the adapted upstream component.
 - This increment improves app discovery and launch matching; it does not claim full PhoneDive parity or universal control of every app.
+
+
+## MUNYAR BRAIN 0.27.0 — bounded in-app text search
+- Added `scroll_until_text`: searches the current Android accessibility tree, scrolls a visible container forward up to eight times, and re-checks after every scroll.
+- The action only locates text; it never taps or submits anything. The next planner turn inspects the updated screen and chooses a separate action.
+- Exact unique matches are preferred; ambiguous results are rejected instead of guessing.
+- Existing payment/transaction target checks and password/OTP protections remain in force.

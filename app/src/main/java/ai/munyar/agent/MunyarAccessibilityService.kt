@@ -308,7 +308,7 @@ class MunyarAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         return try {
             val packageName = root.packageName?.toString().orEmpty()
-            if (!isAllowedRoot(root) || isFinancialPackage(packageName) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val matches = runCatching { root.findAccessibilityNodeInfosByViewId(target) }.getOrNull().orEmpty()
             try {
                 val candidates = matches.filter { node ->
@@ -367,10 +367,10 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun clearFocusedText(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            if (!isAllowedRoot(root) || isFinancialPackage(root.packageName?.toString().orEmpty()) || containsSensitiveContent(root, 0)) return false
+            if (!isAllowedRoot(root) || containsPurchaseOrPaymentAction(root, 0)) return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
-                if (!focused.isVisibleToUser || !focused.isEditable || focused.isPassword || !hasSafeFieldMetadata(focused)) return false
+                if (!focused.isVisibleToUser || !focused.isEditable || !hasSafeFieldMetadata(focused)) return false
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "") }
                 focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             } finally { focused.recycle() }

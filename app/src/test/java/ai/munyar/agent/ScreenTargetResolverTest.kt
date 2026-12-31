@@ -23,6 +23,20 @@ class ScreenTargetResolverTest {
         assertNull(selected)
     }
 
+    @Test fun resolvesArabicVisibleTextWithoutDiacritics() {
+        val selected = ScreenTargetResolver.uniqueMatch(
+            listOf("الإعدادات", "المساعدة"), "الاعدادات"
+        ) { it }
+        assertEquals("الإعدادات", selected)
+    }
+
+    @Test fun rejectsRepeatedVisibleLabels() {
+        val selected = ScreenTargetResolver.uniqueMatch(
+            listOf("بحث", "بحث", "بحث متقدم"), "بحث"
+        ) { it }
+        assertNull(selected)
+    }
+
     @Test fun rejectsEmptyAndVeryShortQueries() {
         assertNull(ScreenTargetResolver.uniqueMatch(listOf("OK"), " ", { it }))
         assertNull(ScreenTargetResolver.uniqueMatch(listOf("OK"), "x", { it }))

@@ -5,10 +5,22 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.WindowManager
+import android.view.Gravity
+import android.graphics.PixelFormat
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.widget.TextView
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.atomic.AtomicReference
 
 /** Explicitly opt-in UI bridge. Screen content is read on demand and never persisted or logged. */
 class MunyarAccessibilityService : AccessibilityService() {
+    private var indicator: TextView? = null
+    private val indicatorHandler = Handler(Looper.getMainLooper())
+    private var indicatorHide: Runnable? = null
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceRef.set(this)
@@ -19,7 +31,46 @@ class MunyarAccessibilityService : AccessibilityService() {
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
-    override fun onDestroy() { serviceRef.compareAndSet(this, null); super.onDestroy() }
+    override fun onDestroy() { hideTaskIndicator(); serviceRef.compareAndSet(this, null); super.onDestroy() }
+
+    private fun renderTaskIndicator(message: String) {
+        val safe = message.trim().take(90)
+        if (safe.isBlank()) { hideTaskIndicator(); return }
+        val label = indicator ?: TextView(this).also { view ->
+            view.setTextColor(Color.WHITE)
+            view.textSize = 12f
+            view.typeface = Typeface.DEFAULT_BOLD
+            view.setPadding(18, 13, 18, 13)
+            view.background = GradientDrawable().apply {
+                setColor(Color.rgb(14, 34, 57))
+                cornerRadius = 34f
+                setStroke(2, Color.rgb(93, 228, 208))
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START; x = 16; y = 150 }
+            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).addView(view, params) }
+                .onFailure { return }
+            indicator = view
+            view
+        }
+        label.text = "➤  MUNYAR يعمل الآن\\n$safe"
+        indicatorHide?.let(indicatorHandler::removeCallbacks)
+        val hide = Runnable { hideTaskIndicator() }
+        indicatorHide = hide
+        indicatorHandler.postDelayed(hide, 2600)
+    }
+
+    private fun hideTaskIndicator() {
+        indicatorHide?.let(indicatorHandler::removeCallbacks)
+        indicatorHide = null
+        indicator?.let { view -> runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) } }
+        indicator = null
+    }
 
     fun isCurrentScreenSafe(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -184,6 +235,8 @@ class MunyarAccessibilityService : AccessibilityService() {
         private val BLOCKED_PACKAGES = setOf("com.android.systemui", "com.android.settings",
             "com.android.permissioncontroller", "com.google.android.permissioncontroller",
             "com.android.packageinstaller", "com.google.android.packageinstaller", "com.google.android.gms")
+        fun showTaskIndicator(message: String) { serviceRef.get()?.renderTaskIndicator(message) }
+        fun hideTaskIndicator() { serviceRef.get()?.hideTaskIndicator() }
         fun isEnabled(): Boolean = serviceRef.get() != null
         fun isCurrentScreenSafe(): Boolean = serviceRef.get()?.isCurrentScreenSafe() == true
         fun inspect(): String? = serviceRef.get()?.visibleSummary()

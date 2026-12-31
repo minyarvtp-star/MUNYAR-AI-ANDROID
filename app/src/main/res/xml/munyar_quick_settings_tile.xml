@@ -2,5 +2,4 @@
 <tile-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:icon="@drawable/ic_notification"
     android:label="MUNYAR"
-    android:description="تشغيل المساعد الصوتي MUNYAR"
-    android:tileCategory="accessibility" />
+    android:description="@string/munyar_tile_description" />

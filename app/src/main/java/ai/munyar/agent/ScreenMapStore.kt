@@ -14,7 +14,6 @@ object ScreenMapStore {
     private const val PREFS = "munyar_screen_map_v1"
     private const val KEY_MAP = "latest_map"
     private const val PROFILE_PREFIX = "screen_profile_"
-    private const val PROFILE_PREFIX = "screen_profile_"
     private const val MAX_ELEMENTS = 260
 
     @Synchronized
@@ -73,13 +72,6 @@ object ScreenMapStore {
         val age = System.currentTimeMillis() - map.optLong("updated_at", 0L)
         if (age !in 0..300_000L) return ""
         return map.toString().take(28_000)
-    }
-
-    /** Previously learned geometry for the same app/activity and display size. Never execute it without live revalidation. */
-    fun readProfile(context: Context, packageName: String, screenClass: String, width: Int, height: Int): String {
-        val id = (packageName + "|" + screenClass + "|" + width + "x" + height).hashCode().toUInt().toString(16)
-        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(PROFILE_PREFIX + id, "") ?: ""
     }
 
     /** Previously learned geometry for the same app/activity and display size. Never execute it without live revalidation. */

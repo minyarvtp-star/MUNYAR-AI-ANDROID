@@ -360,8 +360,8 @@ class MunyarAccessibilityService : AccessibilityService() {
             .firstOrNull { it.optInt("som_id", -1) == markerId } ?: return false
         val label = target.optString("label").trim()
         val viewId = target.optString("view_id").trim()
-        if (label.isNotBlank() && !label.startsWith("[حقل")) return clickVisibleText(label)
-        if (viewId.isNotBlank()) return clickViewId(viewId)
+        if (label.isNotBlank() && !label.startsWith("[حقل") && clickVisibleText(label)) return true
+        if (viewId.isNotBlank() && clickViewId(viewId)) return true
         val x = target.optDouble("x", -1.0) + target.optDouble("width", 0.0) / 2.0
         val y = target.optDouble("y", -1.0) + target.optDouble("height", 0.0) / 2.0
         return tapAt(x.toFloat(), y.toFloat())

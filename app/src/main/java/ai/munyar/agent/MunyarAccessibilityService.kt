@@ -92,7 +92,7 @@ class MunyarAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchTouch(x: Float, y: Float, durationMs: Long): Boolean {
-        if (!isCurrentScreenSafe()) return false
+        if (!isCurrentScreenSafe() || x !in 0f..1f || y !in 0f..1f) return false
         val w = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
         val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
         val px = x.coerceIn(0f, 1f) * w
@@ -119,7 +119,8 @@ class MunyarAccessibilityService : AccessibilityService() {
     fun longPressAt(x: Float, y: Float, durationMs: Long): Boolean = dispatchTouch(x, y, durationMs.coerceIn(500, 2500))
 
     fun swipeAt(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long): Boolean {
-        if (!isCurrentScreenSafe()) return false
+        if (!isCurrentScreenSafe() || startX !in 0f..1f || startY !in 0f..1f ||
+            endX !in 0f..1f || endY !in 0f..1f) return false
         val w = resources.displayMetrics.widthPixels.toFloat().coerceAtLeast(1f)
         val h = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
         val sx = startX.coerceIn(0f, 1f) * w; val sy = startY.coerceIn(0f, 1f) * h

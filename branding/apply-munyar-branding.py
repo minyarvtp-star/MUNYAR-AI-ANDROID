@@ -1033,7 +1033,7 @@ normalizer = r'''internal fun normalizeUiLabel(value: String): String {
                 Character.getType(ch) == Character.ENCLOSING_MARK.toInt() ||
                 Character.getType(ch) == Character.FORMAT.toInt()
         }
-        .replace(Regex("\\\s+"), " ")
+        .replace(Regex("\\s+"), " ")
         .trim()
 }
 

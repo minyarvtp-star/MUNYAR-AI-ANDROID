@@ -1095,3 +1095,176 @@ checks.update({
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("MUNYAR engine verification failed: " + ", ".join(failed))
+
+
+# MUNYAR Smart Online Update: download the signed APK and hand installation to Android.
+# Re-running this branding script is safe: generated files are rewritten deterministically.
+UPDATES.write_text(r'''package app.phonedive
+
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+
+/** MUNYAR release channel and Android-managed in-place APK updater. */
+object Updates {
+    const val APK_URL = "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest/download/MUNYAR-BRAIN.apk"
+    const val CHECK_EVERY_MS = 12 * 60 * 60_000L
+    private const val LATEST_URL = "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest"
+    private const val PREFS = "munyar_online_update"
+    private const val DOWNLOAD_ID = "download_id"
+
+    suspend fun latest(): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            Http.auth.newCall(Request.Builder().url(LATEST_URL).head().build()).execute().use {
+                versionIn(it.header("location"))
+            }
+        }.getOrNull()
+    }
+
+    fun versionIn(location: String?): String? =
+        location
+            ?.takeIf { it.startsWith("https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/tag/") }
+            ?.let { Regex("""/releases/tag/v?(\d+(?:\.\d+)*)/?$""").find(it)?.groupValues?.get(1) }
+
+    fun isNewer(latest: String?, current: String): Boolean {
+        fun parse(value: String): List<Int>? {
+            if (!value.matches(Regex("""\d+(?:\.\d+){1,3}"""))) return null
+            return value.split('.').map { it.toIntOrNull() ?: return null }
+        }
+        val a = latest?.let(::parse) ?: return false
+        val b = parse(current) ?: return false
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val diff = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (diff != 0) return diff > 0
+        }
+        return false
+    }
+
+    /** Starts a user-requested download. Android owns the final install confirmation. */
+    fun downloadAndInstall(activity: Activity) {
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(activity, "Allow MUNYAR to install its downloaded update, then tap Update again.", Toast.LENGTH_LONG).show()
+            activity.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
+            )
+            return
+        }
+        runCatching {
+            val request = DownloadManager.Request(Uri.parse(APK_URL))
+                .setTitle("MUNYAR BRAIN update")
+                .setDescription("Downloading the latest MUNYAR version")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "MUNYAR-BRAIN-update.apk")
+            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val id = manager.enqueue(request)
+            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(DOWNLOAD_ID, id).apply()
+            Toast.makeText(activity, "MUNYAR update download started.", Toast.LENGTH_LONG).show()
+        }.onFailure {
+            Toast.makeText(activity, "Could not start the update download: " + (it.message ?: "unknown error"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    internal fun installDownloaded(context: Context, id: Long) {
+        val expected = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(DOWNLOAD_ID, -1L)
+        if (id != expected || id < 0L) return
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) return
+            val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            if (status != DownloadManager.STATUS_SUCCESSFUL) {
+                if (status == DownloadManager.STATUS_FAILED) {
+                    val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                    Toast.makeText(context, "MUNYAR update download failed (" + reason + ").", Toast.LENGTH_LONG).show()
+                }
+                return
+            }
+        }
+        val downloaded = manager.getUriForDownloadedFile(id) ?: run {
+            Toast.makeText(context, "Downloaded update file is unavailable.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val fileUri = runCatching {
+            val file = java.io.File(
+                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+                "MUNYAR-BRAIN-update.apk"
+            )
+            if (!file.isFile || file.length() <= 0L) downloaded
+            else FileProvider.getUriForFile(context, context.packageName + ".update-files", file)
+        }.getOrDefault(downloaded)
+        val install = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(fileUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(install) }
+            .onFailure { Toast.makeText(context, "Android could not open the update installer.", Toast.LENGTH_LONG).show() }
+    }
+}
+
+/** Receives only Android's completion event for the download started by the user. */
+class MunyarUpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+        val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+        Updates.installDownloaded(context, id)
+    }
+}
+''', encoding="utf-8")
+
+# Android package installer integration; never requests silent installation privileges.
+manifest = APP / "AndroidManifest.xml"
+xml = manifest.read_text(encoding="utf-8")
+if "android.permission.REQUEST_INSTALL_PACKAGES" not in xml:
+    xml = xml.replace(
+        '<uses-permission android:name="android.permission.INTERNET"/>',
+        '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>',
+        1,
+    )
+receiver = '''        <receiver android:name=".MunyarUpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.DOWNLOAD_COMPLETE"/></intent-filter>
+        </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.update-files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/munyar_update_paths"/>
+        </provider>
+'''
+if "android:name=\".MunyarUpdateReceiver\"" not in xml:
+    xml = xml.replace("    </application>", receiver + "    </application>", 1)
+manifest.write_text(xml, encoding="utf-8")
+
+paths_xml = APP / "res" / "xml" / "munyar_update_paths.xml"
+paths_xml.parent.mkdir(parents=True, exist_ok=True)
+paths_xml.write_text('''<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="munyar_update_downloads" path="Download/"/>
+</paths>
+''', encoding="utf-8")
+
+# Use the in-app update card rather than sending users to a browser download page.
+main = MAIN.read_text(encoding="utf-8")
+main = replace_once(
+    main,
+    'startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.APK_URL)))',
+    'Updates.downloadAndInstall(this@MainActivity)',
+    "MUNYAR in-app APK download and install",
+)
+MAIN.write_text(main, encoding="utf-8")
+
+# Add a release publishing job trigger. Only version tags create public releases.

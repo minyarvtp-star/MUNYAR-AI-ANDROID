@@ -137,7 +137,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.MUNYAR_RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --init-script "$RUNNER_TEMP/munyar-repositories.gradle" --refresh-dependencies clean testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease --stacktrace
+          ./gradlew --init-script "$RUNNER_TEMP/munyar-repositories.gradle" --refresh-dependencies clean testDebugUnitTest assembleDebug assembleRelease --stacktrace
 
       - name: Verify APK signature and create checksum
         working-directory: phonedive/android

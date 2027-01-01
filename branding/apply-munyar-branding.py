@@ -431,6 +431,7 @@ ICON_PATHS = {
     "ic_munyar_bluetooth": "M7 7l10 10-5 4V3l5 4L7 17",
     "ic_munyar_check": "M4 12l5 5L20 6",
     "ic_munyar_alert": "M12 3L2.8 20h18.4L12 3z M12 9v5 M12 17h.01",
+    "ic_munyar_settings": "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.8.2l-.1.1h-3.4l-.1-.2a1.7 1.7 0 0 0-1.6-1l-.2.1-2.9-1.7.1-.2a1.7 1.7 0 0 0-.2-1.8l-.1-.1v-3.4l.2-.1a1.7 1.7 0 0 0 1-1.6l-.1-.2 1.7-2.9.2.1a1.7 1.7 0 0 0 1.8-.2l.1-.1h3.4l.1.2a1.7 1.7 0 0 0 1.6 1l.2-.1 2.9 1.7-.1.2a1.7 1.7 0 0 0 .2 1.8l.1.1z",
 }
 for name, path_data in ICON_PATHS.items():
     icon_xml = f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -577,6 +578,8 @@ OVERLAY.write_text(overlay, encoding="utf-8")
 
 # Keep all drawable/vector resources valid and verify the full branded icon family.
 checks.update({
+    "MUNYAR header mark integrated": "setImageResource(R.drawable.ic_munyar_foreground)" in MAIN.read_text(encoding="utf-8"),
+    "MUNYAR settings icon integrated": "iconView(R.drawable.ic_munyar_settings" in MAIN.read_text(encoding="utf-8"),
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
@@ -676,6 +679,22 @@ class MunyarUpdatesTest {
 
 # Add an in-app privacy explanation to the existing privacy line in the cockpit.
 main = MAIN.read_text(encoding="utf-8")
+main = replace_once(
+    main,
+    "brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })",
+    """brandRow.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_munyar_foreground)
+            contentDescription = getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(32f), dp(32f)).apply { marginEnd = dp(8f) })""",
+    "MUNYAR header monogram",
+)
+main = replace_once(
+    main,
+    "settingsToggleBtn = iconView(R.drawable.ic_settings, textPrimary).apply {",
+    "settingsToggleBtn = iconView(R.drawable.ic_munyar_settings, textPrimary).apply {",
+    "MUNYAR settings icon",
+)
 privacy_block = """privacyLine = TextView(this).apply {
             textSize = 11.5f
             setTextColor(textMuted)

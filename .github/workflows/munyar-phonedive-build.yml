@@ -38,6 +38,21 @@ jobs:
           python3 branding/apply-munyar-branding.py
           git diff --check
 
+      - name: Validate generated Android string resources
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path("phonedive/android/app/src/main/res")
+          for relative in ("values/strings.xml", "values-ar/strings.xml"):
+              path = root / relative
+              tree = ET.parse(path)
+              names = [node.attrib.get("name") for node in tree.getroot().findall("string")]
+              if len(names) != len(set(names)):
+                  raise SystemExit(f"Duplicate string resource names in {path}")
+              print(f"Validated {path}: {len(names)} string resources")
+          PY
+
       - name: Prepare optional private release signing key
         shell: bash
         env:

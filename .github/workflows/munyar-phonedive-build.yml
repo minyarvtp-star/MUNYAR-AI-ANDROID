@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/munyar-phonedive-faithful
+      - rebuild/munyar-nextgen-2027
   pull_request:
     branches:
       - main
@@ -32,6 +33,7 @@ jobs:
 
       - name: Apply MUNYAR branding and preserve upstream attribution
         run: |
+          python3 -m py_compile branding/apply-munyar-branding.py
           python3 branding/apply-munyar-branding.py
           python3 branding/apply-munyar-branding.py
           git diff --check
@@ -80,6 +82,16 @@ jobs:
 
           echo "Using APK signer: $APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$AAPT" ]]; then
+            echo "::error::Android build-tools aapt was not found under $SDK_ROOT/build-tools"
+            exit 1
+          fi
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -F "name='com.munyar.brain'" <<< "$BADGING"
+          grep -F "versionCode='14' versionName='1.1.0'" <<< "$BADGING"
+
           if [[ "${MUNYAR_RELEASE_SIGNING:-disabled}" == "enabled" ]]; then
             echo "Verified: APK signed with configured private MUNYAR release key."
           else

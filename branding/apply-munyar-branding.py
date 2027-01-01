@@ -282,8 +282,9 @@ old_palette = """    // PhoneDive AppIcon-derived sunlit Sky & Origami Palette
     private val accentRed = DivePalette.CORAL_DEEP
     private val dialogTheme = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
 new_palette = """    // MUNYAR orange / black / white palette; follows the Android system appearance.
+    // MUNYAR's approved home-screen reference uses a dark glass canvas consistently.
     private val isDarkTheme: Boolean
-        get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        get() = true
     private val bgPage get() = if (isDarkTheme) 0xFF101010.toInt() else 0xFFFFF8F1.toInt()
     private val bgCard get() = if (isDarkTheme) 0xD91F1F1F.toInt() else 0xD9FFFFFF.toInt()
     private val bgField get() = if (isDarkTheme) 0xE8292929.toInt() else 0xE8FFFFFF.toInt()
@@ -373,6 +374,25 @@ launcher = replace_once(
     "MUNYAR launcher background",
 )
 LAUNCHER_BG.write_text(launcher, encoding="utf-8")
+
+# Use the MUNYAR cat-flame mark as the adaptive Android launcher foreground.
+MASCOT_ICON = APP / "res" / "drawable" / "munyar_mascot_icon.xml"
+MASCOT_ICON.write_text("""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF7A12" android:pathData="M54,12 C49,12 39,27 32,37 C23,40 15,54 15,68 C15,87 31,99 54,99 C77,99 93,87 93,68 C93,54 85,40 76,37 C69,27 59,12 54,12 Z"/>
+    <path android:fillColor="#FFFFA13A" android:pathData="M54,16 C50,16 42,29 36,40 C27,45 21,56 21,68 C21,82 34,93 54,93 C74,93 87,82 87,68 C87,56 81,45 72,40 C66,29 58,16 54,16 Z"/>
+    <path android:fillColor="#FFF04B0A" android:pathData="M54,22 C50,24 44,34 40,43 C30,49 26,58 27,69 C28,82 39,89 54,89 C69,89 80,82 81,69 C82,58 78,49 68,43 C64,34 58,24 54,22 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M32,57 C36,54 45,54 49,58 C52,62 52,73 49,77 C45,80 36,79 32,75 C29,71 29,61 32,57 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M59,58 C63,54 72,54 76,57 C79,61 79,71 76,75 C72,79 63,80 59,77 C56,73 56,62 59,58 Z"/>
+</vector>
+""", encoding="utf-8")
+for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+    icon_path = APP / "res" / "mipmap-anydpi-v26" / icon_name
+    if icon_path.exists():
+        icon_xml = icon_path.read_text(encoding="utf-8")
+        icon_xml = icon_xml.replace('@drawable/ic_launcher_foreground', '@drawable/munyar_mascot_icon')
+        icon_path.write_text(icon_xml, encoding="utf-8")
 
 NIGHT_STYLES.write_text("""<resources>
     <style name=\"Theme.PhoneDive\" parent=\"Theme.Material3.DayNight.NoActionBar\">

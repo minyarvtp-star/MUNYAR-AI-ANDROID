@@ -546,6 +546,10 @@ checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
+    "custom MUNYAR vector cursor": (ICON_DIR / "ic_munyar_cursor.xml").is_file(),
+    "floating capsule glass skin": "0xF2241A14.toInt()" in OVERLAY.read_text(encoding="utf-8"),
+    "48dp floating touch target": "const val PILL_H = 48f" in OVERLAY.read_text(encoding="utf-8"),
+    "vector cursor is rendered": "R.drawable.ic_munyar_cursor" in OVERLAY.read_text(encoding="utf-8"),
 })
 failed = [name for name, ok in checks.items() if not ok]
 if failed:

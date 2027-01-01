@@ -391,7 +391,16 @@ for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
     icon_path = APP / "res" / "mipmap-anydpi-v26" / icon_name
     if icon_path.exists():
         icon_xml = icon_path.read_text(encoding="utf-8")
-        icon_xml = icon_xml.replace('@drawable/ic_launcher_foreground', '@drawable/munyar_mascot_icon')
+        # The earlier branding pass may already have changed the upstream
+        # foreground name to ic_munyar_foreground. Accept both source states
+        # so repeated CI runs remain safe and idempotent.
+        for previous_foreground in (
+            '@drawable/ic_launcher_foreground',
+            '@drawable/ic_munyar_foreground',
+        ):
+            icon_xml = icon_xml.replace(previous_foreground, '@drawable/munyar_mascot_icon')
+        if '@drawable/munyar_mascot_icon' not in icon_xml:
+            raise SystemExit(f"Could not wire MUNYAR mascot into {icon_path}")
         icon_path.write_text(icon_xml, encoding="utf-8")
 
 NIGHT_STYLES.write_text("""<resources>

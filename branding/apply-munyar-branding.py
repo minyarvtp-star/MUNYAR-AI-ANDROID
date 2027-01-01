@@ -442,6 +442,29 @@ launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/and
 </vector>
 '''
 (ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")
+
+cursor_mark = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#17120D"
+        android:strokeColor="#FFF8F1"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7,4 L7,37 L16,28 L22,43 L29,40 L23,25 L39,24 Z" />
+    <path
+        android:fillColor="#F28C28"
+        android:pathData="M12,14 L12,29 L17,24 L21,34 L24,33 L19,21 L29,20 Z" />
+    <path
+        android:fillColor="#FFF8F1"
+        android:pathData="M33,7a2,2 0 1,0 0,4a2,2 0 1,0 0,-4" />
+</vector>
+"""
+(ICON_DIR / "ic_munyar_cursor.xml").write_text(cursor_mark, encoding="utf-8")
+
 for launcher_icon in (
     APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml",
     APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
@@ -500,6 +523,22 @@ for old, new in {
     "0xF00F172A.toInt()": "0xF217120D.toInt()",
 }.items():
     overlay = overlay.replace(old, new)
+
+overlay = replace_once(
+    overlay,
+    """private val cursorBitmap: Bitmap? = runCatching {
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_cursor_glider)
+        }.getOrNull()""",
+    """private val cursorBitmap: Bitmap? = runCatching {
+            val drawable = context.getDrawable(R.drawable.ic_munyar_cursor) ?: return@runCatching null
+            val bitmap = Bitmap.createBitmap(dp(48f).toInt().coerceAtLeast(1), dp(48f).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val cursorCanvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+            drawable.draw(cursorCanvas)
+            bitmap
+        }.getOrNull()""",
+    "MUNYAR vector cursor rendering",
+)
 OVERLAY.write_text(overlay, encoding="utf-8")
 
 # Keep all drawable/vector resources valid and verify the full branded icon family.

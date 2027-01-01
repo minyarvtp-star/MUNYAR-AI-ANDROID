@@ -15,6 +15,12 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise SystemExit(f"Cannot apply {label}: source anchor not found")
     return source.replace(old, new, 1)
 
+# Ensure this build is newer than the previously distributed 1.1.0 / code 14 APK.
+gradle = GRADLE.read_text(encoding="utf-8")
+gradle = gradle.replace("versionCode = 14", "versionCode = 15", 1)
+gradle = gradle.replace('versionName = "1.1.0"', 'versionName = "1.1.1"', 1)
+GRADLE.write_text(gradle, encoding="utf-8")
+
 # WorkManager gives the update channel a persistent 12-hour network-constrained check,
 # including when the user has closed the app. Android still controls notification permission.
 gradle = GRADLE.read_text(encoding="utf-8")

@@ -54,6 +54,26 @@ jobs:
             echo "::warning::No private release keystore configured. APK will use the Gradle debug certificate and is test-only; it is not a production-trusted release."
           fi
 
+      - name: Configure resilient Maven mirrors
+        working-directory: phonedive/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/munyar-repositories.gradle" <<'EOF'
+          settingsEvaluated { settings ->
+              def mirror = { handler ->
+                  handler.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+              }
+              mirror(settings.pluginManagement.repositories)
+              mirror(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              buildscript.repositories.maven {
+                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+          }
+          EOF
+
       - name: Run upstream Android tests and assemble APK
         working-directory: phonedive/android
         env:
@@ -63,7 +83,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.MUNYAR_RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease --stacktrace
+          ./gradlew --init-script "$RUNNER_TEMP/munyar-repositories.gradle" --refresh-dependencies testDebugUnitTest assembleRelease --stacktrace
 
       - name: Verify APK signature and create checksum
         working-directory: phonedive/android

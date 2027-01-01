@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Add persistent background update checks and user-visible MUNYAR notifications."""
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "phonedive/android/app/src/main"
@@ -228,6 +229,15 @@ for relative, block in strings.items():
     if 'name="update_notification_channel"' not in xml:
         xml = xml.replace("</resources>", block + "</resources>")
         path.write_text(xml, encoding="utf-8")
+
+# Prevent white icon glyphs from disappearing on pale glass surfaces.
+main = MAIN.read_text(encoding="utf-8")
+main = re.sub(
+    r"(iconView\\(R\\.drawable\\.[A-Za-z0-9_]+,\\s*)Color\\.WHITE(\\s*\\))",
+    r"\\1textPrimary\\2",
+    main,
+)
+MAIN.write_text(main, encoding="utf-8")
 
 # Refine the launcher mark to follow the supplied MUNYAR robot/headset identity.
 # The artwork is a clean adaptive-icon foreground: dark visor, warm orange headset,

@@ -671,20 +671,19 @@ smooth_path = """    private fun buildCloudPath(cx: Float, cy: Float, side: Floa
 
 """
 dive_theme = dive_theme[:path_start] + smooth_path + dive_theme[draw_start:]
-old_else = """        } else {
-            val gliderSize = side * 0.60f
-            DiveGliderPainter.draw(canvas, cx - gliderSize / 2f - side * 0.01f, cy - gliderSize / 2f + side * 0.01f, gliderSize, outlined = false)
-        }"""
-new_else = """        } else {
-            // Friendly MUNYAR bubble face, drawn with reusable Paint/Path objects (no per-frame allocations).
+old_glider = """            val gliderSize = side * 0.60f
+            DiveGliderPainter.draw(canvas, cx - gliderSize / 2f - side * 0.01f, cy - gliderSize / 2f + side * 0.01f, gliderSize, outlined = false)"""
+new_face = """            // Friendly MUNYAR bubble face, drawn with reusable Paint/Path objects.
             symbolPaint.color = 0xFF28170F.toInt()
             symbolPaint.style = Paint.Style.FILL
             val eyeW = side * 0.075f
             val eyeH = side * 0.135f
-            canvas.drawOval(RectF(cx - side * 0.19f - eyeW / 2f, cy - side * 0.12f - eyeH / 2f,
-                cx - side * 0.19f + eyeW / 2f, cy - side * 0.12f + eyeH / 2f), symbolPaint)
-            canvas.drawOval(RectF(cx + side * 0.13f - eyeW / 2f, cy - side * 0.08f - eyeH / 2f,
-                cx + side * 0.13f + eyeW / 2f, cy - side * 0.08f + eyeH / 2f), symbolPaint)
+            leftEyeBounds.set(cx - side * 0.19f - eyeW / 2f, cy - side * 0.12f - eyeH / 2f,
+                cx - side * 0.19f + eyeW / 2f, cy - side * 0.12f + eyeH / 2f)
+            canvas.drawOval(leftEyeBounds, symbolPaint)
+            rightEyeBounds.set(cx + side * 0.13f - eyeW / 2f, cy - side * 0.08f - eyeH / 2f,
+                cx + side * 0.13f + eyeW / 2f, cy - side * 0.08f + eyeH / 2f)
+            canvas.drawOval(rightEyeBounds, symbolPaint)
             facePath.reset()
             facePath.moveTo(cx - side * 0.12f, cy + side * 0.12f)
             facePath.cubicTo(cx - side * 0.06f, cy + side * 0.27f,
@@ -693,11 +692,10 @@ new_else = """        } else {
             symbolPaint.strokeWidth = side * 0.035f
             symbolPaint.strokeCap = Paint.Cap.ROUND
             canvas.drawPath(facePath, symbolPaint)
-            symbolPaint.style = Paint.Style.FILL
-        }"""
-if old_else in dive_theme:
-    dive_theme = replace_once(dive_theme, old_else, new_else, "MUNYAR bubble mascot face")
-elif new_else not in dive_theme:
+            symbolPaint.style = Paint.Style.FILL"""
+if old_glider in dive_theme:
+    dive_theme = replace_once(dive_theme, old_glider, new_face, "MUNYAR bubble mascot face")
+elif new_face not in dive_theme:
     raise SystemExit("MUNYAR bubble mascot face anchor not found")
 # Replace legacy cool-toned state blooms with the brand's warm amber family.
 for old, new in {

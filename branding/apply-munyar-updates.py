@@ -233,8 +233,8 @@ for relative, block in strings.items():
 # Prevent white icon glyphs from disappearing on pale glass surfaces.
 main = MAIN.read_text(encoding="utf-8")
 main = re.sub(
-    r"(iconView\\(R\\.drawable\\.[A-Za-z0-9_]+,\\s*)Color\\.WHITE(\\s*\\))",
-    r"\\1textPrimary\\2",
+    r"(iconView\(R\.drawable\.[A-Za-z0-9_]+,\s*)Color\.WHITE(\s*\))",
+    r"\1textPrimary\2",
     main,
 )
 MAIN.write_text(main, encoding="utf-8")

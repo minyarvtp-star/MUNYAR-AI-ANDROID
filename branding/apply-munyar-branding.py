@@ -716,14 +716,12 @@ privacy_strings = {
     <string name="privacy_details_message">يستخدم MUNYAR أذونات Android للميزات التي تقوم بتفعيلها فقط. عندما تتطلب المهمة معالجة بالذكاء الاصطناعي، قد يُرسل طلبك أو الكلام الذي تم التعرف عليه أو الجزء الضروري من محتوى الشاشة إلى مزود الذكاء الاصطناعي المحدد في الإعدادات. يخضع تعامل المزود مع البيانات لشروطه وسياسة الاحتفاظ لديه. تُحفظ المهارات والملاحظات محلياً داخل مساحة التطبيق الخاصة، لكن هذه الملفات في هذا الإصدار ليست مشفرة بشكل مستقل. تجنب طلب التعامل مع كلمات المرور أو بيانات الدفع أو الأسرار الأخرى. يمكنك مراجعة أذونات Android أو إلغاؤها من إعدادات النظام.</string>
 """
 }
-for (const [relative, addition] of Object.entries(privacy_strings)) {
-    const path = APP / "res" / relative
-    let xml = path.read_text(encoding="utf-8")
-    if (!xml.includes('name="privacy_details_title"')) {
+for relative, addition in privacy_strings.items():
+    path = APP / "res" / relative
+    xml = path.read_text(encoding="utf-8")
+    if 'name="privacy_details_title"' not in xml:
         xml = xml.replace("</resources>", addition + "</resources>")
         path.write_text(xml, encoding="utf-8")
-    }
-}
 
 checks.update({
     "clickable in-app privacy entry": "setOnClickListener { showPrivacyInfo() }" in MAIN.read_text(encoding="utf-8"),

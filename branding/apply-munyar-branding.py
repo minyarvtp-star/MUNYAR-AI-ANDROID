@@ -671,6 +671,70 @@ class MunyarUpdatesTest {
 }
 ''', encoding="utf-8")
 
+
+# Add an in-app privacy explanation to the existing privacy line in the cockpit.
+main = MAIN.read_text(encoding="utf-8")
+privacy_block = """privacyLine = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(textMuted)
+            gravity = Gravity.CENTER
+            setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
+        }"""
+privacy_replacement = """privacyLine = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(textMuted)
+            gravity = Gravity.CENTER
+            setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
+            isClickable = true
+            isFocusable = true
+            contentDescription = getString(R.string.privacy_details_title)
+            setOnClickListener { showPrivacyInfo() }
+        }"""
+main = replace_once(main, privacy_block, privacy_replacement, "MUNYAR in-app privacy entry")
+privacy_method = """    private fun showPrivacyInfo() {
+        AlertDialog.Builder(this, dialogTheme)
+            .setTitle(R.string.privacy_details_title)
+            .setMessage(R.string.privacy_details_message)
+            .setPositiveButton(R.string.action_done, null)
+            .show()
+    }
+
+"""
+main = replace_once(
+    main,
+    "    private fun renderAppLanguageControls() {",
+    privacy_method + "    private fun renderAppLanguageControls() {",
+    "MUNYAR privacy information dialog",
+)
+MAIN.write_text(main, encoding="utf-8")
+
+privacy_strings = {
+    "values/strings.xml": """    <string name="privacy_details_title">Privacy &amp; data</string>
+    <string name="privacy_details_message">MUNYAR uses Android permissions only for the features you enable. When a task needs AI processing, your prompt, recognized speech or relevant screen content may be sent to the AI provider selected in Settings. The provider processes that data under its own terms and retention rules. Locally saved skills and notes are stored in the app's private storage; in this version those files are not separately encrypted. Avoid asking MUNYAR to handle passwords, payment details or other secrets. You can review or revoke Android permissions in system Settings.</string>
+""",
+    "values-ar/strings.xml": """    <string name="privacy_details_title">الخصوصية والبيانات</string>
+    <string name="privacy_details_message">يستخدم MUNYAR أذونات Android للميزات التي تقوم بتفعيلها فقط. عندما تتطلب المهمة معالجة بالذكاء الاصطناعي، قد يُرسل طلبك أو الكلام الذي تم التعرف عليه أو الجزء الضروري من محتوى الشاشة إلى مزود الذكاء الاصطناعي المحدد في الإعدادات. يخضع تعامل المزود مع البيانات لشروطه وسياسة الاحتفاظ لديه. تُحفظ المهارات والملاحظات محلياً داخل مساحة التطبيق الخاصة، لكن هذه الملفات في هذا الإصدار ليست مشفرة بشكل مستقل. تجنب طلب التعامل مع كلمات المرور أو بيانات الدفع أو الأسرار الأخرى. يمكنك مراجعة أذونات Android أو إلغاؤها من إعدادات النظام.</string>
+"""
+}
+for (const [relative, addition] of Object.entries(privacy_strings)) {
+    const path = APP / "res" / relative
+    let xml = path.read_text(encoding="utf-8")
+    if (!xml.includes('name="privacy_details_title"')) {
+        xml = xml.replace("</resources>", addition + "</resources>")
+        path.write_text(xml, encoding="utf-8")
+    }
+}
+
+checks.update({
+    "clickable in-app privacy entry": "setOnClickListener { showPrivacyInfo() }" in MAIN.read_text(encoding="utf-8"),
+    "in-app privacy details dialog": "private fun showPrivacyInfo()" in MAIN.read_text(encoding="utf-8"),
+    "English privacy disclosure": 'name="privacy_details_message"' in (APP / "res" / "values" / "strings.xml").read_text(encoding="utf-8"),
+    "Arabic privacy disclosure": 'name="privacy_details_message"' in (APP / "res" / "values-ar" / "strings.xml").read_text(encoding="utf-8"),
+})
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("MUNYAR privacy verification failed: " + ", ".join(failed))
+
 checks.update({
     "MUNYAR version code 14": 'versionCode = 14' in GRADLE.read_text(encoding="utf-8"),
     "MUNYAR semantic version 1.1.0": 'versionName = "1.1.0"' in GRADLE.read_text(encoding="utf-8"),

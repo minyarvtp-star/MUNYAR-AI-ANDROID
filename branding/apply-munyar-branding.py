@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""Apply MUNYAR identity and a safe orange/black/white DayNight skin to PhoneDive."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = ROOT / "phonedive" / "android"
+APP = ANDROID / "app" / "src" / "main"
+GRADLE = ANDROID / "app" / "build.gradle.kts"
+MAIN = APP / "java" / "app" / "phonedive" / "MainActivity.kt"
+THEME = APP / "java" / "app" / "phonedive" / "DiveTheme.kt"
+PROMPTS = APP / "java" / "app" / "phonedive" / "ModelPrompts.kt"
+STYLES = APP / "res" / "values" / "styles.xml"
+NIGHT_STYLES = APP / "res" / "values-night" / "styles.xml"
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    if old not in source:
+        raise SystemExit(f"Could not safely apply {label}: expected source text was not found.")
+    return source.replace(old, new, 1)
+
+if not (ANDROID / "gradlew").is_file():
+    raise SystemExit("PhoneDive submodule is missing. Run: git submodule update --init --recursive")
+
+# Keep the upstream package namespace and source intact; change only the installed app ID.
+gradle = GRADLE.read_text(encoding="utf-8")
+gradle = replace_once(gradle, 'applicationId = "app.phonedive"', 'applicationId = "com.munyar.brain"', "MUNYAR application ID")
+gradle = gradle.replace('versionName = "1.0.11"', 'versionName = "1.0.0-munyar"', 1)
+GRADLE.write_text(gradle, encoding="utf-8")
+
+for relative in ("res/values/strings.xml", "res/values-ar/strings.xml"):
+    path = APP / relative
+    source = path.read_text(encoding="utf-8")
+    source = source.replace("PhoneDive", "MUNYAR")
+    path.write_text(source, encoding="utf-8")
+
+# Apply the MUNYAR conversational name at the provider adapters, not inside
+# the upstream prompt templates. This preserves upstream prompt grammar/tests.
+PROMPT_ADAPTER = APP / "java" / "app" / "phonedive" / "Prompt.kt"
+LIVE_ADAPTER = APP / "java" / "app" / "phonedive" / "OpenAIRealtime.kt"
+SKYDIVE_PROTOCOL = APP / "java" / "app" / "phonedive" / "SkydiveProtocol.kt"
+
+prompt = PROMPT_ADAPTER.read_text(encoding="utf-8")
+prompt = replace_once(
+    prompt,
+    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode)',
+    'ModelPrompts.systemPrompt(provider = provider, languageMode = languageMode, yoloMode = yoloMode) + "\\n\\n" + MUNYAR_IDENTITY',
+    "MUNYAR turn-based provider identity",
+)
+prompt = replace_once(
+    prompt,
+    'object Prompt {',
+    '''object Prompt {
+    private const val MUNYAR_IDENTITY = """
+        ASSISTANT IDENTITY:
+        - Your name is MUNYAR (منيار). If asked your name, answer MUNYAR in English or منيار in Arabic.
+        - You are the owner's MUNYAR phone assistant. Do not introduce yourself as PhoneDive.
+        - PhoneDive is the upstream open-source technical foundation; preserve its original author attribution.
+    """.trimIndent()
+''',
+    "MUNYAR turn-based identity definition",
+)
+PROMPT_ADAPTER.write_text(prompt, encoding="utf-8")
+
+live = LIVE_ADAPTER.read_text(encoding="utf-8")
+live = replace_once(
+    live,
+    '): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode)',
+    '''): String = ModelPrompts.systemPrompt(profile, languageMode, quietAfterActions, yoloMode) +
+        "\\n\\n" + MUNYAR_IDENTITY
+
+    private const val MUNYAR_IDENTITY = """
+        ASSISTANT IDENTITY:
+        - Your name is MUNYAR (منيار). If asked your name, answer MUNYAR in English or منيار in Arabic.
+        - You are the owner's MUNYAR phone assistant. Do not introduce yourself as PhoneDive.
+        - PhoneDive is the upstream open-source technical foundation; preserve its original author attribution.
+    """.trimIndent()
+''',
+    "MUNYAR live provider identity",
+)
+LIVE_ADAPTER.write_text(live, encoding="utf-8")
+
+skydive = SKYDIVE_PROTOCOL.read_text(encoding="utf-8")
+skydive = replace_once(
+    skydive,
+    'append("You are PhoneDive, a capable, hands-on assistant that runs this unlocked ")',
+    'append("You are MUNYAR (منيار), the owner\'s capable, hands-on phone assistant that runs this unlocked ")',
+    "MUNYAR Skydive identity",
+)
+SKYDIVE_PROTOCOL.write_text(skydive, encoding="utf-8")
+
+# Warm amber/orange accents replace the old blue brand palette while keeping the original layout.
+theme = THEME.read_text(encoding="utf-8")
+palette_replacements = {
+    "const val INK = 0xFF0C1E38.toInt()": "const val INK = 0xFF17120D.toInt()",
+    "const val DETAIL = 0xFF47607F.toInt()": "const val DETAIL = 0xFF62564A.toInt()",
+    "const val MUTED = 0xFF69819E.toInt()": "const val MUTED = 0xFF8A7A6B.toInt()",
+    "const val HAIRLINE = 0x180C1E38": "const val HAIRLINE = 0x1F17120D",
+    "const val SKY_TOP = 0xFFCEEAFF.toInt()": "const val SKY_TOP = 0xFFFFF0E0.toInt()",
+    "const val SKY_CALM_TOP = 0xFFE2F2FF.toInt()": "const val SKY_CALM_TOP = 0xFFFFF7EF.toInt()",
+    "const val SKY_SHEET = 0xFFEFF7FE.toInt()": "const val SKY_SHEET = 0xFFFFF8F1.toInt()",
+    "const val CARD_FILL = 0xDCFFFFFF.toInt()": "const val CARD_FILL = 0xD9FFFFFF.toInt()",
+    "const val FIELD_FILL = 0xEEFFFFFF.toInt()": "const val FIELD_FILL = 0xFFFFFFFF.toInt()",
+    "const val SKY_BLUE = 0xFF218DFA.toInt()": "const val SKY_BLUE = 0xFFF28C28.toInt()",
+    "const val SKY_START = 0xFF2693FC.toInt()": "const val SKY_START = 0xFFFFA13A.toInt()",
+    "const val SKY_DEEP = 0xFF106CE2.toInt()": "const val SKY_DEEP = 0xFFC96A10.toInt()",
+    "const val SKY_CYAN = 0xFF4CC2F9.toInt()": "const val SKY_CYAN = 0xFFFFC078.toInt()",
+    "const val SUN_GOLD = 0xFFF5AD3D.toInt()": "const val SUN_GOLD = 0xFFF28C28.toInt()",
+    "const val SUN_GLOW = 0xFFFFE4AD.toInt()": "const val SUN_GLOW = 0xFFFFD39A.toInt()",
+    "const val SEA = 0xFF0D9488.toInt()": "const val SEA = 0xFFB85C00.toInt()",
+    "const val SEA_LIGHT = 0xFF14B8A6.toInt()": "const val SEA_LIGHT = 0xFFFFA13A.toInt()",
+}
+for old, new in palette_replacements.items():
+    theme = replace_once(theme, old, new, "orange palette")
+# Recolor the remaining sky-blue artwork highlights, without touching original source attribution.
+for old, new in {
+    "0xFF62D8FF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF4CEBD6.toInt()": "0xFFFFC078.toInt()",
+    "0xFF6BE8FF": "0xFFFFB45C",
+    "0xFF73DBFF": "0xFFFFB45C",
+    "0xFF4DBBFF": "0xFFF28C28",
+}.items():
+    theme = theme.replace(old, new)
+
+# Add true system-following dark palette to the canvas, keeping its existing animation and geometry.
+theme = replace_once(
+    theme,
+    "fun applyLightEdgeToEdge(activity: Activity) {",
+    "fun applyLightEdgeToEdge(activity: Activity) {",
+    "edge-to-edge function anchor",
+)
+theme = replace_once(
+    theme,
+    """                val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                w.insetsController?.setSystemBarsAppearance(flags, flags)""",
+    """                val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                val night = (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+                w.insetsController?.setSystemBarsAppearance(if (night) 0 else flags, flags)""",
+    "dark-aware system bars",
+)
+theme = replace_once(
+    theme,
+    "class DiveSkyDrawable(var calm: Boolean = false) : Drawable() {",
+    "class DiveSkyDrawable(var calm: Boolean = false, private val dark: Boolean = false) : Drawable() {",
+    "dark canvas constructor",
+)
+theme = replace_once(theme, "    private var lastCalm = calm\n", "    private var lastCalm = calm\n    private var lastDark = dark\n", "dark canvas cache")
+theme = replace_once(
+    theme,
+    """        val topColor = if (calm) DivePalette.SKY_CALM_TOP else DivePalette.SKY_TOP
+        baseShader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(topColor, Color.WHITE, DivePalette.SKY_SHEET),""",
+    """        val topColor = when {
+            dark -> 0xFF242424.toInt()
+            calm -> DivePalette.SKY_CALM_TOP
+            else -> DivePalette.SKY_TOP
+        }
+        baseShader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(topColor, if (dark) 0xFF181818.toInt() else Color.WHITE, if (dark) 0xFF101010.toInt() else DivePalette.SKY_SHEET),""",
+    "dark canvas gradient",
+)
+theme = replace_once(theme, "        lastCalm = calm\n", "        lastCalm = calm\n        lastDark = dark\n", "dark canvas cache refresh")
+theme = replace_once(
+    theme,
+    "if (b.width() != lastW || b.height() != lastH || calm != lastCalm) rebuild(b)",
+    "if (b.width() != lastW || b.height() != lastH || calm != lastCalm || dark != lastDark) rebuild(b)",
+    "dark canvas invalidation",
+)
+# Harmonize every remaining illustration tint with the MUNYAR amber / ivory identity.
+for old, new in {
+    "0xFFBDE6FF.toInt()": "0xFFFFE2C2.toInt()",
+    "0xFF78C4FC.toInt()": "0xFFFFB45C.toInt()",
+    "0xFFFFEDBD.toInt()": "0xFFFFE0B5.toInt()",
+    "0xFFFCBC78.toInt()": "0xFFF28C28.toInt()",
+    "0xFFFFDBCF.toInt()": "0xFFFFD9B8.toInt()",
+    "0xFFFA9F8E.toInt()": "0xFFE58A4A.toInt()",
+    "0xFFCCF5FF.toInt()": "0xFFFFEAD6.toInt()",
+    "0xFF8CDDFB.toInt()": "0xFFFFC078.toInt()",
+    "0xFFC2F7ED.toInt()": "0xFFFFE0B5.toInt()",
+    "0xFF7FE0D4.toInt()": "0xFFE58A4A.toInt()",
+    "0xFFECF6FF.toInt()": "0xFFFFE9D2.toInt()",
+    "0xFFB6D9F8.toInt()": "0xFFFFC078.toInt()",
+    "0xFF8CBCEB.toInt()": "0xFFC96A10.toInt()",
+    "0xFFF3F9FF.toInt()": "0xFFFFF7EF.toInt()",
+    "0xFF62D8FF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF4CEBD6.toInt()": "0xFFFFC078.toInt()",
+    "0xFF6BE8FF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF73DBFF.toInt()": "0xFFFFB45C.toInt()",
+    "0xFF4DBBFF": "0xFFF28C28",
+    "0x1E0C1E38": "0x1F17120D",
+    "0x360C1E38": "0x3617120D",
+    "0x520C1E38": "0x5217120D",
+}.items():
+    theme = theme.replace(old, new)
+
+# Make cards and fields feel like restrained frosted glass rather than opaque flat blocks.
+# Work on the individual function blocks so the patch remains idempotent across repeated CI runs.
+theme = replace_once(
+    theme,
+    "fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE): GradientDrawable =",
+    "fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =",
+    "glass field drawable signature",
+)
+
+card_start = theme.index("fun diveCardDrawable(")
+field_start = theme.index("fun diveFieldDrawable(", card_start)
+card_block = theme[card_start:field_start]
+card_gradient = """fun diveCardDrawable(d: Float, radiusDp: Float = 24f, strokeColor: Int = Color.WHITE, fillColor: Int = DivePalette.CARD_FILL): GradientDrawable =
+    GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        if (Color.red(fillColor) < 80)
+            intArrayOf(0xE82B251F.toInt(), fillColor)
+        else
+            intArrayOf(0xEFFFFFFF.toInt(), 0xD9FFF1E2.toInt())
+    ).apply {
+        cornerRadius = radiusDp * d
+        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        setDither(true)
+    }
+
+"""
+if "GradientDrawable.Orientation.TL_BR" not in card_block:
+    theme = theme[:card_start] + card_gradient + theme[field_start:]
+
+field_start = theme.index("fun diveFieldDrawable(")
+field_end = theme.index("\nfun diveGradientPill(", field_start)
+field_block = theme[field_start:field_end]
+field_gradient = """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
+    GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        if (Color.red(fillColor) < 80)
+            intArrayOf(0xE82A2927.toInt(), fillColor)
+        else
+            intArrayOf(0xF5FFFFFF.toInt(), 0xE8FFF5EB.toInt())
+    ).apply {
+        cornerRadius = radiusDp * d
+        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        setDither(true)
+    }"""
+if "GradientDrawable.Orientation.TL_BR" not in field_block:
+    theme = theme[:field_start] + field_gradient + theme[field_end:]
+
+THEME.write_text(theme, encoding="utf-8")
+
+# Activity surfaces and text now adapt to Android's current system light/dark setting.
+main = MAIN.read_text(encoding="utf-8")
+main = replace_once(
+    main,
+    "import android.content.Context\n",
+    "import android.content.Context\nimport android.content.res.Configuration\n",
+    "dark mode configuration import",
+)
+old_palette = """    // PhoneDive AppIcon-derived sunlit Sky & Origami Palette
+    private val bgPage = DivePalette.SKY_SHEET
+    private val bgCard = DivePalette.CARD_FILL
+    private val bgField = DivePalette.FIELD_FILL
+    private val strokeSubtle = DivePalette.HAIRLINE
+    private val textPrimary = DivePalette.INK
+    private val textMuted = DivePalette.DETAIL
+    private val textHint = DivePalette.MUTED
+    private val accentBlue = DivePalette.SKY_BLUE
+    private val accentBlueDeep = DivePalette.SKY_DEEP
+    private val accentGreen = DivePalette.SEA
+    private val accentRed = DivePalette.CORAL_DEEP
+    private val dialogTheme = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
+new_palette = """    // MUNYAR orange / black / white palette; follows the Android system appearance.
+    private val isDarkTheme: Boolean
+        get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private val bgPage get() = if (isDarkTheme) 0xFF101010.toInt() else 0xFFFFF8F1.toInt()
+    private val bgCard get() = if (isDarkTheme) 0xD91F1F1F.toInt() else 0xD9FFFFFF.toInt()
+    private val bgField get() = if (isDarkTheme) 0xE8292929.toInt() else 0xE8FFFFFF.toInt()
+    private val strokeSubtle get() = if (isDarkTheme) 0xFF3B342E.toInt() else 0x1F17120D
+    private val textPrimary get() = if (isDarkTheme) 0xFFFFF7EF.toInt() else 0xFF17120D.toInt()
+    private val textMuted get() = if (isDarkTheme) 0xFFD0C5B9.toInt() else 0xFF62564A.toInt()
+    private val textHint get() = if (isDarkTheme) 0xFFA89B8E.toInt() else 0xFF8A7A6B.toInt()
+    private val accentBlue get() = if (isDarkTheme) 0xFFFFA13A.toInt() else DivePalette.SKY_BLUE
+    private val accentBlueDeep get() = if (isDarkTheme) 0xFFFFB45C.toInt() else DivePalette.SKY_DEEP
+    private val accentGreen get() = if (isDarkTheme) 0xFFE6A04B.toInt() else DivePalette.SEA
+    private val accentRed get() = 0xFFE45B50.toInt()
+    private val dialogTheme get() = if (isDarkTheme) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
+main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette")
+# Use the adaptive translucent glass surfaces for the actual cards and editable fields.
+main = replace_once(
+    main,
+    "background = diveCardDrawable(d, 24f)\n        applySkyElevation(4f)",
+    "background = diveCardDrawable(d, 24f, strokeSubtle, bgCard)\n        applySkyElevation(5f, if (isDarkTheme) 0x554A2B14 else 0x332A1A0C)",
+    "adaptive frosted glass cards",
+)
+main = replace_once(
+    main,
+    "background = diveFieldDrawable(d, 14f)",
+    "background = diveFieldDrawable(d, 14f, strokeSubtle, bgField)",
+    "adaptive glass input fields",
+)
+# Orange primary controls use deep ink labels for accessible contrast.
+main = main.replace(
+    'text = btnLabel; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)',
+    'text = btnLabel; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFF17120D.toInt())',
+)
+main = main.replace(
+    'text = label; isAllCaps = false; textSize = if (large) 16.5f else 15f; setTextColor(Color.WHITE)',
+    'text = label; isAllCaps = false; textSize = if (large) 16.5f else 15f; setTextColor(if (color == accentBlue || color == accentGreen) 0xFF17120D.toInt() else Color.WHITE)',
+)
+# Replace residual legacy blue/navy decorative literals in this UI file only.
+for old, new in {
+    "0x100C1E38": "0x1F17120D",
+    "0x180C1E38": "0x1F17120D",
+    "0x260C1E38": "0x2617120D",
+    "0x330C1E38": "0x3317120D",
+    "0x45218DFA": "0x45C96A10",
+    "0x52218DFA": "0x52F28C28",
+    "0x1D218DFA": "0x1DF28C28",
+    "0x66218DFA": "0x66C96A10",
+    "0x45D93F41": "0x45B84B3F",
+    "0x48D93F41": "0x48B84B3F",
+    "0x66D93F41": "0x66B84B3F",
+    "0x33D93F41": "0x33B84B3F",
+    "0xFF47607F.toInt()": "0xFF62564A.toInt()",
+    "0xFF2E425B.toInt()": "0xFF62564A.toInt()",
+    "0xFF334155.toInt()": "0xFF62564A.toInt()",
+    "0xEEFFFFFF.toInt()": "0xE8FFFFFF.toInt()",
+}.items():
+    main = main.replace(old, new)
+
+main = replace_once(
+    main,
+    "skyDrawable = DiveSkyDrawable(calm = showingSettings)",
+    "skyDrawable = DiveSkyDrawable(calm = showingSettings, dark = isDarkTheme)",
+    "dark mode canvas wiring",
+)
+MAIN.write_text(main, encoding="utf-8")
+
+# Material 3 DayNight widgets (dialogs, switches, text fields) also follow system appearance.
+styles = STYLES.read_text(encoding="utf-8")
+styles = styles.replace("Theme.Material3.Light.NoActionBar", "Theme.Material3.DayNight.NoActionBar")
+styles = styles.replace("Theme.Material3.Light.Dialog", "Theme.Material3.DayNight.Dialog")
+styles = styles.replace("<item name=\"colorPrimary\">#218DFA</item>", "<item name=\"colorPrimary\">#F28C28</item>")
+styles = styles.replace("<item name=\"colorSecondary\">#0D9488</item>", "<item name=\"colorSecondary\">#C96A10</item>")
+styles = styles.replace("<item name=\"colorSurface\">#EFF7FE</item>", "<item name=\"colorSurface\">#FFF8F1</item>")
+styles = styles.replace("<item name=\"colorOnSurface\">#0C1E38</item>", "<item name=\"colorOnSurface\">#17120D</item>")
+styles = styles.replace("<item name=\"android:windowBackground\">#CEEAFF</item>", "<item name=\"android:windowBackground\">#FFF8F1</item>")
+styles = styles.replace("<item name=\"android:windowLightStatusBar\">true</item>", "<item name=\"android:windowLightStatusBar\">true</item>")
+styles = styles.replace("<item name=\"android:windowLightNavigationBar\">true</item>", "<item name=\"android:windowLightNavigationBar\">true</item>")
+STYLES.write_text(styles, encoding="utf-8")
+
+NIGHT_STYLES.parent.mkdir(parents=True, exist_ok=True)
+
+# Re-skin the adaptive launcher background while retaining the upstream foreground mark.
+LAUNCHER_BG = APP / "res" / "drawable" / "ic_launcher_background_sky.xml"
+launcher = LAUNCHER_BG.read_text(encoding="utf-8")
+launcher = replace_once(
+    launcher,
+    '<gradient\n        android:angle="270"\n        android:startColor="#218DFA"\n        android:centerColor="#45B0F8"\n        android:endColor="#C5EAFC"',
+    '<gradient\n        android:angle="270"\n        android:startColor="#17120D"\n        android:centerColor="#3A2517"\n        android:endColor="#F28C28"',
+    "MUNYAR launcher background",
+)
+LAUNCHER_BG.write_text(launcher, encoding="utf-8")
+
+NIGHT_STYLES.write_text("""<resources>
+    <style name=\"Theme.PhoneDive\" parent=\"Theme.Material3.DayNight.NoActionBar\">
+        <item name=\"colorPrimary\">#FFA13A</item>
+        <item name=\"colorOnPrimary\">#17120D</item>
+        <item name=\"colorSecondary\">#F28C28</item>
+        <item name=\"colorSurface\">#1F1F1F</item>
+        <item name=\"colorOnSurface\">#FFF7EF</item>
+        <item name=\"android:windowBackground\">#101010</item>
+        <item name=\"android:statusBarColor\">@android:color/transparent</item>
+        <item name=\"android:navigationBarColor\">@android:color/transparent</item>
+        <item name=\"android:windowLightStatusBar\">false</item>
+        <item name=\"android:windowLightNavigationBar\">false</item>
+    </style>
+    <style name=\"Theme.PhoneDive.Dialog\" parent=\"Theme.Material3.Dark.Dialog\">
+        <item name=\"android:windowBackground\">@android:color/transparent</item>
+        <item name=\"android:windowIsTranslucent\">true</item>
+        <item name=\"android:windowNoTitle\">true</item>
+    </style>
+</resources>
+""", encoding="utf-8")
+
+# Keep the original author credit and add MUNYAR project attribution without replacing either.
+upstream_credit = 'Triple(getString(R.string.about_github), "github.com/tamtom/phonedive", "https://github.com/tamtom/phonedive"),'
+munyar_credit = 'Triple("MUNYAR Project", "github.com/minyarvtp-star/MUNYAR-AI-ANDROID", "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID"),'
+main = MAIN.read_text(encoding="utf-8")
+if upstream_credit not in main:
+    raise SystemExit("Original PhoneDive About attribution was not found; refusing to remove or replace it.")
+if munyar_credit not in main:
+    main = main.replace(upstream_credit, upstream_credit + "\n                " + munyar_credit, 1)
+MAIN.write_text(main, encoding="utf-8")
+
+# Assert key patches and original author attribution before building.
+checks = {
+    "MUNYAR turn-based identity": "Your name is MUNYAR (منيار)" in PROMPT_ADAPTER.read_text(encoding="utf-8"),
+    "MUNYAR live identity": "Your name is MUNYAR (منيار)" in LIVE_ADAPTER.read_text(encoding="utf-8"),
+    "MUNYAR Skydive identity": "You are MUNYAR (منيار)" in SKYDIVE_PROTOCOL.read_text(encoding="utf-8"),
+    "orange palette": "const val SKY_BLUE = 0xFFF28C28.toInt()" in THEME.read_text(encoding="utf-8"),
+    "glass card surfaces": "setDither(true)" in THEME.read_text(encoding="utf-8"),
+    "translucent light cards": "const val CARD_FILL = 0xD9FFFFFF.toInt()" in THEME.read_text(encoding="utf-8"),
+    "translucent dark cards": "0xD91F1F1F.toInt()" in MAIN.read_text(encoding="utf-8"),
+    "glass field surfaces": "fillColor: Int = DivePalette.FIELD_FILL" in THEME.read_text(encoding="utf-8"),
+    "MUNYAR launcher background": 'android:startColor="#17120D"' in LAUNCHER_BG.read_text(encoding="utf-8"),
+    "DayNight dialog widgets": "Theme.Material3.DayNight.Dialog" in STYLES.read_text(encoding="utf-8"),
+    "dark canvas": "private val dark: Boolean = false" in THEME.read_text(encoding="utf-8"),
+    "adaptive activity palette": "private val isDarkTheme" in MAIN.read_text(encoding="utf-8"),
+    "DayNight resource": NIGHT_STYLES.is_file(),
+    "original author credit": "Omar Altamimi" in MAIN.read_text(encoding="utf-8"),
+    "original upstream link": "github.com/tamtom/phonedive" in MAIN.read_text(encoding="utf-8"),
+    "MUNYAR project credit": "github.com/minyarvtp-star/MUNYAR-AI-ANDROID" in MAIN.read_text(encoding="utf-8"),
+}
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("Branding verification failed: " + ", ".join(failed))
+
+
+# MUNYAR icon system: consistent 24dp rounded-line vector assets, tinted by the UI.
+ICON_DIR = APP / "res" / "drawable"
+ICON_PATHS = {
+    "ic_munyar_brain": "M9 4a4 4 0 0 0-4 4 4 4 0 0 0 1 2.6A4.5 4.5 0 0 0 7 19h10a4 4 0 0 0 1-7.8A4.5 4.5 0 0 0 10 4H9z M12 5v14 M8 9h2 M14 9h2 M8 15h2 M14 15h2",
+    "ic_munyar_screen": "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M8 22h8 M12 19v3 M8 10h8 M8 14h5",
+    "ic_munyar_search": "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z M16 16l5 5",
+    "ic_munyar_phone": "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M10 6h4 M11 18h2",
+    "ic_munyar_shield": "M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5l8-3z M8.5 12l2.3 2.3 4.8-5",
+    "ic_munyar_wave": "M2 12h3l2-6 4 12 4-12 2 6h5",
+    "ic_munyar_apps": "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+    "ic_munyar_keyboard": "M3 6h18v12H3z M6 9h1 M9 9h1 M12 9h1 M15 9h1 M18 9h.1 M6 12h1 M9 12h1 M12 12h1 M15 12h1 M7 15h10",
+    "ic_munyar_tasks": "M4 5h2 M9 5h11 M4 12h2 M9 12h11 M4 19h2 M9 19h11 M4 5l.5.5L6 4",
+    "ic_munyar_bluetooth": "M7 7l10 10-5 4V3l5 4L7 17",
+    "ic_munyar_check": "M4 12l5 5L20 6",
+    "ic_munyar_alert": "M12 3L2.8 20h18.4L12 3z M12 9v5 M12 17h.01",
+}
+for name, path_data in ICON_PATHS.items():
+    icon_xml = f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFF8F1"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="{path_data}" />
+</vector>
+'''
+    (ICON_DIR / f"{name}.xml").write_text(icon_xml, encoding="utf-8")
+
+# A purpose-built MUNYAR monogram replaces the inherited upstream launcher foreground.
+launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFF8F1"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,78 L24,35 Q24,25 34,25 L43,25 Q54,25 54,38 Q54,25 65,25 L74,25 Q84,25 84,35 L84,78" />
+    <path android:fillColor="#F28C28" android:pathData="M54,12a6,6 0 1,0 0,12a6,6 0 1,0 0,-12" />
+    <path android:fillColor="#F28C28" android:pathData="M17,78a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
+    <path android:fillColor="#F28C28" android:pathData="M91,78a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
+</vector>
+'''
+(ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")
+
+cursor_mark = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#17120D"
+        android:strokeColor="#FFF8F1"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7,4 L7,37 L16,28 L22,43 L29,40 L23,25 L39,24 Z" />
+    <path
+        android:fillColor="#F28C28"
+        android:pathData="M12,14 L12,29 L17,24 L21,34 L24,33 L19,21 L29,20 Z" />
+    <path
+        android:fillColor="#FFF8F1"
+        android:pathData="M33,7a2,2 0 1,0 0,4a2,2 0 1,0 0,-4" />
+</vector>
+"""
+(ICON_DIR / "ic_munyar_cursor.xml").write_text(cursor_mark, encoding="utf-8")
+
+for launcher_icon in (
+    APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml",
+    APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
+):
+    icon_source = launcher_icon.read_text(encoding="utf-8")
+    icon_source = replace_once(
+        icon_source,
+        '@drawable/ic_launcher_foreground',
+        '@drawable/ic_munyar_foreground',
+        "MUNYAR adaptive launcher foreground",
+    )
+    launcher_icon.write_text(icon_source, encoding="utf-8")
+
+
+# Re-skin the floating agent pill and live pointer without changing gesture or action logic.
+OVERLAY = APP / "java" / "app" / "phonedive" / "Overlay.kt"
+overlay = OVERLAY.read_text(encoding="utf-8")
+
+overlay = replace_once(
+    overlay,
+    "import android.graphics.Color\n",
+    "import android.graphics.Color\nimport android.graphics.LinearGradient\n",
+    "floating glass gradient import",
+)
+
+overlay_state_colors = {
+    "IDLE(0xFF475569.toInt(), 0)": "IDLE(0xFF8A8178.toInt(), 0)",
+    "WAKE(0xFF6366F1.toInt(), 0)": "WAKE(0xFFF28C28.toInt(), 0)",
+    "LISTENING(0xFF3B82F6.toInt(), R.string.state_listening)": "LISTENING(0xFFF28C28.toInt(), R.string.state_listening)",
+    "FOLLOW_UP(0xFF06B6D4.toInt(), R.string.state_follow_up)": "FOLLOW_UP(0xFFFFA13A.toInt(), R.string.state_follow_up)",
+    "HEARING(0xFF0EA5E9.toInt(), R.string.state_listening)": "HEARING(0xFFFFB45C.toInt(), R.string.state_listening)",
+    "FINISHING(0xFF0EA5E9.toInt(), R.string.state_processing)": "FINISHING(0xFFFFB45C.toInt(), R.string.state_processing)",
+    "THINKING(0xFFF59E0B.toInt(), R.string.state_thinking)": "THINKING(0xFFF28C28.toInt(), R.string.state_thinking)",
+    "ACTING(0xFF10B981.toInt(), R.string.state_acting)": "ACTING(0xFFFFA13A.toInt(), R.string.state_acting)",
+    "WAITING(0xFFEF4444.toInt(), R.string.state_confirm)": "WAITING(0xFFC96A10.toInt(), R.string.state_confirm)",
+    "RECORDING(0xFFDC2626.toInt(), R.string.state_recording)": "RECORDING(0xFFE87924.toInt(), R.string.state_recording)",
+    "DONE(0xFF10B981.toInt(), R.string.state_done)": "DONE(0xFFFFB45C.toInt(), R.string.state_done)",
+}
+for old, new in overlay_state_colors.items():
+    overlay = replace_once(overlay, old, new, "MUNYAR floating agent state colors")
+# Premium smoked-glass capsule, with a subtle warm inner edge and larger touch target.
+overlay = replace_once(
+    overlay,
+    "paint.color = 0xED0F172A.toInt()\n            canvas.drawRoundRect(RectF(left, 0f, w, h), h / 2, h / 2, paint)",
+    """paint.shader = LinearGradient(
+                left, 0f, w, h,
+                intArrayOf(0xF2241A14.toInt(), 0xF5151110.toInt(), 0xF2241A14.toInt()),
+                null, Shader.TileMode.CLAMP,
+            )
+            canvas.drawRoundRect(RectF(left, 0f, w, h), h / 2, h / 2, paint)
+            paint.shader = null""",
+    "floating smoked-glass capsule",
+)
+overlay = replace_once(overlay, "const val PILL_H = 44f", "const val PILL_H = 48f", "floating pill touch target")
+# Pointer trails, target rings, tap ripples and highlight boxes share the orange brand accent.
+for old, new in {
+    "0x223B82F6": "0x33F28C28",
+    "0xFF3B82F6.toInt()": "0xFFF28C28.toInt()",
+    "Color.argb(a, 15, 23, 42)": "Color.argb(a, 23, 18, 13)",
+    "Color.argb(a, 56, 189, 248)": "Color.argb(a, 242, 140, 40)",
+    "0xFFFFC83D.toInt()": "0xFFF28C28.toInt()",
+    "0xFF0088FF.toInt()": "0xFFF28C28.toInt()",
+    "0xFF161522.toInt()": "0xFF17120D.toInt()",
+    "0xF00F172A.toInt()": "0xF217120D.toInt()",
+}.items():
+    overlay = overlay.replace(old, new)
+
+overlay = replace_once(
+    overlay,
+    """private val cursorBitmap: Bitmap? = runCatching {
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_cursor_glider)
+        }.getOrNull()""",
+    """private val cursorBitmap: Bitmap? = runCatching {
+            val drawable = context.getDrawable(R.drawable.ic_munyar_cursor) ?: return@runCatching null
+            val bitmap = Bitmap.createBitmap(dp(48f).toInt().coerceAtLeast(1), dp(48f).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val cursorCanvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+            drawable.draw(cursorCanvas)
+            bitmap
+        }.getOrNull()""",
+    "MUNYAR vector cursor rendering",
+)
+OVERLAY.write_text(overlay, encoding="utf-8")
+
+# Keep all drawable/vector resources valid and verify the full branded icon family.
+checks.update({
+    "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
+    "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
+    "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
+    "custom MUNYAR vector cursor": (ICON_DIR / "ic_munyar_cursor.xml").is_file(),
+    "floating capsule glass skin": "0xF2241A14.toInt()" in OVERLAY.read_text(encoding="utf-8"),
+    "48dp floating touch target": "const val PILL_H = 48f" in OVERLAY.read_text(encoding="utf-8"),
+    "vector cursor is rendered": "R.drawable.ic_munyar_cursor" in OVERLAY.read_text(encoding="utf-8"),
+})
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("Branding verification failed: " + ", ".join(failed))
+
+print("MUNYAR identity and orange/black/white DayNight theme applied; original PhoneDive attribution preserved.")

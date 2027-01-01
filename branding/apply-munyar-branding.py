@@ -390,6 +390,13 @@ if upstream_credit not in main:
     raise SystemExit("Original PhoneDive About attribution was not found; refusing to remove or replace it.")
 if munyar_credit not in main:
     main = main.replace(upstream_credit, upstream_credit + "\n                " + munyar_credit, 1)
+social_links = [
+    'Triple("Instagram · MUNYAR", "@mniar_zaour", "https://www.instagram.com/invites/contact/?utm_source=ig_contact_invite&utm_medium=copy_link&utm_content=szxlmsz"),',
+    'Triple("Facebook · MUNYAR", "facebook.com/share/1EZkwZaAbP", "https://www.facebook.com/share/1EZkwZaAbP/"),',
+]
+for social_link in social_links:
+    if social_link not in main:
+        main = main.replace(munyar_credit, munyar_credit + "\n                " + social_link, 1)
 MAIN.write_text(main, encoding="utf-8")
 
 # Assert key patches and original author attribution before building.
@@ -456,16 +463,17 @@ launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/and
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFF8F1"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M24,78 L24,35 Q24,25 34,25 L43,25 Q54,25 54,38 Q54,25 65,25 L74,25 Q84,25 84,35 L84,78" />
-    <path android:fillColor="#F28C28" android:pathData="M54,12a6,6 0 1,0 0,12a6,6 0 1,0 0,-12" />
-    <path android:fillColor="#F28C28" android:pathData="M17,78a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
-    <path android:fillColor="#F28C28" android:pathData="M91,78a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
+    <path android:fillColor="#FFFFA13A"
+        android:pathData="M54,14 C76,14 91,30 91,52 C91,68 84,78 72,86 C64,92 58,96 48,94 C29,92 17,78 17,58 C17,34 32,14 54,14 Z"/>
+    <path android:fillColor="#FFFFC078"
+        android:pathData="M34,25 C43,17 58,17 68,23 C56,20 44,27 38,39 C32,52 33,67 41,78 C27,69 24,42 34,25 Z"/>
+    <path android:fillColor="#FF24170F"
+        android:pathData="M42,43 C42,37 46,33 50,35 C54,37 53,45 50,50 C47,55 42,51 42,43 Z M61,46 C61,40 65,36 69,38 C73,40 72,48 69,53 C66,58 61,54 61,46 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FF24170F"
+        android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M46,65 C52,72 61,73 68,66"/>
+    <path android:fillColor="#FFFFC078"
+        android:pathData="M82,12 L85,20 L93,23 L85,26 L82,34 L79,26 L71,23 L79,20 Z"/>
 </vector>
 '''
 (ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")
@@ -475,19 +483,13 @@ cursor_mark = """<vector xmlns:android="http://schemas.android.com/apk/res/andro
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
-    <path
-        android:fillColor="#17120D"
-        android:strokeColor="#FFF8F1"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M7,4 L7,37 L16,28 L22,43 L29,40 L23,25 L39,24 Z" />
-    <path
-        android:fillColor="#F28C28"
-        android:pathData="M12,14 L12,29 L17,24 L21,34 L24,33 L19,21 L29,20 Z" />
-    <path
-        android:fillColor="#FFF8F1"
-        android:pathData="M33,7a2,2 0 1,0 0,4a2,2 0 1,0 0,-4" />
+    <path android:fillColor="#FF24170F" android:strokeColor="#FFFFC078"
+        android:strokeWidth="2.2" android:strokeLineJoin="round"
+        android:pathData="M7,4 L7,38 L16,29 L22,43 L29,40 L23,26 L40,25 Z"/>
+    <path android:fillColor="#FFFFA13A"
+        android:pathData="M11,13 L11,29 L17,23 L22,35 L25,33 L19,20 L31,19 Z"/>
+    <path android:fillColor="#FFFFC078"
+        android:pathData="M34,5 L36,10 L41,12 L36,14 L34,19 L32,14 L27,12 L32,10 Z"/>
 </vector>
 """
 (ICON_DIR / "ic_munyar_cursor.xml").write_text(cursor_mark, encoding="utf-8")
@@ -581,6 +583,9 @@ checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
+    "bubble-inspired launcher silhouette": "M54,14 C76,14 91,30 91,52" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
+    "Instagram developer link": "instagram.com/invites/contact/?utm_source=ig_contact_invite" in MAIN.read_text(encoding="utf-8"),
+    "Facebook developer link": "facebook.com/share/1EZkwZaAbP" in MAIN.read_text(encoding="utf-8"),
     "custom MUNYAR vector cursor": (ICON_DIR / "ic_munyar_cursor.xml").is_file(),
     "floating capsule glass skin": "0xF2241A14.toInt()" in OVERLAY.read_text(encoding="utf-8"),
     "48dp floating touch target": "const val PILL_H = 48f" in OVERLAY.read_text(encoding="utf-8"),

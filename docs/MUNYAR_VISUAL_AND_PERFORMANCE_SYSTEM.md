@@ -20,6 +20,18 @@ Amber is reserved for primary actions, selected states, focus, and meaningful ac
 - Respect Android font scaling, display cutouts, RTL layout, and touch target sizing.
 - Honor the system light/dark appearance. Do not hard-code light text on light surfaces or dark text on dark surfaces.
 
+## Native rendering and component technology
+
+The current Android app is a native Kotlin/View application, not a web page embedded in a WebView. Keep its existing architecture and use the already-present Material 3 Android theme as the component baseline. The MUNYAR skin layers:
+
+- Android VectorDrawable assets for crisp density-independent icons and cursor artwork.
+- Native Canvas/Drawable rendering for the animated hero artwork and gradient canvas.
+- GradientDrawable surfaces for low-cost translucent cards, fields, and capsule controls.
+- Edge-to-edge system bars and Android DayNight resources for system appearance adaptation.
+- Native accessibility semantics, minimum touch targets, and RTL-aware layout.
+
+Do not add a large graphics dependency just to imitate blur. Real-time blur can increase GPU and battery cost on mid-range phones; use restrained translucent fills, fine strokes, layered gradients, and elevation instead. Any future Compose/Material 3 migration must be a separately tested UI layer and must not replace or bypass the upstream agent, voice, accessibility, or task execution code.
+
 ## Iconography
 
 The branding overlay creates a consistent Android VectorDrawable family under `res/drawable`:
@@ -48,3 +60,12 @@ For command accuracy, report task completion only after checking the observed re
 ## Release gates
 
 A green CI build confirms source compilation, unit tests, APK assembly, and signature verification. It does not establish real-device visual quality, provider availability, audio routing, or universal third-party app automation. Those require physical-device tests across representative Android versions and apps.
+
+## Signing and Play Protect
+
+- APK signature validity is not the same as a trusted production identity. The CI workflow can use a private release keystore supplied through GitHub Actions secrets; without it, Gradle falls back to its debug signing certificate and the artifact is test-only.
+- Never commit a keystore, passwords, API keys, or signing material to the repository.
+- Configure the following GitHub Actions secrets before producing a public release: `MUNYAR_RELEASE_KEYSTORE_BASE64`, `MUNYAR_RELEASE_STORE_PASSWORD`, `MUNYAR_RELEASE_KEY_ALIAS`, and `MUNYAR_RELEASE_KEY_PASSWORD`.
+- Keep the same release key for future updates. Changing the signing identity can prevent Android from installing an update over an existing installation.
+- A side-loaded APK can still receive a Play Protect warning even when correctly signed. Signing does not guarantee that Google will classify an app as safe. For broad distribution, use Google Play's testing tracks and Play App Signing, complete the required declarations and policy review, and address any specific Play Protect detection through Google's review/reporting process. Do not ask users to disable device protection.
+- The app includes powerful, user-enabled Accessibility, notification-listener, microphone, overlay, and screen-capture capabilities. Keep each capability opt-in, clearly disclosed, and limited to its stated purpose. Do not remove security prompts or hide service behavior to avoid warnings.

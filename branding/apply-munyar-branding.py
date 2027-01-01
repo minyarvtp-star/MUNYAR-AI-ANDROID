@@ -589,4 +589,97 @@ failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Branding verification failed: " + ", ".join(failed))
 
+
+# MUNYAR release identity: keep the package/version and updater aligned with this repository.
+gradle = GRADLE.read_text(encoding="utf-8")
+gradle = gradle.replace('versionCode = 13', 'versionCode = 14', 1)
+gradle = gradle.replace('versionName = "1.0.0-munyar"', 'versionName = "1.1.0"', 1)
+GRADLE.write_text(gradle, encoding="utf-8")
+
+UPDATES = APP / "java" / "app" / "phonedive" / "Updates.kt"
+UPDATES.write_text(r'''package app.phonedive
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+
+/**
+ * MUNYAR release channel. A release is considered available only when the
+ * MUNYAR repository publishes a GitHub Release with the named APK asset.
+ * No device or user information is sent by this version check.
+ */
+object Updates {
+    const val APK_URL = "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest/download/MUNYAR-BRAIN.apk"
+    const val CHECK_EVERY_MS = 12 * 60 * 60_000L
+    private const val LATEST_URL = "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest"
+
+    suspend fun latest(): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            Http.auth.newCall(Request.Builder().url(LATEST_URL).head().build()).execute().use {
+                versionIn(it.header("location"))
+            }
+        }.getOrNull()
+    }
+
+    /** Accepts GitHub release redirects such as /releases/tag/v1.2.3. */
+    fun versionIn(location: String?): String? =
+        location?.let { Regex("""/releases/tag/v?(\d+(?:\.\d+)*)/?$""").find(it)?.groupValues?.get(1) }
+
+    /** Numeric, component-wise comparison; malformed or prerelease values are rejected. */
+    fun isNewer(latest: String?, current: String): Boolean {
+        fun parse(value: String): List<Int>? {
+            if (!value.matches(Regex("""\d+(?:\.\d+){1,3}"""))) return null
+            return value.split('.').map { it.toIntOrNull() ?: return null }
+        }
+        val a = latest?.let(::parse) ?: return false
+        val b = parse(current) ?: return false
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val diff = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (diff != 0) return diff > 0
+        }
+        return false
+    }
+}
+''', encoding="utf-8")
+
+# Add focused regression tests for the MUNYAR-only update channel and version ordering.
+TESTS = ANDROID / "app" / "src" / "test" / "java" / "app" / "phonedive"
+TESTS.mkdir(parents=True, exist_ok=True)
+(TESTS / "MunyarUpdatesTest.kt").write_text(r'''package app.phonedive
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MunyarUpdatesTest {
+    @Test fun parsesMUNYARReleaseRedirect() {
+        assertEquals("1.2.3", Updates.versionIn("https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/tag/v1.2.3"))
+        assertEquals("1.2.3", Updates.versionIn("https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/tag/1.2.3"))
+        assertEquals(null, Updates.versionIn("https://github.com/tamtom/phonedive/releases/tag/v99.0.0"))
+        assertEquals(null, Updates.versionIn(null))
+    }
+
+    @Test fun comparesNumericVersions() {
+        assertTrue(Updates.isNewer("1.1.1", "1.1.0"))
+        assertTrue(Updates.isNewer("1.2.0", "1.11"))
+        assertFalse(Updates.isNewer("1.1.0", "1.1.0"))
+        assertFalse(Updates.isNewer("1.0.9", "1.1.0"))
+        assertFalse(Updates.isNewer("v1.2.0", "1.1.0"))
+        assertFalse(Updates.isNewer("1.2.0-beta", "1.1.0"))
+    }
+}
+''', encoding="utf-8")
+
+checks.update({
+    "MUNYAR version code 14": 'versionCode = 14' in GRADLE.read_text(encoding="utf-8"),
+    "MUNYAR semantic version 1.1.0": 'versionName = "1.1.0"' in GRADLE.read_text(encoding="utf-8"),
+    "MUNYAR-only release updater": "minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest" in UPDATES.read_text(encoding="utf-8"),
+    "no upstream PhoneDive updater": "tamtom/phonedive/releases" not in UPDATES.read_text(encoding="utf-8"),
+    "MUNYAR update regression tests": (TESTS / "MunyarUpdatesTest.kt").is_file(),
+})
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("MUNYAR release verification failed: " + ", ".join(failed))
+
 print("MUNYAR identity and orange/black/white DayNight theme applied; original PhoneDive attribution preserved.")

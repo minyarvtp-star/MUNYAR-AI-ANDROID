@@ -715,6 +715,69 @@ for old, new in {
     dive_theme = dive_theme.replace(old, new)
 DIVE_THEME.write_text(dive_theme, encoding="utf-8")
 
+# Reuse eye bounds during animation to avoid allocating RectF objects on every frame.
+eye_props = "    private val facePath = Path()"
+eye_props_new = """    private val facePath = Path()
+    private val leftEyeBounds = RectF()
+    private val rightEyeBounds = RectF()"""
+if eye_props in dive_theme and "private val leftEyeBounds = RectF()" not in dive_theme:
+    dive_theme = dive_theme.replace(eye_props, eye_props_new, 1)
+dive_theme = dive_theme.replace(
+    "canvas.drawOval(RectF(cx - side * 0.19f - eyeW / 2f, cy - side * 0.12f - eyeH / 2f,\n                cx - side * 0.19f + eyeW / 2f, cy - side * 0.12f + eyeH / 2f), symbolPaint)",
+    "leftEyeBounds.set(cx - side * 0.19f - eyeW / 2f, cy - side * 0.12f - eyeH / 2f,\n                cx - side * 0.19f + eyeW / 2f, cy - side * 0.12f + eyeH / 2f)\n            canvas.drawOval(leftEyeBounds, symbolPaint)"
+)
+dive_theme = dive_theme.replace(
+    "canvas.drawOval(RectF(cx + side * 0.13f - eyeW / 2f, cy - side * 0.08f - eyeH / 2f,\n                cx + side * 0.13f + eyeW / 2f, cy - side * 0.08f + eyeH / 2f), symbolPaint)",
+    "rightEyeBounds.set(cx + side * 0.13f - eyeW / 2f, cy - side * 0.08f - eyeH / 2f,\n                cx + side * 0.13f + eyeW / 2f, cy - side * 0.08f + eyeH / 2f)\n            canvas.drawOval(rightEyeBounds, symbolPaint)"
+)
+DIVE_THEME.write_text(dive_theme, encoding="utf-8")
+
+# Instrument actual command execution latency without changing scheduling or command semantics.
+AGENT = APP / "java" / "app" / "phonedive" / "Agent.kt"
+agent = AGENT.read_text(encoding="utf-8")
+old_execute = "                val result = execute(cmd, current, task)"
+new_execute = """                val commandStartedAt = SystemClock.uptimeMillis()
+                val result = execute(cmd, current, task)
+                val commandElapsedMs = SystemClock.uptimeMillis() - commandStartedAt
+                if (cmd.mutating || commandElapsedMs >= 400L) {
+                    log("command ${cmd.verb} completed in ${commandElapsedMs} ms")
+                }"""
+if old_execute in agent:
+    agent = replace_once(agent, old_execute, new_execute, "per-command latency instrumentation")
+elif new_execute not in agent:
+    raise SystemExit("Agent command execution timing anchor not found")
+AGENT.write_text(agent, encoding="utf-8")
+
+# Focused tests protect the fast-path/adaptive-reasoning decisions from regressions.
+performance_test = TESTS / "MunyarPerformancePolicyTest.kt"
+performance_test.write_text(r'''package app.phonedive
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MunyarPerformancePolicyTest {
+    @Test fun offModeNeverAddsThinkingLatency() {
+        assertFalse(AdaptiveThinking.shouldThink("off", 12, 3, 1, "failed"))
+    }
+
+    @Test fun autoModeKeepsRoutineScreensFast() {
+        assertFalse(AdaptiveThinking.shouldThink("auto", 1, 0, 18, null))
+    }
+
+    @Test fun autoModeEscalatesWhenEvidenceIsWeakOrExecutionIsStuck() {
+        assertTrue(AdaptiveThinking.shouldThink("auto", 1, 0, 4, null))
+        assertTrue(AdaptiveThinking.shouldThink("auto", 2, 1, 20, null))
+        assertTrue(AdaptiveThinking.shouldThink("auto", 2, 0, 20, "target not found"))
+        assertTrue(AdaptiveThinking.shouldThink("auto", 8, 0, 20, null))
+    }
+
+    @Test fun explicitLowModeAlwaysUsesReasoning() {
+        assertTrue(AdaptiveThinking.shouldThink("low", 1, 0, 30, null))
+    }
+}
+''', encoding="utf-8")
+
 # Keep all drawable/vector resources valid and verify the full branded icon family.
 checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
@@ -724,6 +787,9 @@ checks.update({
     "smooth MUNYAR bubble silhouette": "cx + side * 0.64f" in DIVE_THEME.read_text(encoding="utf-8"),
     "MUNYAR mascot face": "MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8") or "Friendly MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8"),
     "idle animation disabled": "(!live && !alert)" in DIVE_THEME.read_text(encoding="utf-8"),
+    "bubble eye bounds reused": "private val leftEyeBounds = RectF()" in DIVE_THEME.read_text(encoding="utf-8"),
+    "agent command latency instrumentation": "commandElapsedMs" in AGENT.read_text(encoding="utf-8"),
+    "adaptive performance regression tests": (TESTS / "MunyarPerformancePolicyTest.kt").is_file(),
     "warm bubble halo": "0x48F28C28" in DIVE_THEME.read_text(encoding="utf-8"),
     "Instagram developer link": "instagram.com/invites/contact/?utm_source=ig_contact_invite" in MAIN.read_text(encoding="utf-8"),
     "Facebook developer link": "facebook.com/share/1EZkwZaAbP" in MAIN.read_text(encoding="utf-8"),

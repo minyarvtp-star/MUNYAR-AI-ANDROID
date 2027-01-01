@@ -39,6 +39,9 @@ jobs:
           python3 -m py_compile branding/apply-munyar-branding.py
           python3 branding/apply-munyar-branding.py
           python3 branding/apply-munyar-branding.py
+          python3 -m py_compile branding/apply-munyar-updates.py
+          python3 branding/apply-munyar-updates.py
+          python3 branding/apply-munyar-updates.py
           git diff --check
 
       - name: Set release version from the pushed tag

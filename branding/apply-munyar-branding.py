@@ -695,7 +695,7 @@ new_face = """            // Friendly MUNYAR bubble face, drawn with reusable Pa
             symbolPaint.style = Paint.Style.FILL"""
 if old_glider in dive_theme:
     dive_theme = replace_once(dive_theme, old_glider, new_face, "MUNYAR bubble mascot face")
-elif new_face not in dive_theme:
+elif "Friendly MUNYAR bubble face" not in dive_theme:
     raise SystemExit("MUNYAR bubble mascot face anchor not found")
 # Replace legacy cool-toned state blooms with the brand's warm amber family.
 for old, new in {

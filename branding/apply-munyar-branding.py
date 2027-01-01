@@ -623,7 +623,9 @@ object Updates {
 
     /** Accepts GitHub release redirects such as /releases/tag/v1.2.3. */
     fun versionIn(location: String?): String? =
-        location?.let { Regex("""/releases/tag/v?(\d+(?:\.\d+)*)/?$""").find(it)?.groupValues?.get(1) }
+        location
+            ?.takeIf { it.startsWith("https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/tag/") }
+            ?.let { Regex("""/releases/tag/v?(\d+(?:\.\d+)*)/?$""").find(it)?.groupValues?.get(1) }
 
     /** Numeric, component-wise comparison; malformed or prerelease values are rejected. */
     fun isNewer(latest: String?, current: String): Boolean {

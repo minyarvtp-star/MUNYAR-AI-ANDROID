@@ -614,7 +614,7 @@ elif new_live not in dive_theme:
 if "private val facePath = Path()" not in dive_theme:
     dive_theme = replace_once(dive_theme, "    private val cloudPath = Path()", "    private val cloudPath = Path()\n    private val facePath = Path()", "bubble face path cache")
 old_gate = "if (!animatorsEnabled() || visibility != VISIBLE || animator != null) return"
-new_gate = "if (!animatorsEnabled() || visibility != VISIBLE || animator != null || (!live && !alert)) return"
+new_gate = "if (!animatorsEnabled() || !isAttachedToWindow || visibility != VISIBLE || animator != null || (!live && !alert)) return"
 if old_gate in dive_theme:
     dive_theme = replace_once(dive_theme, old_gate, new_gate, "animate only during active states")
 elif new_gate not in dive_theme:

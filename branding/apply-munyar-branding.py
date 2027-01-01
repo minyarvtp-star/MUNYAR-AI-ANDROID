@@ -41,6 +41,7 @@ for relative in ("res/values/strings.xml", "res/values-ar/strings.xml"):
     source = source.replace("من تطوير عمر التميمي", "تابع صانع MUNYAR")
     source = source.replace("تابع @omartamimi.ai على إنستغرام لتحديثات MUNYAR وأدوات الذكاء الاصطناعي الجديدة.", "تابع @mniar_zaour على إنستغرام لأخبار MUNYAR والتحديثات الجديدة.")
     source = source.replace("تابع @omartamimi.ai على إنستغرام لتحديثات PhoneDive وأدوات الذكاء الاصطناعي الجديدة.", "تابع @mniar_zaour على إنستغرام لأخبار MUNYAR والتحديثات الجديدة.")
+    source = source.replace("تابع @omartamimi.ai على إنستغرام لتحديثات PhoneDive وأدوات الذكاء الاصطناعي الجديدة.", "تابع @mniar_zaour على إنستغرام لأخبار MUNYAR والتحديثات الجديدة.")
     source = source.replace("تابع @omartamimi.ai", "تابع @mniar_zaour")
     source = source.replace("Follow Omar Altamimi", "Follow the MUNYAR creator")
     source = source.replace("@omartamimi.ai", "@mniar_zaour")
@@ -1282,7 +1283,7 @@ paths_xml.write_text('''<?xml version="1.0" encoding="utf-8"?>
 main = MAIN.read_text(encoding="utf-8")
 main = replace_once(
     main,
-    'Updates.downloadAndInstall(this@MainActivity)',
+    'startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.APK_URL)))',
     'Updates.downloadAndInstall(this@MainActivity)',
     "MUNYAR in-app APK download and install",
 )

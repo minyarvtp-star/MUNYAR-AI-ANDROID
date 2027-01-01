@@ -147,7 +147,7 @@ main = MAIN.read_text(encoding="utf-8")
 main = replace_once(
     main,
     "        setContentView(frame)\n        setSettingsVisible(showingSettings, sync = false)",
-    "        setContentView(frame)\n        Updates.schedule(this)\n        setSettingsVisible(showingSettings, sync = false)",
+    "        setContentView(frame)\n        runCatching { Updates.schedule(this) }.onFailure { android.util.Log.e(\"MUNYAR\", \"Background update scheduling failed\", it) }\n        setSettingsVisible(showingSettings, sync = false)",
     "schedule background update checks",
 )
 old_check = '''            if (latest != null) {

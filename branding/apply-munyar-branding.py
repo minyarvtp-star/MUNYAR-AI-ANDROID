@@ -583,6 +583,8 @@ OVERLAY.write_text(overlay, encoding="utf-8")
 # continuous animation is enabled only while listening or showing an alert to reduce GPU/battery use.
 DIVE_THEME = APP / "java" / "app" / "phonedive" / "DiveTheme.kt"
 dive_theme = DIVE_THEME.read_text(encoding="utf-8")
+if "import android.graphics.RectF" not in dive_theme:
+    dive_theme = dive_theme.replace("import android.graphics.Rect\\n", "import android.graphics.Rect\\nimport android.graphics.RectF\\n", 1)
 old_live = """                field = value
                 invalidate()
             }

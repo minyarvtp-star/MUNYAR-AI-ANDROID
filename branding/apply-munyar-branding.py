@@ -482,6 +482,14 @@ for launcher_icon in (
 # Re-skin the floating agent pill and live pointer without changing gesture or action logic.
 OVERLAY = APP / "java" / "app" / "phonedive" / "Overlay.kt"
 overlay = OVERLAY.read_text(encoding="utf-8")
+
+overlay = replace_once(
+    overlay,
+    "import android.graphics.Color\\n",
+    "import android.graphics.Color\\nimport android.graphics.LinearGradient\\n",
+    "floating glass gradient import",
+)
+
 overlay_state_colors = {
     "IDLE(0xFF475569.toInt(), 0)": "IDLE(0xFF8A8178.toInt(), 0)",
     "WAKE(0xFF6366F1.toInt(), 0)": "WAKE(0xFFF28C28.toInt(), 0)",

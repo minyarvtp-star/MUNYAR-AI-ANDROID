@@ -578,12 +578,153 @@ overlay = replace_once(
 )
 OVERLAY.write_text(overlay, encoding="utf-8")
 
+
+# Rebuild the floating mascot as a smooth orange MUNYAR bubble. Keep idle rendering static:
+# continuous animation is enabled only while listening or showing an alert to reduce GPU/battery use.
+DIVE_THEME = APP / "java" / "app" / "phonedive" / "DiveTheme.kt"
+dive_theme = DIVE_THEME.read_text(encoding="utf-8")
+old_live = """                field = value
+                invalidate()
+            }
+        }
+    var alert: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }"""
+new_live = """                field = value
+                updateMotionState()
+                invalidate()
+            }
+        }
+    var alert: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateMotionState()
+                invalidate()
+            }
+        }"""
+if old_live in dive_theme:
+    dive_theme = replace_once(dive_theme, old_live, new_live, "bubble state-driven animation")
+elif new_live not in dive_theme:
+    raise SystemExit("MUNYAR bubble state setter anchor not found")
+if "private val facePath = Path()" not in dive_theme:
+    dive_theme = replace_once(dive_theme, "    private val cloudPath = Path()", "    private val cloudPath = Path()\n    private val facePath = Path()", "bubble face path cache")
+old_gate = "if (!animatorsEnabled() || visibility != VISIBLE || animator != null) return"
+new_gate = "if (!animatorsEnabled() || visibility != VISIBLE || animator != null || (!live && !alert)) return"
+if old_gate in dive_theme:
+    dive_theme = replace_once(dive_theme, old_gate, new_gate, "animate only during active states")
+elif new_gate not in dive_theme:
+    raise SystemExit("MUNYAR bubble animator guard not found")
+old_stop = """    private fun stopMotion() {
+        animator?.cancel()
+        animator = null
+    }"""
+new_stop = """    private fun updateMotionState() {
+        if (visibility == VISIBLE && (live || alert)) startMotionIfVisible() else stopMotion()
+    }
+
+    private fun stopMotion() {
+        animator?.cancel()
+        animator = null
+        phase = 0f
+    }"""
+if old_stop in dive_theme:
+    dive_theme = replace_once(dive_theme, old_stop, new_stop, "stop idle bubble animation")
+elif new_stop not in dive_theme:
+    raise SystemExit("MUNYAR bubble stop animation anchor not found")
+path_start = dive_theme.index("    private fun buildCloudPath(")
+draw_start = dive_theme.index("    override fun onDraw(canvas: Canvas)", path_start)
+smooth_path = """    private fun buildCloudPath(cx: Float, cy: Float, side: Float) {
+        cloudPath.reset()
+        cloudPath.moveTo(cx - side * 0.06f, cy - side * 0.47f)
+        cloudPath.cubicTo(
+            cx + side * 0.25f, cy - side * 0.52f,
+            cx + side * 0.49f, cy - side * 0.31f,
+            cx + side * 0.49f, cy - side * 0.02f,
+        )
+        cloudPath.cubicTo(
+            cx + side * 0.47f, cy + side * 0.22f,
+            cx + side * 0.56f, cy + side * 0.39f,
+            cx + side * 0.64f, cy + side * 0.47f,
+        )
+        cloudPath.cubicTo(
+            cx + side * 0.43f, cy + side * 0.53f,
+            cx + side * 0.30f, cy + side * 0.43f,
+            cx + side * 0.14f, cy + side * 0.47f,
+        )
+        cloudPath.cubicTo(
+            cx - side * 0.18f, cy + side * 0.55f,
+            cx - side * 0.49f, cy + side * 0.34f,
+            cx - side * 0.49f, cy + side * 0.04f,
+        )
+        cloudPath.cubicTo(
+            cx - side * 0.49f, cy - side * 0.24f,
+            cx - side * 0.32f, cy - side * 0.46f,
+            cx - side * 0.06f, cy - side * 0.47f,
+        )
+        cloudPath.close()
+    }
+
+"""
+dive_theme = dive_theme[:path_start] + smooth_path + dive_theme[draw_start:]
+old_else = """        } else {
+            val gliderSize = side * 0.60f
+            DiveGliderPainter.draw(canvas, cx - gliderSize / 2f - side * 0.01f, cy - gliderSize / 2f + side * 0.01f, gliderSize, outlined = false)
+        }"""
+new_else = """        } else {
+            // Friendly MUNYAR bubble face, drawn with reusable Paint/Path objects (no per-frame allocations).
+            symbolPaint.color = 0xFF28170F.toInt()
+            symbolPaint.style = Paint.Style.FILL
+            val eyeW = side * 0.075f
+            val eyeH = side * 0.135f
+            canvas.drawOval(RectF(cx - side * 0.19f - eyeW / 2f, cy - side * 0.12f - eyeH / 2f,
+                cx - side * 0.19f + eyeW / 2f, cy - side * 0.12f + eyeH / 2f), symbolPaint)
+            canvas.drawOval(RectF(cx + side * 0.13f - eyeW / 2f, cy - side * 0.08f - eyeH / 2f,
+                cx + side * 0.13f + eyeW / 2f, cy - side * 0.08f + eyeH / 2f), symbolPaint)
+            facePath.reset()
+            facePath.moveTo(cx - side * 0.12f, cy + side * 0.12f)
+            facePath.cubicTo(cx - side * 0.06f, cy + side * 0.27f,
+                cx + side * 0.10f, cy + side * 0.28f, cx + side * 0.19f, cy + side * 0.15f)
+            symbolPaint.style = Paint.Style.STROKE
+            symbolPaint.strokeWidth = side * 0.035f
+            symbolPaint.strokeCap = Paint.Cap.ROUND
+            canvas.drawPath(facePath, symbolPaint)
+            symbolPaint.style = Paint.Style.FILL
+        }"""
+if old_else in dive_theme:
+    dive_theme = replace_once(dive_theme, old_else, new_else, "MUNYAR bubble mascot face")
+elif new_else not in dive_theme:
+    raise SystemExit("MUNYAR bubble mascot face anchor not found")
+# Replace legacy cool-toned state blooms with the brand's warm amber family.
+for old, new in {
+    "0x48D93F41": "0x48F28C28",
+    "0x480D9488": "0x48F28C28",
+    "0x45218DFA": "0x45F28C28",
+    "0x00218DFA": "0x00F28C28",
+    "0x38218DFA": "0x38F28C28",
+    "0xD46BE8FF.toInt()": "0xD4FFC078.toInt()",
+    "0x006BE8FF": "0x00FFC078",
+    "0x9EF0654A.toInt()": "0x9EF28C28.toInt()",
+    "0xD8F0654A.toInt()": "0xD8F28C28.toInt()",
+    "0x00F0654A": "0x00F28C28",
+}.items():
+    dive_theme = dive_theme.replace(old, new)
+DIVE_THEME.write_text(dive_theme, encoding="utf-8")
+
 # Keep all drawable/vector resources valid and verify the full branded icon family.
 checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
     "bubble-inspired launcher silhouette": "M54,14 C76,14 91,30 91,52" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
+    "smooth MUNYAR bubble silhouette": "cx + side * 0.64f" in DIVE_THEME.read_text(encoding="utf-8"),
+    "MUNYAR mascot face": "MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8") or "Friendly MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8"),
+    "idle animation disabled": "(!live && !alert)" in DIVE_THEME.read_text(encoding="utf-8"),
+    "warm bubble halo": "0x48F28C28" in DIVE_THEME.read_text(encoding="utf-8"),
     "Instagram developer link": "instagram.com/invites/contact/?utm_source=ig_contact_invite" in MAIN.read_text(encoding="utf-8"),
     "Facebook developer link": "facebook.com/share/1EZkwZaAbP" in MAIN.read_text(encoding="utf-8"),
     "custom MUNYAR vector cursor": (ICON_DIR / "ic_munyar_cursor.xml").is_file(),

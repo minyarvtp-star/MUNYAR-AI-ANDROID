@@ -223,6 +223,32 @@ for relative, block in strings.items():
         xml = xml.replace("</resources>", block + "</resources>")
         path.write_text(xml, encoding="utf-8")
 
+# Refine the launcher mark to follow the supplied MUNYAR robot/headset identity.
+# The artwork is a clean adaptive-icon foreground: dark visor, warm orange headset,
+# luminous eyes and a distinctive M monogram, all kept inside Android's safe area.
+icon = APP / "res" / "drawable" / "ic_munyar_foreground.xml"
+icon.write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF17120D" android:strokeColor="#FFFFA13A" android:strokeWidth="2.2"
+        android:pathData="M18,15 C18,8 24,4 31,4 L77,4 C84,4 90,8 90,15 L90,80 C90,88 84,94 76,94 L32,94 C24,94 18,88 18,80 Z"/>
+    <path android:fillColor="#FFBFC4CC" android:strokeColor="#FFFFC078" android:strokeWidth="2"
+        android:pathData="M28,34 C28,17 39,10 54,10 C69,10 80,19 80,34 L80,56 C80,72 68,82 54,82 C40,82 28,72 28,56 Z"/>
+    <path android:fillColor="#FF17120D" android:strokeColor="#FF4C4B4B" android:strokeWidth="1.5"
+        android:pathData="M34,35 C34,25 42,20 54,20 C66,20 74,25 74,35 L74,54 C74,64 66,70 54,70 C42,70 34,64 34,54 Z"/>
+    <path android:fillColor="#FFFFA13A" android:strokeColor="#FFFFD18E" android:strokeWidth="1.5"
+        android:pathData="M20,30 C20,20 25,15 31,15 L35,15 L35,57 L29,57 C23,57 20,52 20,46 Z M73,15 L78,15 C84,15 88,20 88,30 L88,46 C88,52 84,57 78,57 L73,57 Z"/>
+    <path android:fillColor="#FFFFB34F"
+        android:pathData="M41,42 C43,36 48,34 52,40 C49,39 47,41 46,45 C44,47 42,46 41,42 Z M56,40 C60,34 65,36 67,42 C66,46 64,47 62,45 C61,41 59,39 56,40 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFA13A" android:strokeWidth="3"
+        android:strokeLineCap="round" android:pathData="M45,56 C50,61 59,61 64,56"/>
+    <path android:fillColor="#FFFFA13A"
+        android:pathData="M40,76 L40,91 L47,84 L54,92 L61,84 L68,91 L68,76 L61,82 L54,74 L47,82 Z"/>
+    <path android:fillColor="#FFFFC078"
+        android:pathData="M92,22 C97,27 97,36 92,41 L89,38 C92,34 92,29 89,25 Z M98,13 C107,22 107,41 98,50 L95,47 C102,39 102,24 95,16 Z"/>
+</vector>
+""", encoding="utf-8")
+
 # Sanity checks for idempotency and required hooks.
 updates = UPDATES.read_text(encoding="utf-8")
 main = MAIN.read_text(encoding="utf-8")

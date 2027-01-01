@@ -199,35 +199,18 @@ for old, new in {
     theme = theme.replace(old, new)
 
 # Make cards and fields feel like restrained frosted glass rather than opaque flat blocks.
+# Work on the individual function blocks so the patch remains idempotent across repeated CI runs.
 theme = replace_once(
     theme,
     "fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE): GradientDrawable =",
     "fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =",
     "glass field drawable signature",
 )
-theme = replace_once(
-    theme,
-    "        setColor(DivePalette.FIELD_FILL)\n        cornerRadius = radiusDp * d",
-    "        setColor(fillColor)\n        cornerRadius = radiusDp * d",
-    "glass field drawable fill",
-)
-theme = replace_once(
-    theme,
-    "        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)\n    }\n\nfun diveFieldDrawable",
-    "        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)\n        setDither(true)\n    }\n\nfun diveFieldDrawable",
-    "glass card edge rendering",
-)
-# Replace flat fills with lightweight diagonal glass gradients (no blur dependency).
-theme = replace_once(
-    theme,
-    """fun diveCardDrawable(d: Float, radiusDp: Float = 24f, strokeColor: Int = Color.WHITE, fillColor: Int = DivePalette.CARD_FILL): GradientDrawable =
-    GradientDrawable().apply {
-        setColor(fillColor)
-        cornerRadius = radiusDp * d
-        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
-        setDither(true)
-    }""",
-    """fun diveCardDrawable(d: Float, radiusDp: Float = 24f, strokeColor: Int = Color.WHITE, fillColor: Int = DivePalette.CARD_FILL): GradientDrawable =
+
+card_start = theme.index("fun diveCardDrawable(")
+field_start = theme.index("fun diveFieldDrawable(", card_start)
+card_block = theme[card_start:field_start]
+card_gradient = """fun diveCardDrawable(d: Float, radiusDp: Float = 24f, strokeColor: Int = Color.WHITE, fillColor: Int = DivePalette.CARD_FILL): GradientDrawable =
     GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
         if (Color.red(fillColor) < 80)
@@ -238,18 +221,16 @@ theme = replace_once(
         cornerRadius = radiusDp * d
         setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
         setDither(true)
-    }""",
-    "layered frosted glass card gradient",
-)
-theme = replace_once(
-    theme,
-    """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
-    GradientDrawable().apply {
-        setColor(fillColor)
-        cornerRadius = radiusDp * d
-        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
-    }""",
-    """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
+    }
+
+"""
+if "GradientDrawable.Orientation.TL_BR" not in card_block:
+    theme = theme[:card_start] + card_gradient + theme[field_start:]
+
+field_start = theme.index("fun diveFieldDrawable(")
+field_end = theme.index("\nfun diveGradientPill(", field_start)
+field_block = theme[field_start:field_end]
+field_gradient = """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
     GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
         if (Color.red(fillColor) < 80)
@@ -260,9 +241,9 @@ theme = replace_once(
         cornerRadius = radiusDp * d
         setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
         setDither(true)
-    }""",
-    "layered frosted glass field gradient",
-)
+    }"""
+if "GradientDrawable.Orientation.TL_BR" not in field_block:
+    theme = theme[:field_start] + field_gradient + theme[field_end:]
 
 THEME.write_text(theme, encoding="utf-8")
 

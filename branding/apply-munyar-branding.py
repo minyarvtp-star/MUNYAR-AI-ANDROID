@@ -1025,15 +1025,15 @@ normalizer = r'''internal fun normalizeUiLabel(value: String): String {
     return normalized
         .lowercase(java.util.Locale.ROOT)
         .filterNot { ch ->
-            ch == '\\u0640' ||
-                ch == '\\u200B' || ch == '\\u200C' || ch == '\\u200D' ||
-                ch == '\\uFEFF' ||
+            ch == '\u0640' ||
+                ch == '\u200B' || ch == '\u200C' || ch == '\u200D' ||
+                ch == '\uFEFF' ||
                 Character.getType(ch) == Character.NON_SPACING_MARK.toInt() ||
                 Character.getType(ch) == Character.COMBINING_SPACING_MARK.toInt() ||
                 Character.getType(ch) == Character.ENCLOSING_MARK.toInt() ||
                 Character.getType(ch) == Character.FORMAT.toInt()
         }
-        .replace(Regex("\\\\s+"), " ")
+        .replace(Regex("\\\s+"), " ")
         .trim()
 }
 
@@ -1065,7 +1065,7 @@ class MunyarScreenMatchingTest {
     }
 
     @Test fun normalizesUnicodeCompatibilityAndDirectionMarks() {
-        assertEquals("search", normalizeUiLabel("\\u200FＳＥＡＲＣＨ\\u200E"))
+        assertEquals("search", normalizeUiLabel("\u200FＳＥＡＲＣＨ\u200E"))
         assertEquals("search", normalizeUiLabel(" Search   "))
     }
 

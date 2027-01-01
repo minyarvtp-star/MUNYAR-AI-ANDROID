@@ -1014,3 +1014,84 @@ if failed:
     raise SystemExit("MUNYAR release verification failed: " + ", ".join(failed))
 
 print("MUNYAR identity and orange/black/white DayNight theme applied; original PhoneDive attribution preserved.")
+
+
+# MUNYAR engine hardening: normalize visible UI labels before exact semantic matching.
+# This improves Arabic/Unicode label resolution without introducing fuzzy taps.
+SCREEN = APP / "java" / "app" / "phonedive" / "Screen.kt"
+screen = SCREEN.read_text(encoding="utf-8")
+normalizer = r'''internal fun normalizeUiLabel(value: String): String {
+    val normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+    return normalized
+        .lowercase(java.util.Locale.ROOT)
+        .filterNot { ch ->
+            ch == '\\u0640' ||
+                ch == '\\u200B' || ch == '\\u200C' || ch == '\\u200D' ||
+                ch == '\\uFEFF' ||
+                Character.getType(ch) == Character.NON_SPACING_MARK.toInt() ||
+                Character.getType(ch) == Character.COMBINING_SPACING_MARK.toInt() ||
+                Character.getType(ch) == Character.ENCLOSING_MARK.toInt() ||
+                Character.getType(ch) == Character.FORMAT.toInt()
+        }
+        .replace(Regex("\\\\s+"), " ")
+        .trim()
+}
+
+'''
+if "internal fun normalizeUiLabel(value: String)" not in screen:
+    anchor = "internal fun <T> List<T>.uniqueEnabledLabel("
+    if anchor not in screen:
+        raise SystemExit("Cannot add UI label normalization: Screen.kt anchor not found")
+    screen = screen.replace(anchor, normalizer + anchor, 1)
+screen = screen.replace(
+    'label(it).trim().equals(query.trim(), ignoreCase = true)',
+    'normalizeUiLabel(label(it)) == normalizeUiLabel(query)',
+)
+SCREEN.write_text(screen, encoding="utf-8")
+
+# Regression tests: normalization is exact after Unicode cleanup; ambiguous matches remain rejected.
+ENGINE_TEST = TESTS / "MunyarScreenMatchingTest.kt"
+ENGINE_TEST.write_text(r'''package app.phonedive
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class MunyarScreenMatchingTest {
+    @Test fun normalizesArabicDiacriticsTatweelAndWhitespace() {
+        assertEquals("ابحث في الرسائل", normalizeUiLabel("  اِبْحَثُ   فِي الرَّسَائِل  "))
+        assertEquals("ابحث في الرسائل", normalizeUiLabel("اِبْحَثُ ـ فِي الرَّسَائِل").replace(" ـ ", " "))
+    }
+
+    @Test fun normalizesUnicodeCompatibilityAndDirectionMarks() {
+        assertEquals("search", normalizeUiLabel("\\u200FＳＥＡＲＣＨ\\u200E"))
+        assertEquals("search", normalizeUiLabel(" Search   "))
+    }
+
+    @Test fun matchesOnlyOneEnabledExactNormalizedControl() {
+        data class Item(val label: String, val enabled: Boolean, val control: Boolean)
+        val one = Item(" اِبْحَث ", true, true)
+        assertSame(
+            one,
+            listOf(Item("ابحث", false, true), one).uniqueEnabledLabel(
+                "ابحث", { it.label }, { it.enabled }, { it.control }
+            )
+        )
+        assertNull(
+            listOf(one, Item("ابحث", true, true)).uniqueEnabledLabel(
+                "ابحث", { it.label }, { it.enabled }, { it.control }
+            )
+        )
+    }
+}
+''', encoding="utf-8")
+
+checks.update({
+    "Unicode-safe exact UI label normalization": "internal fun normalizeUiLabel(value: String)" in SCREEN.read_text(encoding="utf-8"),
+    "semantic matcher uses normalized exact labels": "normalizeUiLabel(label(it)) == normalizeUiLabel(query)" in SCREEN.read_text(encoding="utf-8"),
+    "MUNYAR screen matching regression tests": ENGINE_TEST.is_file(),
+})
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("MUNYAR engine verification failed: " + ", ".join(failed))

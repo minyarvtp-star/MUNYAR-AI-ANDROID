@@ -809,7 +809,7 @@ checks.update({
     "MUNYAR creator follow banner": "@mniar_zaour" in (APP / "res" / "values-ar" / "strings.xml").read_text(encoding="utf-8"),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
-    "bubble-inspired launcher silhouette": "M54,14 C76,14 91,30 91,52" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
+    "bubble-inspired launcher silhouette": "M53,25 C69,25 82,37 82,53" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
     "smooth MUNYAR bubble silhouette": "cx + side * 0.64f" in DIVE_THEME.read_text(encoding="utf-8"),
     "MUNYAR mascot face": "MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8") or "Friendly MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8"),
     "idle animation disabled": "(!live && !alert)" in DIVE_THEME.read_text(encoding="utf-8"),

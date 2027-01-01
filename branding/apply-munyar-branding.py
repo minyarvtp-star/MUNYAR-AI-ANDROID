@@ -34,6 +34,17 @@ for relative in ("res/values/strings.xml", "res/values-ar/strings.xml"):
     source = source.replace("PhoneDive", "MUNYAR")
     path.write_text(source, encoding="utf-8")
 
+# Replace the inherited one-time developer promotion with the MUNYAR creator profile.
+for relative in ("res/values/strings.xml", "res/values-ar/strings.xml"):
+    path = APP / relative
+    source = path.read_text(encoding="utf-8")
+    source = source.replace("من تطوير عمر التميمي", "تابع صانع MUNYAR")
+    source = source.replace("تابع @omartamimi.ai على إنستغرام لتحديثات MUNYAR وأدوات الذكاء الاصطناعي الجديدة.", "تابع @mniar_zaour على إنستغرام لأخبار MUNYAR والتحديثات الجديدة.")
+    source = source.replace("تابع @omartamimi.ai", "تابع @mniar_zaour")
+    source = source.replace("Follow Omar Altamimi", "Follow the MUNYAR creator")
+    source = source.replace("@omartamimi.ai", "@mniar_zaour")
+    path.write_text(source, encoding="utf-8")
+
 # Apply the MUNYAR conversational name at the provider adapters, not inside
 # the upstream prompt templates. This preserves upstream prompt grammar/tests.
 PROMPT_ADAPTER = APP / "java" / "app" / "phonedive" / "Prompt.kt"
@@ -382,6 +393,12 @@ NIGHT_STYLES.write_text("""<resources>
 </resources>
 """, encoding="utf-8")
 
+# Route the visible one-time follow banner to the MUNYAR creator account.
+main = MAIN.read_text(encoding="utf-8")
+main = main.replace('const val INSTAGRAM_URL = "https://www.instagram.com/omartamimi.ai/"',
+                    'const val INSTAGRAM_URL = "https://www.instagram.com/mniar_zaour/"')
+MAIN.write_text(main, encoding="utf-8")
+
 # Keep the original author credit and add MUNYAR project attribution without replacing either.
 upstream_credit = 'Triple(getString(R.string.about_github), "github.com/tamtom/phonedive", "https://github.com/tamtom/phonedive"),'
 munyar_credit = 'Triple("MUNYAR Project", "github.com/minyarvtp-star/MUNYAR-AI-ANDROID", "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID"),'
@@ -448,7 +465,7 @@ for name, path_data in ICON_PATHS.items():
     android:viewportHeight="24">
     <path
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF8F1"
+        android:strokeColor="#FF3A2517"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
@@ -463,17 +480,19 @@ launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/and
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FFFFA13A"
-        android:pathData="M54,14 C76,14 91,30 91,52 C91,68 84,78 72,86 C64,92 58,96 48,94 C29,92 17,78 17,58 C17,34 32,14 54,14 Z"/>
+    <path android:fillColor="#FF100E0E" android:strokeColor="#FFB66A43" android:strokeWidth="1.6"
+        android:pathData="M28,3 C13,3 3,13 3,28 L3,80 C3,95 13,105 28,105 L80,105 C95,105 105,95 105,80 L105,28 C105,13 95,3 80,3 Z"/>
+    <path android:fillColor="#FFFF9A35" android:strokeColor="#FFFFC078" android:strokeWidth="1.5"
+        android:pathData="M53,25 C69,25 82,37 82,53 C82,63 80,69 85,77 L91,85 L78,84 C71,88 64,91 53,91 C34,91 19,77 19,58 C19,40 33,25 53,25 Z"/>
     <path android:fillColor="#FFFFC078"
-        android:pathData="M34,25 C43,17 58,17 68,23 C56,20 44,27 38,39 C32,52 33,67 41,78 C27,69 24,42 34,25 Z"/>
-    <path android:fillColor="#FF24170F"
-        android:pathData="M42,43 C42,37 46,33 50,35 C54,37 53,45 50,50 C47,55 42,51 42,43 Z M61,46 C61,40 65,36 69,38 C73,40 72,48 69,53 C66,58 61,54 61,46 Z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#FF24170F"
-        android:strokeWidth="3.2" android:strokeLineCap="round"
-        android:pathData="M46,65 C52,72 61,73 68,66"/>
-    <path android:fillColor="#FFFFC078"
-        android:pathData="M82,12 L85,20 L93,23 L85,26 L82,34 L79,26 L71,23 L79,20 Z"/>
+        android:pathData="M34,33 C43,27 57,27 66,32 C52,29 40,39 36,52 C33,63 38,76 48,83 C31,78 24,51 34,33 Z"/>
+    <path android:fillColor="#FF21160F"
+        android:pathData="M39,47 C39,41 43,37 47,39 C51,41 50,49 47,54 C44,59 39,55 39,47 Z M59,50 C59,44 63,40 67,42 C71,44 70,52 67,57 C64,62 59,58 59,50 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FF21160F"
+        android:strokeWidth="3.1" android:strokeLineCap="round"
+        android:pathData="M43,67 C49,75 60,76 68,68"/>
+    <path android:fillColor="#FFFFB34F"
+        android:pathData="M84,12 L87,20 L95,23 L87,26 L84,34 L81,26 L73,23 L81,20 Z M96,30 L98,35 L103,37 L98,39 L96,44 L94,39 L89,37 L94,35 Z"/>
 </vector>
 '''
 (ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")
@@ -787,6 +806,7 @@ class MunyarPerformancePolicyTest {
 # Keep all drawable/vector resources valid and verify the full branded icon family.
 checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
+    "MUNYAR creator follow banner": "@mniar_zaour" in (APP / "res" / "values-ar" / "strings.xml").read_text(encoding="utf-8"),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
     "bubble-inspired launcher silhouette": "M54,14 C76,14 91,30 91,52" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
@@ -797,7 +817,7 @@ checks.update({
     "agent command latency instrumentation": "commandElapsedMs" in AGENT.read_text(encoding="utf-8"),
     "adaptive performance regression tests": (TESTS / "MunyarPerformancePolicyTest.kt").is_file(),
     "warm bubble halo": "0x48F28C28" in DIVE_THEME.read_text(encoding="utf-8"),
-    "Instagram developer link": "instagram.com/invites/contact/?utm_source=ig_contact_invite" in MAIN.read_text(encoding="utf-8"),
+    "Instagram developer link": "https://www.instagram.com/mniar_zaour/" in MAIN.read_text(encoding="utf-8"),
     "Facebook developer link": "facebook.com/share/1EZkwZaAbP" in MAIN.read_text(encoding="utf-8"),
     "custom MUNYAR vector cursor": (ICON_DIR / "ic_munyar_cursor.xml").is_file(),
     "floating capsule glass skin": "0xF2241A14.toInt()" in OVERLAY.read_text(encoding="utf-8"),

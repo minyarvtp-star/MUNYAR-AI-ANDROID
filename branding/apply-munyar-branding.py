@@ -662,7 +662,7 @@ class MunyarUpdatesTest {
 
     @Test fun comparesNumericVersions() {
         assertTrue(Updates.isNewer("1.1.1", "1.1.0"))
-        assertTrue(Updates.isNewer("1.2.0", "1.11"))
+        assertTrue(Updates.isNewer("1.12.0", "1.11"))
         assertFalse(Updates.isNewer("1.1.0", "1.1.0"))
         assertFalse(Updates.isNewer("1.0.9", "1.1.0"))
         assertFalse(Updates.isNewer("v1.2.0", "1.1.0"))

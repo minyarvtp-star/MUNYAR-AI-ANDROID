@@ -455,6 +455,53 @@ for launcher_icon in (
     )
     launcher_icon.write_text(icon_source, encoding="utf-8")
 
+
+# Re-skin the floating agent pill and live pointer without changing gesture or action logic.
+OVERLAY = APP / "java" / "app" / "phonedive" / "Overlay.kt"
+overlay = OVERLAY.read_text(encoding="utf-8")
+overlay_state_colors = {
+    "IDLE(0xFF475569.toInt(), 0)": "IDLE(0xFF8A8178.toInt(), 0)",
+    "WAKE(0xFF6366F1.toInt(), 0)": "WAKE(0xFFF28C28.toInt(), 0)",
+    "LISTENING(0xFF3B82F6.toInt(), R.string.state_listening)": "LISTENING(0xFFF28C28.toInt(), R.string.state_listening)",
+    "FOLLOW_UP(0xFF06B6D4.toInt(), R.string.state_follow_up)": "FOLLOW_UP(0xFFFFA13A.toInt(), R.string.state_follow_up)",
+    "HEARING(0xFF0EA5E9.toInt(), R.string.state_listening)": "HEARING(0xFFFFB45C.toInt(), R.string.state_listening)",
+    "FINISHING(0xFF0EA5E9.toInt(), R.string.state_processing)": "FINISHING(0xFFFFB45C.toInt(), R.string.state_processing)",
+    "THINKING(0xFFF59E0B.toInt(), R.string.state_thinking)": "THINKING(0xFFF28C28.toInt(), R.string.state_thinking)",
+    "ACTING(0xFF10B981.toInt(), R.string.state_acting)": "ACTING(0xFFFFA13A.toInt(), R.string.state_acting)",
+    "WAITING(0xFFEF4444.toInt(), R.string.state_confirm)": "WAITING(0xFFC96A10.toInt(), R.string.state_confirm)",
+    "RECORDING(0xFFDC2626.toInt(), R.string.state_recording)": "RECORDING(0xFFE87924.toInt(), R.string.state_recording)",
+    "DONE(0xFF10B981.toInt(), R.string.state_done)": "DONE(0xFFFFB45C.toInt(), R.string.state_done)",
+}
+for old, new in overlay_state_colors.items():
+    overlay = replace_once(overlay, old, new, "MUNYAR floating agent state colors")
+# Premium smoked-glass capsule, with a subtle warm inner edge and larger touch target.
+overlay = replace_once(
+    overlay,
+    "paint.color = 0xED0F172A.toInt()\n            canvas.drawRoundRect(RectF(left, 0f, w, h), h / 2, h / 2, paint)",
+    """paint.shader = LinearGradient(
+                left, 0f, w, h,
+                intArrayOf(0xF2241A14.toInt(), 0xF5151110.toInt(), 0xF2241A14.toInt()),
+                null, Shader.TileMode.CLAMP,
+            )
+            canvas.drawRoundRect(RectF(left, 0f, w, h), h / 2, h / 2, paint)
+            paint.shader = null""",
+    "floating smoked-glass capsule",
+)
+overlay = replace_once(overlay, "const val PILL_H = 44f", "const val PILL_H = 48f", "floating pill touch target")
+# Pointer trails, target rings, tap ripples and highlight boxes share the orange brand accent.
+for old, new in {
+    "0x223B82F6": "0x33F28C28",
+    "0xFF3B82F6.toInt()": "0xFFF28C28.toInt()",
+    "Color.argb(a, 15, 23, 42)": "Color.argb(a, 23, 18, 13)",
+    "Color.argb(a, 56, 189, 248)": "Color.argb(a, 242, 140, 40)",
+    "0xFFFFC83D.toInt()": "0xFFF28C28.toInt()",
+    "0xFF0088FF.toInt()": "0xFFF28C28.toInt()",
+    "0xFF161522.toInt()": "0xFF17120D.toInt()",
+    "0xF00F172A.toInt()": "0xF217120D.toInt()",
+}.items():
+    overlay = overlay.replace(old, new)
+OVERLAY.write_text(overlay, encoding="utf-8")
+
 # Keep all drawable/vector resources valid and verify the full branded icon family.
 checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),

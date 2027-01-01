@@ -242,11 +242,12 @@ theme = replace_once(
 )
 theme = replace_once(
     theme,
-    """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE): GradientDrawable =
+    """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
     GradientDrawable().apply {
-        setColor(DivePalette.FIELD_FILL)
+        setColor(fillColor)
         cornerRadius = radiusDp * d
         setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        setDither(true)
     }""",
     """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
     GradientDrawable(

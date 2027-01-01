@@ -248,7 +248,6 @@ theme = replace_once(
         setColor(fillColor)
         cornerRadius = radiusDp * d
         setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
-        setDither(true)
     }""",
     """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
     GradientDrawable(
@@ -264,8 +263,6 @@ theme = replace_once(
     }""",
     "layered frosted glass field gradient",
 )
-
-THEME.write_text(theme, encoding="utf-8")
 
 THEME.write_text(theme, encoding="utf-8")
 

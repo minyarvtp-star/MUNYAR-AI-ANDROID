@@ -742,6 +742,36 @@ for relative, addition in privacy_strings.items():
         xml = xml.replace("</resources>", addition + "</resources>")
         path.write_text(xml, encoding="utf-8")
 
+# The pinned upstream test still asserts the upstream PhoneDive release URL.
+# Keep its test class, but align its expectations with the MUNYAR-only updater.
+legacy_test = TESTS / "UpdatesTest.kt"
+if legacy_test.exists():
+    legacy_test.write_text(r'''package app.phonedive
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdatesTest {
+    @Test fun readsTheVersionFromTheMUNYARRedirect() {
+        assertEquals("1.1.0", Updates.versionIn("https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/tag/v1.1.0"))
+        assertNull(Updates.versionIn("https://github.com/tamtom/phonedive/releases/tag/v99.0.0"))
+        assertNull(Updates.versionIn("https://github.com/login"))
+        assertNull(Updates.versionIn(null))
+    }
+
+    @Test fun onlyAHigherVersionIsAnUpdate() {
+        assertTrue(Updates.isNewer("1.1.10", "1.1.9"))
+        assertTrue(Updates.isNewer("1.2.0", "1.1.9"))
+        assertFalse(Updates.isNewer("1.1.0", "1.1.0"))
+        assertFalse(Updates.isNewer("1.0.9", "1.1.0"))
+        assertFalse(Updates.isNewer(null, "1.1.0"))
+    }
+}
+''', encoding="utf-8")
+
 checks.update({
     "MUNYAR header mark integrated": "setImageResource(R.drawable.ic_munyar_foreground)" in MAIN.read_text(encoding="utf-8"),
     "MUNYAR settings icon integrated": "iconView(R.drawable.ic_munyar_settings" in MAIN.read_text(encoding="utf-8"),

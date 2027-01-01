@@ -485,8 +485,8 @@ overlay = OVERLAY.read_text(encoding="utf-8")
 
 overlay = replace_once(
     overlay,
-    "import android.graphics.Color\\n",
-    "import android.graphics.Color\\nimport android.graphics.LinearGradient\\n",
+    "import android.graphics.Color\n",
+    "import android.graphics.Color\nimport android.graphics.LinearGradient\n",
     "floating glass gradient import",
 )
 

@@ -549,12 +549,18 @@ for launcher_icon in (
     APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
 ):
     icon_source = launcher_icon.read_text(encoding="utf-8")
-    icon_source = replace_once(
-        icon_source,
-        '@drawable/ic_launcher_foreground',
-        '@drawable/ic_munyar_foreground',
-        "MUNYAR adaptive launcher foreground",
-    )
+    # Idempotent: an earlier branding pass may already have switched this reference.
+    if '@drawable/ic_launcher_foreground' in icon_source:
+        icon_source = icon_source.replace(
+            '@drawable/ic_launcher_foreground',
+            '@drawable/ic_munyar_foreground',
+            1,
+        )
+    elif '@drawable/ic_munyar_foreground' not in icon_source:
+        raise SystemExit(
+            f"Could not safely apply MUNYAR adaptive launcher foreground to {launcher_icon}: "
+            "neither expected foreground reference was found."
+        )
     launcher_icon.write_text(icon_source, encoding="utf-8")
 
 

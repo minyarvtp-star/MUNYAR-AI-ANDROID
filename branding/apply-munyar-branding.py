@@ -217,6 +217,52 @@ theme = replace_once(
     "        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)\n        setDither(true)\n    }\n\nfun diveFieldDrawable",
     "glass card edge rendering",
 )
+# Replace flat fills with lightweight diagonal glass gradients (no blur dependency).
+theme = replace_once(
+    theme,
+    """fun diveCardDrawable(d: Float, radiusDp: Float = 24f, strokeColor: Int = Color.WHITE, fillColor: Int = DivePalette.CARD_FILL): GradientDrawable =
+    GradientDrawable().apply {
+        setColor(fillColor)
+        cornerRadius = radiusDp * d
+        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+    }""",
+    """fun diveCardDrawable(d: Float, radiusDp: Float = 24f, strokeColor: Int = Color.WHITE, fillColor: Int = DivePalette.CARD_FILL): GradientDrawable =
+    GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        if (Color.red(fillColor) < 80)
+            intArrayOf(0xE82B251F.toInt(), fillColor)
+        else
+            intArrayOf(0xEFFFFFFF.toInt(), 0xD9FFF1E2.toInt())
+    ).apply {
+        cornerRadius = radiusDp * d
+        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        setDither(true)
+    }""",
+    "layered frosted glass card gradient",
+)
+theme = replace_once(
+    theme,
+    """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE): GradientDrawable =
+    GradientDrawable().apply {
+        setColor(DivePalette.FIELD_FILL)
+        cornerRadius = radiusDp * d
+        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+    }""",
+    """fun diveFieldDrawable(d: Float, radiusDp: Float = 16f, strokeColor: Int = DivePalette.HAIRLINE, fillColor: Int = DivePalette.FIELD_FILL): GradientDrawable =
+    GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        if (Color.red(fillColor) < 80)
+            intArrayOf(0xE82A2927.toInt(), fillColor)
+        else
+            intArrayOf(0xF5FFFFFF.toInt(), 0xE8FFF5EB.toInt())
+    ).apply {
+        cornerRadius = radiusDp * d
+        setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        setDither(true)
+    }""",
+    "layered frosted glass field gradient",
+)
+
 THEME.write_text(theme, encoding="utf-8")
 
 THEME.write_text(theme, encoding="utf-8")

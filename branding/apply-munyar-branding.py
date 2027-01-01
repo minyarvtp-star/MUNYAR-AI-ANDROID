@@ -578,8 +578,6 @@ OVERLAY.write_text(overlay, encoding="utf-8")
 
 # Keep all drawable/vector resources valid and verify the full branded icon family.
 checks.update({
-    "MUNYAR header mark integrated": "setImageResource(R.drawable.ic_munyar_foreground)" in MAIN.read_text(encoding="utf-8"),
-    "MUNYAR settings icon integrated": "iconView(R.drawable.ic_munyar_settings" in MAIN.read_text(encoding="utf-8"),
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
@@ -745,6 +743,8 @@ for relative, addition in privacy_strings.items():
         path.write_text(xml, encoding="utf-8")
 
 checks.update({
+    "MUNYAR header mark integrated": "setImageResource(R.drawable.ic_munyar_foreground)" in MAIN.read_text(encoding="utf-8"),
+    "MUNYAR settings icon integrated": "iconView(R.drawable.ic_munyar_settings" in MAIN.read_text(encoding="utf-8"),
     "clickable in-app privacy entry": "setOnClickListener { showPrivacyInfo() }" in MAIN.read_text(encoding="utf-8"),
     "in-app privacy details dialog": "private fun showPrivacyInfo()" in MAIN.read_text(encoding="utf-8"),
     "English privacy disclosure": 'name="privacy_details_message"' in (APP / "res" / "values" / "strings.xml").read_text(encoding="utf-8"),

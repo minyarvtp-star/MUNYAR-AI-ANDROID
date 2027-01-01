@@ -16,10 +16,13 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise SystemExit(f"Cannot apply {label}: source anchor not found")
     return source.replace(old, new, 1)
 
-# Ensure this build is newer than the previously distributed 1.1.0 / code 14 APK.
+# MUNYAR BRAIN 1.1.2: keep the existing application data and signing identity.
 gradle = GRADLE.read_text(encoding="utf-8")
-gradle = gradle.replace("versionCode = 14", "versionCode = 15", 1)
-gradle = gradle.replace('versionName = "1.1.0"', 'versionName = "1.1.1"', 1)
+gradle = re.sub(r"versionCode = [0-9]+", "versionCode = 16", gradle, count=1)
+gradle = re.sub(r'versionName = "[^"]+"', 'versionName = "1.1.2"', gradle, count=1)
+# Reliability-first release: avoid R8/resource shrinking until device startup is verified.
+gradle = gradle.replace("isMinifyEnabled = true", "isMinifyEnabled = false", 1)
+gradle = gradle.replace("isShrinkResources = true", "isShrinkResources = false", 1)
 GRADLE.write_text(gradle, encoding="utf-8")
 
 # WorkManager gives the update channel a persistent 12-hour network-constrained check,

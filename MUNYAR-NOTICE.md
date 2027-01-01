@@ -1,5 +1,7 @@
 # MUNYAR BRAIN — Copyright and notices
 
+Copyright © 2027 Monyar (MUNYAR). All rights reserved in the MUNYAR-owned brand identity and original derivative contributions, subject to the upstream and third-party licenses stated below.
+
 MUNYAR is the product and brand identity applied to this derivative, including the MUNYAR-specific branding overlay and repository integration.
 
 ## Original project attribution
@@ -14,7 +16,7 @@ The original `phonedive/LICENSE`, `phonedive/NOTICE.md`, source headers, and in-
 
 ## MUNYAR attribution
 
-MUNYAR brand identity and the derivative-specific integration and branding changes are attributed to MUNYAR.
+MUNYAR brand identity and the original derivative-specific integration and branding changes are attributed to **Monyar (MUNYAR)**. These MUNYAR-owned contributions are not a transfer of ownership of the upstream PhoneDive code or third-party materials.
 
 - Project repository: https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID
 

@@ -69,3 +69,31 @@ A green CI build confirms source compilation, unit tests, APK assembly, and sign
 - Keep the same release key for future updates. Changing the signing identity can prevent Android from installing an update over an existing installation.
 - A side-loaded APK can still receive a Play Protect warning even when correctly signed. Signing does not guarantee that Google will classify an app as safe. For broad distribution, use Google Play's testing tracks and Play App Signing, complete the required declarations and policy review, and address any specific Play Protect detection through Google's review/reporting process. Do not ask users to disable device protection.
 - The app includes powerful, user-enabled Accessibility, notification-listener, microphone, overlay, and screen-capture capabilities. Keep each capability opt-in, clearly disclosed, and limited to its stated purpose. Do not remove security prompts or hide service behavior to avoid warnings.
+
+## Next-generation delivery baseline (2027)
+
+### Product identity and versioning
+
+- Android application ID remains `com.munyar.brain`; the release baseline is versionCode `14`, versionName `1.1.0`.
+- The in-app update checker must use only the MUNYAR repository release channel. A release is downloadable only after a GitHub Release publishes the asset `MUNYAR-BRAIN.apk`. CI artifacts are test artifacts and are not automatically public releases.
+- The MUNYAR updater parses numeric semantic versions and rejects malformed/prerelease values instead of silently treating them as a production update.
+- Never merge or publish a release until the complete Android test/build/signature/package-identity pipeline passes.
+
+### Design system completion criteria
+
+- Brand palette: amber `#F28C28`, warm highlight `#FFB45C`, ink `#17120D`, canvas `#101010`, warm light canvas `#FFF8F1`.
+- Use a consistent icon grid, stroke width, optical alignment, semantic tint and content descriptions. Creating vector assets does not count as integrating them; every icon must be wired to a real control and checked in both themes.
+- Keep primary action labels legible on amber (dark ink foreground). Use orange only for actions, focus and meaningful state; use distinct semantic colors for destructive/error/success states.
+- Test Arabic RTL, English LTR, font scaling 1.0–1.5, narrow screens, display cutouts, keyboard-open layouts, TalkBack focus and contrast.
+- Glass treatment is limited to selected surfaces. Avoid expensive real-time blur and always retain opaque/high-contrast fallbacks.
+
+### Engineering gates still required
+
+- Instrument cold-start, first interaction, screen observation, action-to-confirmation, first audio and memory/CPU measurements on representative physical devices.
+- Add instrumentation/UI tests for permission onboarding, screen transitions, keyboard/search fields, multi-step execution, retry/idempotency and audio route changes.
+- Validate user-consent and system indicators for microphone, notification access, overlay and screen capture. Never attempt to suppress Android or Play Protect warnings.
+- Publish a reviewed privacy policy and in-app privacy entry point before public distribution. Document provider-specific processing and retention accurately; do not make blanket claims that data never leaves the device.
+
+### Current rollout boundary
+
+This branch establishes a versioned MUNYAR update channel, regression tests, CI identity checks and a documented visual/performance baseline. It does not yet certify every third-party app workflow, complete all icon integrations, prove real-device audio quality, or constitute a Play Protect approval. Those remain explicit release gates.

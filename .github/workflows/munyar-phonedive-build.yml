@@ -1,4 +1,5 @@
 name: MUNYAR PhoneDive Android build
+# Rebuild current MUNYAR bubble identity assets and verify generated Android resources.
 
 on:
   push:

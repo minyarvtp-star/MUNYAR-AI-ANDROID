@@ -588,7 +588,7 @@ if "import android.graphics.RectF" not in dive_theme:
     package_line = next((line for line in dive_theme.splitlines() if line.startswith("package ")), None)
     if package_line is None:
         raise SystemExit("Cannot add RectF import: DiveTheme.kt package declaration not found")
-    dive_theme = dive_theme.replace(package_line, package_line + "\\n\\nimport android.graphics.RectF", 1)
+    dive_theme = dive_theme.replace(package_line, package_line + "\n\nimport android.graphics.RectF", 1)
 old_live = """                field = value
                 invalidate()
             }

@@ -749,6 +749,8 @@ elif new_execute not in agent:
 AGENT.write_text(agent, encoding="utf-8")
 
 # Focused tests protect the fast-path/adaptive-reasoning decisions from regressions.
+TESTS = ANDROID / "app" / "src" / "test" / "java" / "app" / "phonedive"
+TESTS.mkdir(parents=True, exist_ok=True)
 performance_test = TESTS / "MunyarPerformancePolicyTest.kt"
 performance_test.write_text(r'''package app.phonedive
 

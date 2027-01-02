@@ -65,15 +65,30 @@ private val CardDark = MunyarSurface
 class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_START_VOICE = "start_voice_from_bubble" }
 
+    private var startVoiceRequest by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+            intent.removeExtra(EXTRA_START_VOICE)
+            startVoiceRequest++
+        }
         enableEdgeToEdge()
-        setContent { MunyarVoiceApp() }
+        setContent { MunyarVoiceApp(startVoiceRequest) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+            intent.removeExtra(EXTRA_START_VOICE)
+            startVoiceRequest++
+        }
     }
 }
 
 @Composable
-private fun MunyarVoiceApp() {
+private fun MunyarVoiceApp(startVoiceRequest: Int) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
@@ -230,12 +245,10 @@ private fun MunyarVoiceApp() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        val activity = context as? MainActivity
-        if (activity?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false) == true) {
-            activity.intent.removeExtra(MainActivity.EXTRA_START_VOICE)
-            toggleVoice()
-        }
+    LaunchedEffect(startVoiceRequest) {
+        // A floating-bubble launch is a start request, not a toggle: never stop
+        // an already-running voice session when the existing Activity is reused.
+        if (startVoiceRequest > 0 && !voiceActive) toggleVoice()
     }
 
     fun chooseBluetooth() {

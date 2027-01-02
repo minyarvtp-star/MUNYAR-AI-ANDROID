@@ -132,8 +132,14 @@ class VoiceForegroundService : Service() {
                 plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
                 MunyarAccessibilityService.showTaskIndicator(action.label)
                 val result = executor.execute(action.name, action.args)
+                val needsClarification = result.optString("code") == "needs_clarification"
                 plan?.steps?.getOrNull(index)?.let {
-                    planStore.update(it.id, if (result.optBoolean("ok")) PlanStepState.DONE else PlanStepState.FAILED, result.optString("message"))
+                    val state = when {
+                        result.optBoolean("ok") -> PlanStepState.DONE
+                        needsClarification -> PlanStepState.WAITING_FOR_CONFIRMATION
+                        else -> PlanStepState.FAILED
+                    }
+                    planStore.update(it.id, state, result.optString("message"))
                 }
                 val progress = org.json.JSONObject()
                     .put("index", index + 1)
@@ -142,6 +148,26 @@ class VoiceForegroundService : Service() {
                     .put("ok", result.optBoolean("ok"))
                     .put("message", result.optString("message"))
                 sendEvent(EVENT_PLAN_PROGRESS, progress.toString())
+                if (needsClarification) {
+                    val questions = result.optJSONArray("questions")
+                    val questionText = if (questions == null || questions.length() == 0) {
+                        result.optString("message", "أحتاج إلى بعض المعلومات الإضافية.")
+                    } else {
+                        (0 until questions.length()).mapNotNull { questions.optString(it).takeIf(String::isNotBlank) }
+                            .joinToString("\n")
+                    }
+                    continueApprovedTask.set(false)
+                    pendingPlan = emptyList()
+                    sendEvent(EVENT_STATUS, "أحتاج منك توضيحاً قبل التنفيذ: $questionText")
+                    session?.sendFollowUpText(
+                        "لم يتم تنفيذ الإجراء لأن معلومات مطلوبة غير موجودة أو غير صالحة. " +
+                        "اسأل المستخدم هذه الأسئلة كما هي، سؤالاً واحداً في كل مرة عند الحاجة: $questionText. " +
+                        "لا تخمّن القيم ولا تعاود تنفيذ الإجراء الآن. بعد أن يجيب المستخدم، أنشئ خطة جديدة عبر prepare_phone_task " +
+                        "وتحقق من جميع الوسائط قبل طلب التنفيذ. أخبره بوضوح أن الإجراء لم ينفذ بعد."
+                    )
+                    sendEvent(EVENT_PLAN, "")
+                    return@execute
+                }
                 if (action.name == "inspect_visible_screen" && result.optBoolean("ok")) {
                     session?.sendFollowUpText(
                         "نتيجة فحص الشاشة الحالية (محتوى مؤقت): " + result.optString("message").take(1000) +

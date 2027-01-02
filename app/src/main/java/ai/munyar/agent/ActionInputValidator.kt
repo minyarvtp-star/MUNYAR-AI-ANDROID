@@ -33,10 +33,14 @@ object ActionInputValidator {
             "type_into_focused_field" -> requiredText(args, "text", "ما النص الذي تريد إدخاله؟")
             "tap_screen" -> if (validCoordinate(args, "x") && validCoordinate(args, "y")) emptyList()
                 else listOf("أحتاج إحداثيي العنصر الظاهر على الشاشة قبل الضغط.")
-            "long_press_screen" -> if (validCoordinate(args, "x") && validCoordinate(args, "y")) emptyList()
-                else listOf("أحتاج إحداثيي العنصر الظاهر على الشاشة قبل الضغط المطوّل.")
-            "swipe_screen" -> if (listOf("start_x", "start_y", "end_x", "end_y").all { validCoordinate(args, it) }) emptyList()
-                else listOf("حدد نقطة بداية السحب ونقطة نهايته على الشاشة.")
+            "long_press_screen" -> buildList {
+                if (!validCoordinate(args, "x") || !validCoordinate(args, "y")) add("أحتاج إحداثيي العنصر الظاهر على الشاشة قبل الضغط المطوّل.")
+                if (!validDuration(args)) add("مدة الضغط المطوّل يجب أن تكون بين 100 و10000 مللي ثانية.")
+            }
+            "swipe_screen" -> buildList {
+                if (!listOf("start_x", "start_y", "end_x", "end_y").all { validCoordinate(args, it) }) add("حدد نقطة بداية السحب ونقطة نهايته على الشاشة.")
+                if (!validDuration(args)) add("مدة السحب يجب أن تكون بين 100 و10000 مللي ثانية.")
+            }
             "inspect_visible_screen", "open_device_settings", "press_back", "go_home", "scroll_visible_screen" -> emptyList()
             else -> return ActionInputValidation(false, listOf("هذا الإجراء غير مدعوم حالياً."), unsupported = true)
         }
@@ -46,6 +50,11 @@ object ActionInputValidator {
     private fun requiredText(args: JSONObject, key: String, question: String): List<String> {
         val value = args.optString(key, "").trim()
         return if (value.isNotEmpty() && value.length <= 500) emptyList() else listOf(question)
+    }
+
+    private fun validDuration(args: JSONObject): Boolean {
+        if (!args.has("duration_ms") || args.isNull("duration_ms")) return true
+        return args.optLong("duration_ms", -1L) in 100L..10_000L
     }
 
     private fun validCoordinate(args: JSONObject, key: String): Boolean {

@@ -36,4 +36,15 @@ class ActionInputValidatorTest {
         assertFalse(ActionInputValidator.validate("search_web", JSONObject().put("query", "  ")).ready)
         assertFalse(ActionInputValidator.validate("type_into_focused_field", JSONObject().put("text", "x".repeat(501))).ready)
     }
+
+    @Test fun rejectsOutOfRangeGestureDurations() {
+        assertFalse(ActionInputValidator.validate(
+            "long_press_screen",
+            JSONObject().put("x", 10).put("y", 20).put("duration_ms", 50)
+        ).ready)
+        assertFalse(ActionInputValidator.validate(
+            "swipe_screen",
+            JSONObject().put("start_x", 1).put("start_y", 2).put("end_x", 3).put("end_y", 4).put("duration_ms", 20_000)
+        ).ready)
+    }
 }

@@ -36,6 +36,7 @@ jobs:
 
       - name: Apply MUNYAR branding and preserve upstream attribution
         run: |
+          python3 -m pip install --disable-pip-version-check Pillow
           python3 -m py_compile branding/apply-munyar-branding.py
           python3 branding/apply-munyar-branding.py
           python3 branding/apply-munyar-branding.py

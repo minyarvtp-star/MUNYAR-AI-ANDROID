@@ -285,20 +285,20 @@ old_palette = """    // PhoneDive AppIcon-derived sunlit Sky & Origami Palette
     private val dialogTheme = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
 new_palette = """    // MUNYAR orange / black / white palette; follows the Android system appearance.
     // MUNYAR's approved home-screen reference uses a dark glass canvas consistently.
-    private val isDarkTheme: Boolean
-        get() = true
-    private val bgPage get() = if (isDarkTheme) 0xFF101010.toInt() else 0xFFFFF8F1.toInt()
-    private val bgCard get() = if (isDarkTheme) 0xD91F1F1F.toInt() else 0xD9FFFFFF.toInt()
-    private val bgField get() = if (isDarkTheme) 0xE8292929.toInt() else 0xE8FFFFFF.toInt()
-    private val strokeSubtle get() = if (isDarkTheme) 0xFF3B342E.toInt() else 0x1F17120D
-    private val textPrimary get() = if (isDarkTheme) 0xFFFFF7EF.toInt() else 0xFF17120D.toInt()
-    private val textMuted get() = if (isDarkTheme) 0xFFD0C5B9.toInt() else 0xFF62564A.toInt()
-    private val textHint get() = if (isDarkTheme) 0xFFA89B8E.toInt() else 0xFF8A7A6B.toInt()
-    private val accentBlue get() = if (isDarkTheme) 0xFFFFA13A.toInt() else DivePalette.SKY_BLUE
-    private val accentBlueDeep get() = if (isDarkTheme) 0xFFFFB45C.toInt() else DivePalette.SKY_DEEP
-    private val accentGreen get() = if (isDarkTheme) 0xFFE6A04B.toInt() else DivePalette.SEA
+    // Unified MUNYAR orange-and-black system across all screens.
+    private val isDarkTheme: Boolean get() = true
+    private val bgPage get() = 0xFF0B0B0B.toInt()
+    private val bgCard get() = 0xE61A1A1A.toInt()
+    private val bgField get() = 0xF0222222.toInt()
+    private val strokeSubtle get() = 0xFF49301E.toInt()
+    private val textPrimary get() = 0xFFFFF4E8.toInt()
+    private val textMuted get() = 0xFFD0BBA7.toInt()
+    private val textHint get() = 0xFF9C8875.toInt()
+    private val accentBlue get() = 0xFFFF8A24.toInt()
+    private val accentBlueDeep get() = 0xFFFFB15C.toInt()
+    private val accentGreen get() = 0xFFFFA13A.toInt()
     private val accentRed get() = 0xFFE45B50.toInt()
-    private val dialogTheme get() = if (isDarkTheme) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
+    private val dialogTheme get() = android.R.style.Theme_DeviceDefault_Dialog_Alert"""
 main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette")
 
 # Rebuild the home hero around the MUNYAR mascot while preserving PhoneDive actions.
@@ -398,8 +398,8 @@ MAIN.write_text(main, encoding="utf-8")
 
 # Material 3 DayNight widgets (dialogs, switches, text fields) also follow system appearance.
 styles = STYLES.read_text(encoding="utf-8")
-styles = styles.replace("Theme.Material3.Light.NoActionBar", "Theme.Material3.DayNight.NoActionBar")
-styles = styles.replace("Theme.Material3.Light.Dialog", "Theme.Material3.DayNight.Dialog")
+styles = styles.replace("Theme.Material3.Light.NoActionBar", "Theme.Material3.Dark.NoActionBar")
+styles = styles.replace("Theme.Material3.Light.Dialog", "Theme.Material3.Dark.Dialog")
 styles = styles.replace("<item name=\"colorPrimary\">#218DFA</item>", "<item name=\"colorPrimary\">#F28C28</item>")
 styles = styles.replace("<item name=\"colorSecondary\">#0D9488</item>", "<item name=\"colorSecondary\">#C96A10</item>")
 styles = styles.replace("<item name=\"colorSurface\">#EFF7FE</item>", "<item name=\"colorSurface\">#FFF8F1</item>")
@@ -451,7 +451,7 @@ for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
         icon_path.write_text(icon_xml, encoding="utf-8")
 
 NIGHT_STYLES.write_text("""<resources>
-    <style name=\"Theme.PhoneDive\" parent=\"Theme.Material3.DayNight.NoActionBar\">
+    <style name=\"Theme.PhoneDive\" parent=\"Theme.Material3.Dark.NoActionBar\">
         <item name=\"colorPrimary\">#FFA13A</item>
         <item name=\"colorOnPrimary\">#17120D</item>
         <item name=\"colorSecondary\">#F28C28</item>
@@ -505,7 +505,7 @@ checks = {
     "translucent dark cards": "0xD91F1F1F.toInt()" in MAIN.read_text(encoding="utf-8"),
     "glass field surfaces": "fillColor: Int = DivePalette.FIELD_FILL" in THEME.read_text(encoding="utf-8"),
     "MUNYAR launcher background": 'android:startColor="#17120D"' in LAUNCHER_BG.read_text(encoding="utf-8"),
-    "DayNight dialog widgets": "Theme.Material3.DayNight.Dialog" in STYLES.read_text(encoding="utf-8"),
+    "DayNight dialog widgets": "Theme.Material3.Dark.Dialog" in STYLES.read_text(encoding="utf-8"),
     "dark canvas": "private val dark: Boolean = false" in THEME.read_text(encoding="utf-8"),
     "adaptive activity palette": "private val isDarkTheme" in MAIN.read_text(encoding="utf-8"),
     "DayNight resource": NIGHT_STYLES.is_file(),

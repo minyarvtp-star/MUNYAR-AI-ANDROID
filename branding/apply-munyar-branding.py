@@ -299,6 +299,51 @@ new_palette = """    // MUNYAR orange / black / white palette; follows the Andro
     private val accentRed get() = 0xFFE45B50.toInt()
     private val dialogTheme get() = if (isDarkTheme) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert"""
 main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette")
+
+# Rebuild the home hero around the MUNYAR mascot while preserving PhoneDive actions.
+old_header_mark = 'brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })'
+new_header_mark = '''brandRow.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_munyar_foreground)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.app_name)
+        }, LinearLayout.LayoutParams(dp(38f), dp(38f)).apply { marginEnd = dp(9f) })'''
+if old_header_mark in main:
+    main = main.replace(old_header_mark, new_header_mark, 1)
+elif "setImageResource(R.drawable.ic_munyar_foreground)" not in main:
+    raise SystemExit("MUNYAR header mascot anchor not found")
+
+old_hero = '''        heroCloud = DiveCloudView(this)
+        heroStage.addView(heroCloud, LinearLayout.LayoutParams(dp(184f), dp(184f)).apply { bottomMargin = dp(6f) })'''
+new_hero = '''        // Keep the original state view wired for live/fault state, but render the approved MUNYAR mascot.
+        heroCloud = DiveCloudView(this).apply { visibility = View.GONE }
+        val heroMascotFrame = android.widget.FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(heroCloud, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_munyar_foreground)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                contentDescription = getString(R.string.app_name)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            }, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        }
+        heroStage.addView(heroMascotFrame, LinearLayout.LayoutParams(dp(252f), dp(252f)).apply { bottomMargin = dp(4f) })'''
+if old_hero in main:
+    main = main.replace(old_hero, new_hero, 1)
+elif "val heroMascotFrame =" not in main:
+    raise SystemExit("Hero mascot insertion anchor not found")
+
+main = main.replace("setPadding(dp(20f), dp(48f), dp(20f), dp(36f))",
+                    "setPadding(dp(18f), dp(24f), dp(18f), dp(18f))", 1)
+main = main.replace("textSize = 28f\n            letterSpacing = -0.03f",
+                    "textSize = 29f\n            letterSpacing = -0.025f", 1)
+main = main.replace("heroStage.addView(heroChips, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(22f) })",
+                    "heroStage.addView(heroChips, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16f) })", 1)
+main = main.replace("cockpitMain.addView(heroStage, lp(bottom = 14))",
+                    "cockpitMain.addView(heroStage, lp(bottom = 8))", 1)
+main = main.replace("applySkyElevation(6f)\n        }\n        val quickInput = EditText(this).apply {",
+                    "applySkyElevation(8f, 0x55F28C28)\n        }\n        val quickInput = EditText(this).apply {", 1)
+MAIN.write_text(main, encoding="utf-8")
 # Use the adaptive translucent glass surfaces for the actual cards and editable fields.
 main = replace_once(
     main,
@@ -508,23 +553,14 @@ for name, path_data in ICON_PATHS.items():
 
 # A purpose-built MUNYAR monogram replaces the inherited upstream launcher foreground.
 launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:fillColor="#FF100E0E" android:strokeColor="#FFB66A43" android:strokeWidth="1.6"
-        android:pathData="M28,3 C13,3 3,13 3,28 L3,80 C3,95 13,105 28,105 L80,105 C95,105 105,95 105,80 L105,28 C105,13 95,3 80,3 Z"/>
-    <path android:fillColor="#FFFF9A35" android:strokeColor="#FFFFC078" android:strokeWidth="1.5"
-        android:pathData="M53,25 C69,25 82,37 82,53 C82,63 80,69 85,77 L91,85 L78,84 C71,88 64,91 53,91 C34,91 19,77 19,58 C19,40 33,25 53,25 Z"/>
-    <path android:fillColor="#FFFFC078"
-        android:pathData="M34,33 C43,27 57,27 66,32 C52,29 40,39 36,52 C33,63 38,76 48,83 C31,78 24,51 34,33 Z"/>
-    <path android:fillColor="#FF21160F"
-        android:pathData="M39,47 C39,41 43,37 47,39 C51,41 50,49 47,54 C44,59 39,55 39,47 Z M59,50 C59,44 63,40 67,42 C71,44 70,52 67,57 C64,62 59,58 59,50 Z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#FF21160F"
-        android:strokeWidth="3.1" android:strokeLineCap="round"
-        android:pathData="M43,67 C49,75 60,76 68,68"/>
-    <path android:fillColor="#FFFFB34F"
-        android:pathData="M84,12 L87,20 L95,23 L87,26 L84,34 L81,26 L73,23 L81,20 Z M96,30 L98,35 L103,37 L98,39 L96,44 L94,39 L89,37 L94,35 Z"/>
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFF7410" android:pathData="M54,8 C48,8 36,27 30,39 C16,48 10,64 13,79 C17,96 34,103 54,103 C74,103 91,96 95,79 C98,64 92,48 78,39 C72,27 60,8 54,8 Z"/>
+    <path android:fillColor="#FFFFA13A" android:pathData="M54,16 C49,16 40,31 35,43 C24,50 19,64 22,77 C25,90 38,96 54,96 C70,96 83,90 86,77 C89,64 84,50 73,43 C68,31 59,16 54,16 Z"/>
+    <path android:fillColor="#FFFF4D08" android:pathData="M54,23 C48,26 43,36 39,46 C29,52 26,64 29,76 C32,87 42,91 54,91 C66,91 76,87 79,76 C82,64 79,52 69,46 C65,36 60,26 54,23 Z"/>
+    <path android:fillColor="#FFFFD08B" android:pathData="M54,16 C48,16 40,31 35,43 C39,28 48,16 54,16 C60,16 69,28 73,43 C68,31 60,16 54,16 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M31,57 C36,53 46,53 50,58 C53,63 53,74 49,78 C44,82 34,80 30,75 C27,70 27,61 31,57 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M58,58 C62,53 72,53 77,57 C81,61 81,70 78,75 C74,80 64,82 59,78 C55,74 55,63 58,58 Z"/>
 </vector>
 '''
 (ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")

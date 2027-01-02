@@ -1000,16 +1000,16 @@ class MunyarUpdatesTest {
 
 # Add an in-app privacy explanation to the existing privacy line in the cockpit.
 main = MAIN.read_text(encoding="utf-8")
-main = replace_once(
-    main,
-    "brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })",
-    """brandRow.addView(ImageView(this).apply {
+header_old = "brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })"
+header_new = """brandRow.addView(ImageView(this).apply {
             setImageResource(R.drawable.munyar_mascot)
             contentDescription = getString(R.string.app_name)
             scaleType = ImageView.ScaleType.FIT_CENTER
-        }, LinearLayout.LayoutParams(dp(32f), dp(32f)).apply { marginEnd = dp(8f) })""",
-    "MUNYAR header monogram",
-)
+        }, LinearLayout.LayoutParams(dp(32f), dp(32f)).apply { marginEnd = dp(8f) })"""
+if header_old in main:
+    main = replace_once(main, header_old, header_new, "MUNYAR header monogram")
+elif "setImageResource(R.drawable.munyar_mascot)" not in main:
+    raise SystemExit("MUNYAR header mascot anchor not found")
 main = replace_once(
     main,
     "settingsToggleBtn = iconView(R.drawable.ic_settings, textPrimary).apply {",

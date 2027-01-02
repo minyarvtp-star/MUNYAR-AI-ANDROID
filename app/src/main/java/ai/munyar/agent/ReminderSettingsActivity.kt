@@ -31,11 +31,25 @@ class ReminderSettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MunyarReminders.createChannel(this)
         setContent {
-            val night = Color(0xFF0A101C)
-            val panel = Color(0xFF151F30)
-            val teal = Color(0xFF5CE0CB)
-            var enabled by remember { mutableStateOf(MunyarReminders.isEnabled(this)) }
-            MaterialTheme(colorScheme = darkColorScheme(primary = teal, background = night, surface = panel)) {
+            val night = Color(0xFF090909)
+            val panel = Color(0xFF17120E)
+            val orange = Color(0xFFFF8126)
+            val orangeSoft = Color(0xFFFFA45B)
+            val warmText = Color(0xFFFFD8B5)
+            val muted = Color(0xFFB7A99C)
+            var enabled by remember(refreshPermission) {
+                mutableStateOf(MunyarReminders.isEnabled(this@ReminderSettingsActivity))
+            }
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = orange,
+                    secondary = orangeSoft,
+                    background = night,
+                    surface = panel,
+                    onBackground = warmText,
+                    onSurface = warmText
+                )
+            ) {
                 Column(
                     Modifier.fillMaxSize().systemBarsPadding().padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -46,9 +60,9 @@ class ReminderSettingsActivity : ComponentActivity() {
                     }
                     Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Default.NotificationsActive, null, tint = teal)
+                            Icon(Icons.Default.NotificationsActive, null, tint = orangeSoft)
                             Text("ابقَ على تواصل مع MUNYAR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("يمكنك تفعيل تذكير يومي اختياري في الساعة 8:00 مساءً حسب توقيت جهازك. يعمل التذكير محلياً ولا يحتاج إلى اتصال بالإنترنت.", color = Color(0xFFB8C5D8))
+                            Text("يمكنك تفعيل تذكير يومي اختياري في الساعة 8:00 مساءً حسب توقيت جهازك. يعمل التذكير محلياً ولا يحتاج إلى اتصال بالإنترنت.", color = warmText)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("التذكير اليومي", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                                 Switch(checked = enabled, onCheckedChange = { turnOn ->
@@ -64,10 +78,10 @@ class ReminderSettingsActivity : ComponentActivity() {
                                     }
                                 })
                             }
-                            Text(if (enabled) "التذكير مفعّل." else "التذكير متوقف. لن يصلك شيء حتى تفعّله.", color = teal)
+                            Text(if (enabled) "التذكير مفعّل." else "التذكير متوقف. لن يصلك شيء حتى تفعّله.", color = orangeSoft)
                         }
                     }
-                    Text("يمكنك إيقاف التذكيرات في أي وقت من هذه الصفحة أو من إعدادات إشعارات Android.", color = Color(0xFF9AA9BF))
+                    Text("يمكنك إيقاف التذكيرات في أي وقت من هذه الصفحة أو من إعدادات إشعارات Android.", color = muted)
                 }
             }
         }
@@ -80,5 +94,6 @@ class ReminderSettingsActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             MunyarReminders.setEnabled(this, false)
         }
+        refreshPermission++
     }
 }

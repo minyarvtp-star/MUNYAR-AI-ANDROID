@@ -49,25 +49,46 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 
-private val Void = Color(0xFF070B14)
-private val ElectricBlue = Color(0xFF78A6FF)
-private val Ice = Color(0xFFB8D7FF)
-private val Aqua = Color(0xFF5DE4D0)
-private val SoftText = Color(0xFF9AAAC2)
-private val CardDark = Color(0xFF111D31)
+private val MunyarBlack = Color(0xFF090909)
+private val MunyarOrange = Color(0xFFFF8126)
+private val MunyarOrangeSoft = Color(0xFFFFA45B)
+private val MunyarText = Color(0xFFFFD8B5)
+private val MunyarMuted = Color(0xFFB7A99C)
+private val MunyarSurface = Color(0xFF17120E)
+private val Void = MunyarBlack
+private val ElectricBlue = MunyarOrange
+private val Ice = MunyarText
+private val Aqua = MunyarOrangeSoft
+private val SoftText = MunyarMuted
+private val CardDark = MunyarSurface
 
 class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_START_VOICE = "start_voice_from_bubble" }
 
+    private var startVoiceRequest by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+            intent.removeExtra(EXTRA_START_VOICE)
+            startVoiceRequest++
+        }
         enableEdgeToEdge()
-        setContent { MunyarVoiceApp() }
+        setContent { MunyarVoiceApp(startVoiceRequest) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+            intent.removeExtra(EXTRA_START_VOICE)
+            startVoiceRequest++
+        }
     }
 }
 
 @Composable
-private fun MunyarVoiceApp() {
+private fun MunyarVoiceApp(startVoiceRequest: Int) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("جاهز للمحادثة") }
@@ -224,12 +245,10 @@ private fun MunyarVoiceApp() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        val activity = context as? MainActivity
-        if (activity?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false) == true) {
-            activity.intent.removeExtra(MainActivity.EXTRA_START_VOICE)
-            toggleVoice()
-        }
+    LaunchedEffect(startVoiceRequest) {
+        // A floating-bubble launch is a start request, not a toggle: never stop
+        // an already-running voice session when the existing Activity is reused.
+        if (startVoiceRequest > 0 && !voiceActive) toggleVoice()
     }
 
     fun chooseBluetooth() {
@@ -273,8 +292,8 @@ private fun MunyarVoiceApp() {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = ElectricBlue,
-            secondary = Aqua,
+            primary = MunyarOrange,
+            secondary = MunyarOrangeSoft,
             background = Void,
             surface = CardDark,
             onBackground = Color.White,
@@ -361,7 +380,7 @@ private fun VoiceOnlyHome(
     Box(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(
-                listOf(Color(0xFF101B32), Color(0xFF080F1D), Color(0xFF050912))
+                listOf(Color(0xFF17100A), Color(0xFF0C0A08), Color(0xFF050505))
             )
         )
     ) {
@@ -369,7 +388,7 @@ private fun VoiceOnlyHome(
             Modifier.align(Alignment.TopCenter).size(300.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0x333E7BDA), Color.Transparent)
+                        listOf(Color(0x33FF8126), Color.Transparent)
                     )
                 )
         )
@@ -382,7 +401,7 @@ private fun VoiceOnlyHome(
             BrandHeader(active)
             Spacer(Modifier.height(22.dp))
             Surface(
-                color = if (active) Color(0xFF12352F) else Color(0xFF17243A),
+                color = if (active) Color(0xFF321B0B) else Color(0xFF1D1712),
                 shape = RoundedCornerShape(50.dp),
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp, if (active) Aqua.copy(alpha = 0.35f) else ElectricBlue.copy(alpha = 0.25f)
@@ -419,7 +438,7 @@ private fun VoiceOnlyHome(
             if (active && status.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    color = Color(0x66152236),
+                    color = Color(0x661A120B),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
@@ -437,8 +456,8 @@ private fun VoiceOnlyHome(
                     .shadow(16.dp, RoundedCornerShape(20.dp)),
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (active) Color(0xFFB94F62) else ElectricBlue,
-                    contentColor = if (active) Color.White else Color(0xFF07101E)
+                    containerColor = if (active) Color(0xFF9E4C18) else ElectricBlue,
+                    contentColor = if (active) Color.White else Color(0xFF090604)
                 )
             ) {
                 Icon(
@@ -454,9 +473,9 @@ private fun VoiceOnlyHome(
             Spacer(Modifier.height(17.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0x99111D31),
+                color = Color(0x9917120E),
                 shape = RoundedCornerShape(19.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x223D5B82))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x22FF8126))
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(
@@ -494,9 +513,9 @@ private fun VoiceOnlyHome(
             Spacer(Modifier.height(12.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0x99111D31),
+                color = Color(0x9917120E),
                 shape = RoundedCornerShape(19.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x334D6FE8))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x33FF8126))
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -516,7 +535,7 @@ private fun VoiceOnlyHome(
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (screenVisionActive) Color(0xFF17443F) else Color(0xFF243B58),
+                            containerColor = if (screenVisionActive) Color(0xFF3A210F) else Color(0xFF2B1B10),
                             contentColor = if (screenVisionActive) Aqua else Ice
                         )
                     ) {
@@ -539,7 +558,7 @@ private fun VoiceOnlyHome(
                 Spacer(Modifier.height(16.dp))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFF14263D),
+                    color = Color(0xFF1C140D),
                     shape = RoundedCornerShape(20.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Aqua.copy(alpha = 0.42f))
                 ) {
@@ -581,11 +600,11 @@ private fun VoiceOnlyHome(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Lock, null, tint = Color(0xFF687B98), modifier = Modifier.size(12.dp))
+                Icon(Icons.Default.Lock, null, tint = Color(0xFF8D7A69), modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "خصوصيتك أولاً • محادثة صوتية مباشرة",
-                    color = Color(0xFF75849B), fontSize = 10.sp
+                    color = Color(0xFF998A7D), fontSize = 10.sp
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -603,10 +622,10 @@ private fun RouteChoice(
     Surface(
         modifier = modifier.height(42.dp),
         onClick = onClick,
-        color = if (selected) Color(0xFF17443F) else Color(0xFF1A2A41),
+        color = if (selected) Color(0xFF3A210F) else Color(0xFF21170F),
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(
-            1.dp, if (selected) Aqua.copy(alpha = 0.65f) else Color(0x223D5B82)
+            1.dp, if (selected) Aqua.copy(alpha = 0.65f) else Color(0x22FF8126)
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -623,10 +642,10 @@ private fun BrandHeader(active: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
-                .background(Brush.linearGradient(listOf(ElectricBlue, Color(0xFF4D6FE8)))),
+                .background(Brush.linearGradient(listOf(ElectricBlue, Color(0xFFB95716)))),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Hub, null, tint = Color(0xFF07101E), modifier = Modifier.size(25.dp))
+            Icon(Icons.Default.Hub, null, tint = Color(0xFF090604), modifier = Modifier.size(25.dp))
         }
         Spacer(Modifier.width(11.dp))
         Column {
@@ -661,18 +680,18 @@ private fun VoiceOrb(active: Boolean, inputLevel: Float) {
             .border(1.dp, ElectricBlue.copy(alpha = ringAlpha * 0.8f), CircleShape))
         Box(
             Modifier.size(148.dp).shadow(28.dp, CircleShape).clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFFB6D7FF), Color(0xFF6898F2), Color(0xFF284D9A)))),
+                .background(Brush.radialGradient(listOf(Color(0xFFFFC58F), Color(0xFFE87922), Color(0xFF71340F)))),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 if (active) Icons.Default.GraphicEq else Icons.Default.Hub, null,
-                tint = Color(0xFF07101E), modifier = Modifier.size(64.dp)
+                tint = Color(0xFF090604), modifier = Modifier.size(64.dp)
             )
         }
         if (active) {
             Surface(
-                Modifier.align(Alignment.BottomCenter), color = Color(0xFF102A35), shape = RoundedCornerShape(20.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x665DE4D0))
+                Modifier.align(Alignment.BottomCenter), color = Color(0xFF321B0B), shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66FF8126))
             ) {
                 Text("●  LIVE", Modifier.padding(horizontal = 13.dp, vertical = 5.dp), color = Aqua,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -685,14 +704,14 @@ private fun VoiceOrb(active: Boolean, inputLevel: Float) {
 private fun FeatureStrip() {
     Row(
         Modifier.fillMaxWidth().widthIn(max = 340.dp).clip(RoundedCornerShape(18.dp))
-            .background(Color(0x99111D31)).border(1.dp, Color(0x222D496C), RoundedCornerShape(18.dp))
+            .background(Color(0x9917120E)).border(1.dp, Color(0x22FF8126), RoundedCornerShape(18.dp))
             .padding(horizontal = 8.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
     ) {
         FeatureLabel("حوار طبيعي", "صوت ↔ صوت")
-        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x33B7A99C)))
         FeatureLabel("ذاكرة مشتركة", "تعلّم بالصوت")
-        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x33B7A99C)))
         FeatureLabel("مقاطعة فورية", "تفاعل مباشر")
     }
 }

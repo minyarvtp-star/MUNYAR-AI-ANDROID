@@ -16,7 +16,22 @@ data class PlannedPhoneAction(val name: String, val args: JSONObject, val label:
 class PhoneActionExecutor(context: Context) {
     private val appContext = context.applicationContext
 
-    fun execute(name: String, args: JSONObject): JSONObject = when (name) {
+    fun execute(name: String, args: JSONObject, approved: Boolean = false): JSONObject {
+        if (PhoneActionRiskPolicy.requiresConfirmation(name) && !approved) {
+            return JSONObject()
+                .put("ok", false)
+                .put("code", "needs_confirmation")
+                .put("message", "هذا الإجراء قد يغيّر محتوى أو يتفاعل مع عناصر داخل تطبيق. أحتاج موافقتك الصريحة قبل تنفيذه.")
+        }
+        val validation = ActionInputValidator.validate(name, args)
+        if (!validation.ready) {
+            return JSONObject()
+                .put("ok", false)
+                .put("code", if (validation.unsupported) "unsupported_action" else "needs_clarification")
+                .put("message", validation.questions.firstOrNull() ?: "هذا الإجراء غير مدعوم حالياً.")
+                .put("questions", org.json.JSONArray(validation.questions))
+        }
+        return when (name) {
         "open_phone_app" -> openApp(args.optString("app_name"))
         "search_web" -> searchWeb(args.optString("query"))
         "open_device_settings" -> openSettings()
@@ -38,6 +53,7 @@ class PhoneActionExecutor(context: Context) {
         "press_back" -> accessibilityResult(if (MunyarAccessibilityService.pressBack()) "تم الرجوع إلى الشاشة السابقة." else null)
         "go_home" -> accessibilityResult(if (MunyarAccessibilityService.goHome()) "تم الرجوع إلى الشاشة الرئيسية." else null)
         else -> result(false, "unsupported_action", "هذا الإجراء غير مدعوم حالياً.")
+        }
     }
 
     private fun openApp(rawName: String): JSONObject {

@@ -618,12 +618,7 @@ class LiveVoiceSession(
         playback.shutdownNow()
     }
 
-    private val AUTO_EXECUTE_ACTIONS = setOf(
-        "open_phone_app", "search_web", "open_device_settings", "set_alarm", "set_timer",
-        "open_dialer", "navigate_to_place", "inspect_visible_screen", "tap_visible_text", "tap_accessibility_id",
-        "type_into_focused_field", "scroll_visible_screen", "press_back", "go_home",
-        "tap_screen", "long_press_screen", "swipe_screen"
-    )
+    private val AUTO_EXECUTE_ACTIONS = PhoneActionRiskPolicy.autoExecuteActions
 
     private fun postStatus(value: String) = main.post { onStatus(value) }
     private fun postError(value: String) = main.post { onError(value) }

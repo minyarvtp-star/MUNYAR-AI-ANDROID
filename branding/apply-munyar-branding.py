@@ -604,14 +604,14 @@ with Image.open(SOURCE_ICON) as source_image:
 bitmap_foreground = '''<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/munyar_launcher_art"
     android:gravity="center" />'''
-(ICON_DIR / "munyar_mascot_icon.xml").write_text(bitmap_foreground + "\\n", encoding="utf-8")
+(ICON_DIR / "munyar_mascot_icon.xml").write_text(bitmap_foreground + "\n", encoding="utf-8")
 for launcher_icon in (
     APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml",
     APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
 ):
     source = launcher_icon.read_text(encoding="utf-8")
     source, count = re.subn(
-        r'<foreground\\s+android:drawable="[^"]+"\\s*/>',
+        r'<foreground\s+android:drawable="[^"]+"\s*/>',
         '<foreground android:drawable="@drawable/munyar_mascot_icon" />',
         source,
         count=1,

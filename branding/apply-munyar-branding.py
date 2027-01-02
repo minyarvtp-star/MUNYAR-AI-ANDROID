@@ -941,6 +941,13 @@ checks.update({
     "MUNYAR creator follow banner": "@mniar_zaour" in (APP / "res" / "values-ar" / "strings.xml").read_text(encoding="utf-8"),
     "adaptive launcher uses MUNYAR mark": "@drawable/munyar_mascot_icon" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
+    "approved raster icon source": SOURCE_ICON.is_file() and SOURCE_ICON.stat().st_size > 0,
+    "all launcher density assets generated": all(
+        (APP / "res" / f"mipmap-{density}" / "ic_launcher.png").is_file() and
+        (APP / "res" / f"mipmap-{density}" / "ic_launcher.png").stat().st_size > 0
+        for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+    ),
+    "adaptive icon foreground uses raster mascot": 'android:src="@drawable/munyar_launcher_art"' in (ICON_DIR / "munyar_mascot_icon.xml").read_text(encoding="utf-8"),
     "bubble-inspired launcher silhouette": "M54,8 C48,8 36,27" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
     "MUNYAR vector mascot integrated": (ICON_DIR / "munyar_mascot_icon.xml").is_file(),
     "smooth MUNYAR bubble silhouette": "cx + side * 0.64f" in DIVE_THEME.read_text(encoding="utf-8"),

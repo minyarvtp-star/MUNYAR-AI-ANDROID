@@ -36,6 +36,17 @@ if dependency not in gradle:
 GRADLE.write_text(gradle, encoding="utf-8")
 
 updates = UPDATES.read_text(encoding="utf-8")
+# Point the installed MUNYAR app at this fork's releases, never the upstream PhoneDive APK.
+updates = updates.replace(
+    'const val APK_URL = "https://github.com/tamtom/phonedive/releases/latest/download/PhoneDive.apk"',
+    'const val APK_URL = "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest/download/MUNYAR-BRAIN.apk"',
+)
+updates = updates.replace(
+    'private const val LATEST_URL = "https://github.com/tamtom/phonedive/releases/latest"',
+    'private const val LATEST_URL = "https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest"',
+)
+if "github.com/tamtom/phonedive/releases/latest" in updates:
+    raise SystemExit("MUNYAR updater still references upstream PhoneDive releases")
 imports = [
     "import android.Manifest",
     "import android.app.NotificationChannel",
@@ -281,6 +292,9 @@ checks = {
     "update notification localized": all('name="update_notification_title"' in (APP / "res" / p).read_text(encoding="utf-8") for p in strings),
     "update installs through Android": "Updates.downloadAndInstall(this@MainActivity)" in main,
     "worker class present": "class MunyarUpdateWorker" in updates,
+    "MUNYAR release feed": "github.com/minyarvtp-star/MUNYAR-AI-ANDROID/releases/latest" in updates,
+    "MUNYAR APK download": "releases/latest/download/MUNYAR-BRAIN.apk" in updates,
+    "no upstream APK feed": "github.com/tamtom/phonedive/releases/latest" not in updates,
     "work dependency": "androidx.work:work-runtime-ktx:2.10.5" in GRADLE.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]

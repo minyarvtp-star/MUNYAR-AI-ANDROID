@@ -52,3 +52,68 @@ For every feature:
 3. Add tests for clear, incomplete, malformed, unsupported, and high-impact actions.
 4. Audit reminder/trigger overlap before adding any new scheduler.
 5. Evaluate optional wake-word support as a separate opt-in milestone.
+
+
+## Expanded MUNYAR architecture audit (2027-01-02)
+
+The repository already has important foundations that should be extended rather than duplicated:
+
+- **Memory:** `BrainStore` uses local SQLite and already stores facts, decisions, chat messages, and learned Q&A. `MunyarBrain` applies a learn / ignore / review policy and screens several sensitive-data patterns. The next increment should add explicit, reviewable memory candidates with provenance, expiry/forget controls, deduplication, and a user-facing approval path. Do not copy Blurr's commented-out Gemini-based extractor.
+- **Voice:** `LiveVoiceSession` already streams live audio, manages playback, interruption, echo cancellation, noise suppression, and transient user-consented screen frames. Keep the existing provider gateway and avoid introducing another model client into the APK.
+- **Screen understanding:** Accessibility inspection and local OCR are already present. Improve confidence reporting, element targeting, and post-action verification before adding another vision SDK.
+- **Routines:** `MunyarReminders` currently schedules an optional daily reminder. It is not a general routine engine. Extend it through a separate opt-in routine registry with explicit triggers, permitted action lists, cancellation, and audit history; do not run arbitrary model-generated routines in the background.
+- **Task planning:** The current voice tool pipeline intentionally accepts one action per plan and verifies between steps. Preserve this incremental approval/verification model for now; multi-step orchestration can be introduced only with durable per-step state, cancellation, replay protection, and approval boundaries.
+
+## Safety correction included in the current branch
+
+An audit found that the previous auto-execution allowlist also contained generic screen taps and text-entry actions. These can activate destructive controls or submit content depending on the current screen. The branch now centralizes action risk policy and requires explicit approval for:
+- tapping visible text or accessibility IDs;
+- coordinate taps and long presses;
+- swipes;
+- typing into a focused field.
+
+Passive navigation and inspection actions remain eligible for direct execution when explicitly requested. Unknown actions remain rejected by the input validator. This is a conservative baseline; the allowlist must be revisited whenever a new action is added.
+
+## Full integration roadmap
+
+### Phase A — Safe agent core
+1. Complete the provider-neutral clarification contract and ensure every action path uses it.
+2. Keep planning, validation, approval, execution, and result verification as separate stages.
+3. Add per-action risk metadata, cancellation checks, idempotency protection, and structured execution outcomes.
+4. Add regression tests for direct tool calls, approved plans, unsupported actions, malformed arguments, and interrupted/cancelled tasks.
+
+### Phase B — Memory intelligence
+1. Extract candidate preferences/facts from conversation context without persisting automatically.
+2. Filter sensitive categories and credentials; retain source, timestamp, confidence, and expiry.
+3. Present candidates for user review; support approve, edit, reject, and forget.
+4. Deduplicate against existing facts and learned Q&A; keep personal memory local by default.
+5. Never transfer personal memories to the shared knowledge graph without separate explicit consent.
+
+### Phase C — Routines and triggers
+1. Add a local routine model with schedule/event triggers and a strict action allowlist.
+2. Require opt-in per routine and confirmation for sensitive actions at run time.
+3. Provide pause, disable, delete, next-run visibility, and execution history.
+4. Use WorkManager/AlarmManager according to the task semantics; do not add persistent polling.
+
+### Phase D — Wake word and hands-free mode
+1. Evaluate Porcupine or another supported engine separately, including commercial licensing and key management.
+2. Make wake-word mode explicitly opt-in, with a visible microphone indicator and a one-tap stop control.
+3. Test false activations, device compatibility, thermal impact, and battery consumption.
+4. Respect Android microphone foreground-service and while-in-use restrictions; do not promise unrestricted always-on background listening.
+
+### Phase E — Skills and app capabilities
+1. Build a typed skill registry for supported app/system capabilities.
+2. Discover installed apps only through supported Android package visibility.
+3. Use App Intents/AppFunctions where appropriate and accessible, with Accessibility as a user-enabled fallback.
+4. Require per-skill input validation, permission checks, and post-action verification.
+
+### Phase F — Quality and release
+1. Add telemetry that is local-first and privacy-preserving; no hidden screen/audio capture.
+2. Add offline behavior, network recovery, latency budgets, and bounded resource usage.
+3. Test Android API 26 through current target SDK, physical devices, Doze, background restrictions, permission revocation, and process death.
+4. Run unit tests, lint/static checks, debug/release builds, and signed-artifact verification before any release.
+5. Keep rollout and APK distribution separate from code integration; require explicit release approval.
+
+## Dependency policy
+
+Do not add Porcupine, Firebase, another Gemini SDK, or a second persistence layer just because Blurr uses them. Each dependency needs a demonstrated feature requirement, verified license, privacy review, maintenance check, and measurable benefit over the existing MUNYAR implementation.

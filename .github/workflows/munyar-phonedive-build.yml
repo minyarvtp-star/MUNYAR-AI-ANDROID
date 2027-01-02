@@ -1,0 +1,198 @@
+name: MUNYAR PhoneDive Android build
+# Rebuild current MUNYAR bubble identity assets and verify generated Android resources.
+
+on:
+  push:
+    branches:
+      - rebuild/munyar-phonedive-faithful
+      - rebuild/munyar-nextgen-2027
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MUNYAR repository and pinned PhoneDive source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Apply MUNYAR branding and preserve upstream attribution
+        run: |
+          python3 -m pip install --disable-pip-version-check Pillow
+          python3 -m py_compile branding/apply-munyar-branding.py
+          python3 branding/apply-munyar-branding.py
+          python3 branding/apply-munyar-branding.py
+          python3 -m py_compile branding/apply-munyar-updates.py
+          python3 branding/apply-munyar-updates.py
+          python3 branding/apply-munyar-updates.py
+          git diff --check
+
+      - name: Set release version from the pushed tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: phonedive/android
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+          RELEASE_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_VERSION#v}"
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::Release tag must look like v1.2.3"; exit 1; }
+          VERSION_CODE=$((15 + RELEASE_RUN_NUMBER))
+          python3 - "$VERSION" "$VERSION_CODE" <<'PY'
+          import re, sys
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s, n1 = re.subn(r'versionCode = [0-9]+', f'versionCode = {int(sys.argv[2])}', s, count=1)
+          s, n2 = re.subn(r'versionName = "[^"]+"', f'versionName = "{sys.argv[1]}"', s, count=1)
+          if n1 != 1 or n2 != 1:
+              raise SystemExit("Could not set tagged release version")
+          p.write_text(s)
+          PY
+          echo "MUNYAR_EXPECTED_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "MUNYAR_EXPECTED_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Validate generated Android string resources
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path("phonedive/android/app/src/main/res")
+          for relative in ("values/strings.xml", "values-ar/strings.xml"):
+              path = root / relative
+              tree = ET.parse(path)
+              names = [node.attrib.get("name") for node in tree.getroot().findall("string")]
+              if len(names) != len(set(names)):
+                  raise SystemExit(f"Duplicate string resource names in {path}")
+              print(f"Validated {path}: {len(names)} string resources")
+          PY
+
+      - name: Prepare optional private release signing key
+        shell: bash
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.MUNYAR_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${SIGNING_KEYSTORE_BASE64:-}" ]]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/munyar-release.jks"
+            chmod 600 "$RUNNER_TEMP/munyar-release.jks"
+            echo "MUNYAR_RELEASE_SIGNING=enabled" >> "$GITHUB_ENV"
+            echo "Configured private MUNYAR release keystore."
+          else
+            echo "MUNYAR_RELEASE_SIGNING=disabled" >> "$GITHUB_ENV"
+            echo "::warning::No private release keystore configured. APK will use the Gradle debug certificate and is test-only; it is not a production-trusted release."
+          fi
+
+      - name: Require the persistent release signing key for public releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [[ "${MUNYAR_RELEASE_SIGNING:-disabled}" != "enabled" ]]; then
+            echo "::error::A persistent MUNYAR release keystore must be configured before publishing an update. Debug-signed APKs cannot provide safe in-place upgrades."
+            exit 1
+          fi
+
+      - name: Configure resilient Maven mirrors
+        working-directory: phonedive/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/munyar-repositories.gradle" <<'EOF'
+          settingsEvaluated { settings ->
+              def mirror = { handler ->
+                  handler.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+              }
+              mirror(settings.pluginManagement.repositories)
+              mirror(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              buildscript.repositories.maven {
+                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+          }
+          EOF
+
+      - name: Run upstream Android tests and assemble APK
+        working-directory: phonedive/android
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/munyar-release.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.MUNYAR_RELEASE_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.MUNYAR_RELEASE_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.MUNYAR_RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --init-script "$RUNNER_TEMP/munyar-repositories.gradle" --refresh-dependencies clean testDebugUnitTest assembleDebug assembleRelease --stacktrace
+
+      - name: Verify APK signature and create checksum
+        working-directory: phonedive/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android build-tools apksigner was not found under $SDK_ROOT/build-tools"
+            exit 1
+          fi
+
+          echo "Using APK signer: $APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$AAPT" ]]; then
+            echo "::error::Android build-tools aapt was not found under $SDK_ROOT/build-tools"
+            exit 1
+          fi
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -F "name='com.munyar.brain'" <<< "$BADGING"
+          EXPECTED_VERSION="${MUNYAR_EXPECTED_VERSION:-1.1.3}"
+          EXPECTED_VERSION_CODE="${MUNYAR_EXPECTED_VERSION_CODE:-17}"
+          grep -F "versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION'" <<< "$BADGING"
+
+          if [[ "${MUNYAR_RELEASE_SIGNING:-disabled}" == "enabled" ]]; then
+            echo "Verified: APK signed with configured private MUNYAR release key."
+          else
+            echo "::warning::APK is signed with the default debug key. Do not distribute this as a trusted public release."
+          fi
+          cp "$APK" MUNYAR-BRAIN.apk
+          sha256sum MUNYAR-BRAIN.apk > MUNYAR-BRAIN.apk.sha256
+          ls -lh MUNYAR-BRAIN.apk MUNYAR-BRAIN.apk.sha256
+
+      - name: Upload MUNYAR APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MUNYAR-BRAIN-android-${{ github.run_number }}
+          path: |
+            phonedive/android/MUNYAR-BRAIN.apk
+            phonedive/android/MUNYAR-BRAIN.apk.sha256
+          if-no-files-found: error
+
+      - name: Publish signed MUNYAR APK as the latest GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MUNYAR BRAIN v${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            phonedive/android/MUNYAR-BRAIN.apk
+            phonedive/android/MUNYAR-BRAIN.apk.sha256

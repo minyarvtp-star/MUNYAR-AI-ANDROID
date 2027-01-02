@@ -1,70 +1,34 @@
-# MUNYAR BRAIN — Voice-first Android
+# MUNYAR BRAIN — PhoneDive-based Android phone agent
 
-MUNYAR BRAIN is a voice-native conversational assistant. The user interface is intentionally voice-only: there is no text composer, text-chat destination, transcript view, or fallback text conversation.
+**MUNYAR brand and original derivative contributions: Copyright © 2027 Monyar (MUNYAR).** Upstream PhoneDive and third-party materials remain owned by their respective rights holders and retain their original licenses and notices.
 
-## Product experience
+MUNYAR BRAIN is a branded derivative of [PhoneDive](https://github.com/tamtom/phonedive), based on the upstream Android project at the pinned commit recorded by the `phonedive` Git submodule.
 
-- One focused home screen with a branded live-audio orb, session status, and one primary start/stop control.
-- Arabic-first, RTL-friendly visual system built with Kotlin, Jetpack Compose, and Material 3.
-- Natural spoken conversation, follow-up questions, discussion, interruption/barge-in, and spoken responses.
-- The microphone permission is requested only when the user starts a voice session.
-- The app does not run Android SpeechRecognizer or Android TextToSpeech and does not create or persist a conversation transcript.
-- Audio is streamed directly to the configured live speech model and returned audio is played through Android AudioTrack.
+**This repository intentionally uses the original PhoneDive Android implementation as its foundation.** The original Android UI, app architecture, accessibility automation, voice stack, AI-provider integrations, bundled assets, and tests are retained from upstream. MUNYAR-specific changes are applied by the reproducible branding overlay in `branding/apply-munyar-branding.py`.
 
-## Voice architecture
+## Build
 
-1. Android AudioRecord captures mono PCM16 audio at 16 kHz.
-2. OkHttp WebSocket streams audio frames to the MUNYAR gateway at /v1/live.
-3. The gateway proxies the session to the configured Gemini Live model using a server-side API key.
-4. Model audio output (PCM16 at 24 kHz) is streamed back and played by Android AudioTrack.
-5. Voice function calls can search the shared knowledge base or publish an explicitly requested contribution.
+The Android project is in `phonedive/android`.
 
-No provider secret is embedded in the APK. The gateway owns GEMINI_API_KEY, GEMINI_LIVE_MODEL, and GEMINI_LIVE_VOICE. Provider quotas and availability apply; the app does not promise unlimited free usage.
+GitHub Actions checks out the pinned upstream source, applies the MUNYAR name/package identity and the additional MUNYAR attribution, runs the original Android unit tests, assembles the release-variant APK, verifies the APK signature, and uploads the APK and SHA-256 checksum as an artifact.
 
-## MUNYAR BRAIN 0.11.0 — major phone-agent upgrade
+For a local build:
 
-This development phase adds:
-- A dedicated Android microphone foreground service with an ongoing session notification and stop action.
-- Runtime permission flow for microphone and Android 13+ notifications.
-- Bluetooth permission requested only when the user selects a Bluetooth headset.
-- An optional floating MUNYAR launcher; Android's overlay special access is requested only when enabled.
-- One-tap voice start from the floating launcher (subject to microphone permission).
-- Model-generated multi-step task plans, shown to the user for review and explicit approval before execution.
-- Sequential allowlisted actions, progress reporting, and cancellation between steps.
-- Task plan lifecycle tests and a documented least-privilege permission model.
+```bash
+git submodule update --init --recursive
+python3 branding/apply-munyar-branding.py
+cd phonedive/android
+./gradlew testDebugUnitTest assembleRelease
+```
 
-Current actions remain deliberately limited to opening supported apps, web search, and Android Settings. This release does not automate arbitrary taps, read other apps' screens, send messages, publish content, make purchases, or alter accounts.
+The output APK is created at `phonedive/android/app/build/outputs/apk/release/app-release.apk`. Unless a release keystore is configured, the release variant is signed with the Android debug key and is for testing only, not Play Store publication.
 
-## Phone agent capabilities
+## Attribution and license
 
-The voice agent can request a constrained set of native Android actions:
-- Open supported installed apps (Facebook, Instagram, WhatsApp, YouTube, Chrome, Telegram, Maps).
-- Open a web search in the default browser.
-- Open Android Settings.
+- Original PhoneDive code and original in-app attribution: **Omar Altamimi (عمر التميمي)** — [omartamimi.com](https://omartamimi.com) — [tamtom/phonedive](https://github.com/tamtom/phonedive).
+- MUNYAR brand, product identity, and original MUNYAR-specific branding overlay: **Monyar (MUNYAR), Copyright © 2027** — [minyarvtp-star/MUNYAR-AI-ANDROID](https://github.com/minyarvtp-star/MUNYAR-AI-ANDROID).
+- The original project is licensed under **GNU GPL-3.0**. This derivative retains the upstream license and notices. Distributed derivative builds must comply with GPL-3.0, including providing complete corresponding source and preserving the original in-app attribution. See `phonedive/LICENSE` and `phonedive/NOTICE.md`.
 
-Actions are executed locally by the Android app through explicit Intents. Unknown actions and unsupported apps are rejected. This phase does not use AccessibilityService, arbitrary screen tapping, screen scraping, text injection, or silent message/post/purchase actions. See [Phone Agent Architecture](docs/PHONE_AGENT_ARCHITECTURE.md).
+## Android permissions and safety
 
-## Shared knowledge
-
-- The voice agent can search shared approved Q&A before answering knowledge questions.
-- It can add a valid contribution immediately when a user explicitly asks to teach/share it.
-- Responses do not identify contributors.
-- Basic sensitive-data checks are applied. Do not submit passwords, access tokens, financial details, or other confidential data.
-- Contributions from users may be inappropriate or inaccurate; project owners are not responsible for user-submitted material.
-
-## Build and verification
-
-- Android min SDK 26, target SDK 35, JDK 17.
-- gradle testDebugUnitTest
-- gradle assembleDebug
-
-CI creates a debug-signed APK for installation and testing. It is not a Play Store release signature.
-
-## Known release gates
-
-- A successful CI build verifies source compilation, unit tests, APK generation, and debug signature only.
-- A real upstream Gemini Live handshake and two-way audio test still require a configured provider key and a deployed gateway.
-- Microphone routing, speaker playback, echo cancellation, interruptions, network recovery, and long-session behavior must be verified on physical Android devices before production release.
-- Provider usage is subject to the selected model's current quotas and terms.
-
-MUNYAR BRAIN 0.12.0 adds explicit live-session setup diagnostics and approved native actions for alarms, timers, dialer handoff, and map destination lookup.
+Phone control depends on Android's user-granted Accessibility permission. Microphone, screen capture, and other protected capabilities remain subject to Android system prompts and app-level safeguards. This project does not bypass Android security controls or claim unrestricted access to every app.

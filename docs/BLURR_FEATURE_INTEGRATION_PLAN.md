@@ -117,3 +117,62 @@ Passive navigation and inspection actions remain eligible for direct execution w
 ## Dependency policy
 
 Do not add Porcupine, Firebase, another Gemini SDK, or a second persistence layer just because Blurr uses them. Each dependency needs a demonstrated feature requirement, verified license, privacy review, maintenance check, and measurable benefit over the existing MUNYAR implementation.
+
+
+## Phase G — Performance, responsiveness, and resource efficiency
+
+Performance is a first-class release gate, not a final polish task.
+
+### Baseline and measurement
+- Record cold start, warm start, first interactive frame, voice-session connection time, screen-analysis latency, action completion latency, memory use, CPU use, and battery drain on representative low/mid/high Android devices.
+- Use Android Macrobenchmark and Baseline Profiles where the project setup supports them; use Android Studio Profiler and Perfetto for trace-based diagnosis.
+- Define regression budgets before optimization and compare the same build variants and devices.
+
+### Runtime and UI
+- Keep Compose state narrow and stable; prevent audio-level/status events from recomposing the entire screen.
+- Throttle high-frequency audio-level UI updates and use lifecycle-aware collection.
+- Keep I/O, OCR, image encoding, and network work off the main thread; bound queues and cancel obsolete work.
+- Reuse existing OkHttp clients and executors where lifecycle-safe; close sockets, threads, and media resources deterministically.
+- Cache only safe, bounded, invalidatable data; avoid unbounded image, transcript, or screen-frame retention.
+- Reduce unnecessary recomposition, overdraw, large gradients, and oversized images; use vector assets for icons.
+- Defer noncritical initialization until the feature is opened; avoid startup work for opt-in features.
+
+### Network and agent pipeline
+- Set explicit timeouts, retry only idempotent operations with bounded backoff, and expose offline/reconnecting states.
+- Compress and size-limit transient visual payloads; do not upload frames continuously without user consent.
+- Add cancellation propagation through planning, network, and execution stages.
+- Measure model/tool round trips separately from local Android execution so latency bottlenecks are attributable.
+
+### Quality gates
+- No main-thread disk/network operations.
+- No unbounded queues, polling loops, or leaked foreground services.
+- No material cold-start, jank, battery, or memory regression against the recorded baseline.
+- Run Macrobenchmark/Perfetto scenarios for app launch, scroll, voice start/stop, and overlay interactions.
+- Test on a lower-memory device and under Doze, poor network, process recreation, and revoked permissions.
+
+## Phase H — Unified black-and-orange design system
+
+### Tokens
+- Background: near-black `#090909`.
+- Elevated surfaces: warm charcoal `#17120E` and `#21170F`.
+- Primary action/accent: MUNYAR orange `#FF8126`.
+- Secondary orange: `#FFA45B`.
+- Primary text: warm near-white `#FFF1E6`; secondary text: readable warm gray.
+- Error, warning, and success states may use semantic shades only when necessary, but must remain compatible with the black/orange system and meet contrast requirements.
+
+### Coverage
+- Apply tokens consistently to every Compose screen, dialogs, menus, buttons, tabs, selected states, cards, borders, icons, switches, sliders, text fields, progress indicators, notifications, launcher icon, and floating assistant.
+- Remove legacy blue, cyan, and teal literals from production UI. Do not blindly recolor semantic status feedback where doing so would reduce clarity.
+- Prefer Material 3 component color schemes and shared component wrappers over per-screen hardcoded colors.
+- Maintain accessible contrast, touch target sizes, RTL layout, and system-bar appearance.
+
+### Circular interaction indicator
+- Replace the pill-shaped launcher with a compact circular MUNYAR mark.
+- Provide a restrained orange ripple and scale-down/restore press animation.
+- Return to its normal size after every press; prevent duplicate launches while the animation is running.
+- Support accessibility description and long-press to hide; preserve the existing user-controlled overlay permission model.
+
+### Visual acceptance
+- Every screen and component must be reviewed in light/dark system settings, RTL, compact phones, large font settings, and accessibility scaling.
+- No clipping, low-contrast labels, off-brand default Material controls, or inconsistent icon tints.
+- Use one token source for the app theme and migrate remaining UI surfaces incrementally.

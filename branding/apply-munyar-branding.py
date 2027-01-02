@@ -571,7 +571,7 @@ launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/and
 # Keep the uploaded artwork as the single source of truth; generate every Android density
 # from it without recoloring, redrawing, or changing its transparent background.
 from PIL import Image
-SOURCE_ICON = ROOT / "branding" / "assets" / "munyar-original-icon.png"
+SOURCE_ICON = ROOT / "branding" / "assets" / "munyar-original-icon.webp"
 if not SOURCE_ICON.is_file():
     raise SystemExit("Approved MUNYAR launcher artwork is missing: branding/assets/munyar-original-icon.png")
 with Image.open(SOURCE_ICON) as source_image:

@@ -16,7 +16,13 @@ data class PlannedPhoneAction(val name: String, val args: JSONObject, val label:
 class PhoneActionExecutor(context: Context) {
     private val appContext = context.applicationContext
 
-    fun execute(name: String, args: JSONObject): JSONObject {
+    fun execute(name: String, args: JSONObject, approved: Boolean = false): JSONObject {
+        if (PhoneActionRiskPolicy.requiresConfirmation(name) && !approved) {
+            return JSONObject()
+                .put("ok", false)
+                .put("code", "needs_confirmation")
+                .put("message", "هذا الإجراء قد يغيّر محتوى أو يتفاعل مع عناصر داخل تطبيق. أحتاج موافقتك الصريحة قبل تنفيذه.")
+        }
         val validation = ActionInputValidator.validate(name, args)
         if (!validation.ready) {
             return JSONObject()

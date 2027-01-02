@@ -131,7 +131,7 @@ class VoiceForegroundService : Service() {
                 }
                 plan?.steps?.getOrNull(index)?.let { planStore.update(it.id, PlanStepState.RUNNING) }
                 MunyarAccessibilityService.showTaskIndicator(action.label)
-                val result = executor.execute(action.name, action.args)
+                val result = executor.execute(action.name, action.args, approved = true)
                 val needsClarification = result.optString("code") == "needs_clarification"
                 plan?.steps?.getOrNull(index)?.let {
                     val state = when {

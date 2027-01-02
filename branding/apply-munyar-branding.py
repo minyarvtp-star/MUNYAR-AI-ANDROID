@@ -549,17 +549,19 @@ for launcher_icon in (
     APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
 ):
     icon_source = launcher_icon.read_text(encoding="utf-8")
-    # Idempotent: an earlier branding pass may already have switched this reference.
-    if '@drawable/ic_launcher_foreground' in icon_source:
-        icon_source = icon_source.replace(
-            '@drawable/ic_launcher_foreground',
-            '@drawable/ic_munyar_foreground',
-            1,
-        )
-    elif '@drawable/ic_munyar_foreground' not in icon_source:
+    # Always converge on the generated MUNYAR mascot resource. This is safe
+    # on both the first and every subsequent branding pass, regardless of
+    # which launcher foreground drawable the pinned upstream revision uses.
+    icon_source, foreground_count = re.subn(
+        r'<foreground\\s+android:drawable="[^"]+"\\s*/>',
+        '<foreground android:drawable="@drawable/munyar_mascot_icon" />',
+        icon_source,
+        count=1,
+    )
+    if foreground_count != 1:
         raise SystemExit(
             f"Could not safely apply MUNYAR adaptive launcher foreground to {launcher_icon}: "
-            "neither expected foreground reference was found."
+            "expected exactly one foreground drawable element."
         )
     launcher_icon.write_text(icon_source, encoding="utf-8")
 

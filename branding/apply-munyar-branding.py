@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Apply MUNYAR identity and a safe orange/black/white DayNight skin to PhoneDive."""
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -398,8 +399,8 @@ for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
             '@drawable/ic_launcher_foreground',
             '@drawable/ic_munyar_foreground',
         ):
-            icon_xml = icon_xml.replace(previous_foreground, '@drawable/munyar_mascot_icon')
-        if '@drawable/munyar_mascot_icon' not in icon_xml:
+            icon_xml = icon_xml.replace(previous_foreground, '@drawable/ic_munyar_foreground')
+        if '@drawable/ic_munyar_foreground' not in icon_xml:
             raise SystemExit(f"Could not wire MUNYAR mascot into {icon_path}")
         icon_path.write_text(icon_xml, encoding="utf-8")
 
@@ -554,7 +555,7 @@ for launcher_icon in (
     # which launcher foreground drawable the pinned upstream revision uses.
     icon_source, foreground_count = re.subn(
         r'<foreground\s+android:drawable="[^"]+"\s*/>',
-        '<foreground android:drawable="@drawable/munyar_mascot_icon" />',
+        '<foreground android:drawable="@drawable/ic_munyar_foreground" />',
         icon_source,
         count=1,
     )

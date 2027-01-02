@@ -310,7 +310,7 @@ new_header_mark = '''brandRow.addView(android.widget.ImageView(this).apply {
         }, LinearLayout.LayoutParams(dp(38f), dp(38f)).apply { marginEnd = dp(9f) })'''
 if old_header_mark in main:
     main = main.replace(old_header_mark, new_header_mark, 1)
-elif "setImageResource(R.drawable.munyar_mascot)" not in main:
+elif "setImageResource(R.drawable.munyar_mascot_icon)" not in main:
     raise SystemExit("MUNYAR header mascot anchor not found")
 
 old_hero = '''        heroCloud = DiveCloudView(this)
@@ -322,7 +322,7 @@ new_hero = '''        // Keep the original state view wired for live/fault state
             clipToPadding = false
             addView(heroCloud, android.widget.FrameLayout.LayoutParams(-1, -1))
             addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.munyar_mascot)
+                setImageResource(R.drawable.munyar_mascot_icon)
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 contentDescription = getString(R.string.app_name)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -445,8 +445,8 @@ for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
             '@drawable/ic_launcher_foreground',
             '@drawable/munyar_mascot_icon',
         ):
-            icon_xml = icon_xml.replace(previous_foreground, '@drawable/munyar_mascot')
-        if '@drawable/munyar_mascot' not in icon_xml:
+            icon_xml = icon_xml.replace(previous_foreground, '@drawable/munyar_mascot_icon')
+        if '@drawable/munyar_mascot_icon' not in icon_xml:
             raise SystemExit(f"Could not wire MUNYAR mascot into {icon_path}")
         icon_path.write_text(icon_xml, encoding="utf-8")
 
@@ -885,7 +885,7 @@ class MunyarPerformancePolicyTest {
 checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "MUNYAR creator follow banner": "@mniar_zaour" in (APP / "res" / "values-ar" / "strings.xml").read_text(encoding="utf-8"),
-    "adaptive launcher uses MUNYAR mark": "@drawable/munyar_mascot" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
+    "adaptive launcher uses MUNYAR mark": "@drawable/munyar_mascot_icon" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
     "bubble-inspired launcher silhouette": "M54,8 C48,8 36,27" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
     "MUNYAR vector mascot integrated": (ICON_DIR / "munyar_mascot_icon.xml").is_file(),
@@ -996,13 +996,13 @@ class MunyarUpdatesTest {
 main = MAIN.read_text(encoding="utf-8")
 header_old = "brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })"
 header_new = """brandRow.addView(ImageView(this).apply {
-            setImageResource(R.drawable.munyar_mascot)
+            setImageResource(R.drawable.munyar_mascot_icon)
             contentDescription = getString(R.string.app_name)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }, LinearLayout.LayoutParams(dp(32f), dp(32f)).apply { marginEnd = dp(8f) })"""
 if header_old in main:
     main = replace_once(main, header_old, header_new, "MUNYAR header monogram")
-elif "setImageResource(R.drawable.munyar_mascot)" not in main:
+elif "setImageResource(R.drawable.munyar_mascot_icon)" not in main:
     raise SystemExit("MUNYAR header mascot anchor not found")
 main = replace_once(
     main,
@@ -1090,7 +1090,7 @@ class UpdatesTest {
 ''', encoding="utf-8")
 
 checks.update({
-    "MUNYAR header mark integrated": "setImageResource(R.drawable.munyar_mascot)" in MAIN.read_text(encoding="utf-8"),
+    "MUNYAR header mark integrated": "setImageResource(R.drawable.munyar_mascot_icon)" in MAIN.read_text(encoding="utf-8"),
     "MUNYAR settings icon integrated": "iconView(R.drawable.ic_munyar_settings" in MAIN.read_text(encoding="utf-8"),
     "clickable in-app privacy entry": "setOnClickListener { showPrivacyInfo() }" in MAIN.read_text(encoding="utf-8"),
     "in-app privacy details dialog": "private fun showPrivacyInfo()" in MAIN.read_text(encoding="utf-8"),

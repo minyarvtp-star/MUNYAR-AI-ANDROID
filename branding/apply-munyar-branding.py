@@ -304,7 +304,7 @@ main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette"
 # Rebuild the home hero around the MUNYAR mascot while preserving PhoneDive actions.
 old_header_mark = 'brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })'
 new_header_mark = '''brandRow.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.munyar_mascot)
+            setImageResource(R.drawable.munyar_mascot_icon)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = getString(R.string.app_name)
         }, LinearLayout.LayoutParams(dp(38f), dp(38f)).apply { marginEnd = dp(9f) })'''
@@ -443,7 +443,7 @@ for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
         # so repeated CI runs remain safe and idempotent.
         for previous_foreground in (
             '@drawable/ic_launcher_foreground',
-            '@drawable/munyar_mascot',
+            '@drawable/munyar_mascot_icon',
         ):
             icon_xml = icon_xml.replace(previous_foreground, '@drawable/munyar_mascot')
         if '@drawable/munyar_mascot' not in icon_xml:
@@ -520,13 +520,7 @@ if failed:
 
 # MUNYAR icon system: consistent 24dp rounded-line vector assets, tinted by the UI.
 ICON_DIR = APP / "res" / "drawable"
-# Use the actual uploaded MUNYAR mascot artwork, not a hand-redrawn placeholder.
-MUNYAR_IMAGE_SOURCE = ROOT / "branding" / "assets" / "munyar-mascot.png"
-MUNYAR_IMAGE_DIR = APP / "res" / "drawable-nodpi"
-MUNYAR_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-if not MUNYAR_IMAGE_SOURCE.is_file():
-    raise SystemExit(f"Original MUNYAR mascot artwork is missing: {MUNYAR_IMAGE_SOURCE}")
-shutil.copyfile(MUNYAR_IMAGE_SOURCE, MUNYAR_IMAGE_DIR / "munyar_mascot.png")
+# Use the checked-in Android vector mascot resource. The legacy PNG asset is corrupt and is not copied into Android resources.
 ICON_PATHS = {
     "ic_munyar_brain": "M9 4a4 4 0 0 0-4 4 4 4 0 0 0 1 2.6A4.5 4.5 0 0 0 7 19h10a4 4 0 0 0 1-7.8A4.5 4.5 0 0 0 10 4H9z M12 5v14 M8 9h2 M14 9h2 M8 15h2 M14 15h2",
     "ic_munyar_screen": "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M8 22h8 M12 19v3 M8 10h8 M8 14h5",
@@ -599,7 +593,7 @@ for launcher_icon in (
     # which launcher foreground drawable the pinned upstream revision uses.
     icon_source, foreground_count = re.subn(
         r'<foreground\s+android:drawable="[^"]+"\s*/>',
-        '<foreground android:drawable="@drawable/munyar_mascot" />',
+        '<foreground android:drawable="@drawable/munyar_mascot_icon" />',
         icon_source,
         count=1,
     )
@@ -894,7 +888,7 @@ checks.update({
     "adaptive launcher uses MUNYAR mark": "@drawable/munyar_mascot" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
     "bubble-inspired launcher silhouette": "M54,8 C48,8 36,27" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
-    "original MUNYAR mascot image integrated": (MUNYAR_IMAGE_DIR / "munyar_mascot.png").is_file(),
+    "MUNYAR vector mascot integrated": (ICON_DIR / "munyar_mascot_icon.xml").is_file(),
     "smooth MUNYAR bubble silhouette": "cx + side * 0.64f" in DIVE_THEME.read_text(encoding="utf-8"),
     "MUNYAR mascot face": "MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8") or "Friendly MUNYAR bubble face" in DIVE_THEME.read_text(encoding="utf-8"),
     "idle animation disabled": "(!live && !alert)" in DIVE_THEME.read_text(encoding="utf-8"),

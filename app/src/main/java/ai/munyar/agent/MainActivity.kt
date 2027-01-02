@@ -375,7 +375,7 @@ private fun VoiceOnlyHome(
             Modifier.align(Alignment.TopCenter).size(300.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0x333E7BDA), Color.Transparent)
+                        listOf(Color(0x33FF8126), Color.Transparent)
                     )
                 )
         )
@@ -425,7 +425,7 @@ private fun VoiceOnlyHome(
             if (active && status.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    color = Color(0x66152236),
+                    color = Color(0x661A120B),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
@@ -460,9 +460,9 @@ private fun VoiceOnlyHome(
             Spacer(Modifier.height(17.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0x99111D31),
+                color = Color(0x9917120E),
                 shape = RoundedCornerShape(19.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x223D5B82))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x22FF8126))
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(
@@ -500,9 +500,9 @@ private fun VoiceOnlyHome(
             Spacer(Modifier.height(12.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0x99111D31),
+                color = Color(0x9917120E),
                 shape = RoundedCornerShape(19.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x334D6FE8))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x33FF8126))
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -612,7 +612,7 @@ private fun RouteChoice(
         color = if (selected) Color(0xFF3A210F) else Color(0xFF21170F),
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(
-            1.dp, if (selected) Aqua.copy(alpha = 0.65f) else Color(0x223D5B82)
+            1.dp, if (selected) Aqua.copy(alpha = 0.65f) else Color(0x22FF8126)
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -678,7 +678,7 @@ private fun VoiceOrb(active: Boolean, inputLevel: Float) {
         if (active) {
             Surface(
                 Modifier.align(Alignment.BottomCenter), color = Color(0xFF321B0B), shape = RoundedCornerShape(20.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x665DE4D0))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66FF8126))
             ) {
                 Text("●  LIVE", Modifier.padding(horizontal = 13.dp, vertical = 5.dp), color = Aqua,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -691,14 +691,14 @@ private fun VoiceOrb(active: Boolean, inputLevel: Float) {
 private fun FeatureStrip() {
     Row(
         Modifier.fillMaxWidth().widthIn(max = 340.dp).clip(RoundedCornerShape(18.dp))
-            .background(Color(0x99111D31)).border(1.dp, Color(0x222D496C), RoundedCornerShape(18.dp))
+            .background(Color(0x9917120E)).border(1.dp, Color(0x22FF8126), RoundedCornerShape(18.dp))
             .padding(horizontal = 8.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
     ) {
         FeatureLabel("حوار طبيعي", "صوت ↔ صوت")
-        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x33B7A99C)))
         FeatureLabel("ذاكرة مشتركة", "تعلّم بالصوت")
-        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x334D6484)))
+        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x33B7A99C)))
         FeatureLabel("مقاطعة فورية", "تفاعل مباشر")
     }
 }

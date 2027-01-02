@@ -567,6 +567,60 @@ launcher_mark = '''<vector xmlns:android="http://schemas.android.com/apk/res/and
 '''
 (ICON_DIR / "ic_munyar_foreground.xml").write_text(launcher_mark, encoding="utf-8")
 
+# Replace the temporary vector launcher art with the exact user-approved MUNYAR mascot.
+# Keep the uploaded artwork as the single source of truth; generate every Android density
+# from it without recoloring, redrawing, or changing its transparent background.
+from PIL import Image
+SOURCE_ICON = ROOT / "branding" / "assets" / "munyar-original-icon.png"
+if not SOURCE_ICON.is_file():
+    raise SystemExit("Approved MUNYAR launcher artwork is missing: branding/assets/munyar-original-icon.png")
+with Image.open(SOURCE_ICON) as source_image:
+    source_image = source_image.convert("RGBA")
+    alpha = source_image.getchannel("A")
+    bounds = alpha.getbbox()
+    if bounds is None:
+        raise SystemExit("Approved MUNYAR launcher artwork is fully transparent")
+    artwork = source_image.crop(bounds)
+    # Place the complete mascot inside the adaptive icon safe area, retaining aspect ratio.
+    canvas_size = 512
+    safe_size = 410
+    scale = min(safe_size / artwork.width, safe_size / artwork.height)
+    artwork = artwork.resize(
+        (max(1, round(artwork.width * scale)), max(1, round(artwork.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    canvas.alpha_composite(artwork, ((canvas_size - artwork.width) // 2, (canvas_size - artwork.height) // 2))
+    nodpi = APP / "res" / "drawable-nodpi"
+    nodpi.mkdir(parents=True, exist_ok=True)
+    canvas.save(nodpi / "munyar_launcher_art.png", optimize=True)
+    for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+        folder = APP / "res" / f"mipmap-{density}"
+        folder.mkdir(parents=True, exist_ok=True)
+        icon = canvas.resize((size, size), Image.Resampling.LANCZOS)
+        icon.save(folder / "ic_launcher.png", optimize=True)
+        icon.save(folder / "ic_launcher_round.png", optimize=True)
+
+bitmap_foreground = '''<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/munyar_launcher_art"
+    android:gravity="center" />'''
+(ICON_DIR / "munyar_mascot_icon.xml").write_text(bitmap_foreground + "\\n", encoding="utf-8")
+for launcher_icon in (
+    APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml",
+    APP / "res" / "mipmap-anydpi-v26" / "ic_launcher_round.xml",
+):
+    source = launcher_icon.read_text(encoding="utf-8")
+    source, count = re.subn(
+        r'<foreground\\s+android:drawable="[^"]+"\\s*/>',
+        '<foreground android:drawable="@drawable/munyar_mascot_icon" />',
+        source,
+        count=1,
+    )
+    if count != 1:
+        raise SystemExit(f"Could not apply approved MUNYAR artwork to {launcher_icon}")
+    launcher_icon.write_text(source, encoding="utf-8")
+
+
 cursor_mark = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"

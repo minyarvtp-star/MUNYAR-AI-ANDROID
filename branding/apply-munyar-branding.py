@@ -599,7 +599,7 @@ for launcher_icon in (
     # which launcher foreground drawable the pinned upstream revision uses.
     icon_source, foreground_count = re.subn(
         r'<foreground\s+android:drawable="[^"]+"\s*/>',
-        '<foreground android:drawable="@drawable/ic_munyar_foreground" />',
+        '<foreground android:drawable="@drawable/munyar_mascot" />',
         icon_source,
         count=1,
     )

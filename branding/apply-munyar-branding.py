@@ -507,7 +507,7 @@ checks = {
     "orange palette": "const val SKY_BLUE = 0xFFF28C28.toInt()" in THEME.read_text(encoding="utf-8"),
     "glass card surfaces": "setDither(true)" in THEME.read_text(encoding="utf-8"),
     "translucent light cards": "const val CARD_FILL = 0xD9FFFFFF.toInt()" in THEME.read_text(encoding="utf-8"),
-    "translucent dark cards": "0xD91F1F1F.toInt()" in MAIN.read_text(encoding="utf-8"),
+    "translucent dark cards": "private val bgCard get() = 0xE61A1A1A.toInt()" in MAIN.read_text(encoding="utf-8"),
     "glass field surfaces": "fillColor: Int = DivePalette.FIELD_FILL" in THEME.read_text(encoding="utf-8"),
     "MUNYAR launcher background": 'android:startColor="#17120D"' in LAUNCHER_BG.read_text(encoding="utf-8"),
     "DayNight dialog widgets": "Theme.Material3.Dark.Dialog" in STYLES.read_text(encoding="utf-8"),

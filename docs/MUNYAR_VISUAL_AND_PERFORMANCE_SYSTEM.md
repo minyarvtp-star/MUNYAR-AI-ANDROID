@@ -2,15 +2,14 @@
 
 ## Brand foundations
 
-- Primary amber: `#F28C28`
-- Warm highlight: `#FFB45C`
-- Deep ink: `#17120D`
-- Dark canvas: `#101010`
-- Dark elevated surface: `#1F1F1F`
-- Light canvas: `#FFF8F1`
-- Light elevated surface: `#FFFFFF`
+- Primary orange: `#FF8A24`
+- Warm orange highlight: `#FFB15C`
+- Deep black canvas: `#0B0B0B`
+- Elevated black surface: `#1A1A1A`
+- Input surface: `#222222`
+- Primary text: warm ivory `#FFF4E8`; muted text: `#D0BBA7`
 
-Amber is reserved for primary actions, selected states, focus, and meaningful activity indicators. It is not used as a general body-text color. Text and icons must retain strong contrast in both system themes.
+Orange is the consistent brand accent for primary actions, selected states, focus, icons, and meaningful activity indicators. The app uses a unified dark canvas rather than switching to a separate light palette. Long-form text remains warm ivory for readability; orange is used for emphasis and hierarchy, not every paragraph. Semantic error states remain distinct.
 
 ## Surface and motion rules
 
@@ -27,7 +26,7 @@ The current Android app is a native Kotlin/View application, not a web page embe
 - Android VectorDrawable assets for crisp density-independent icons and cursor artwork.
 - Native Canvas/Drawable rendering for the animated hero artwork and gradient canvas.
 - GradientDrawable surfaces for low-cost translucent cards, fields, and capsule controls.
-- Edge-to-edge system bars and Android DayNight resources for system appearance adaptation.
+- Edge-to-edge system bars and dark Material 3 resources for a consistent orange/black appearance.
 - Native accessibility semantics, minimum touch targets, and RTL-aware layout.
 
 Do not add a large graphics dependency just to imitate blur. Real-time blur can increase GPU and battery cost on mid-range phones; use restrained translucent fills, fine strokes, layered gradients, and elevation instead. Any future Compose/Material 3 migration must be a separately tested UI layer and must not replace or bypass the upstream agent, voice, accessibility, or task execution code.
@@ -81,7 +80,7 @@ A green CI build confirms source compilation, unit tests, APK assembly, and sign
 
 ### Design system completion criteria
 
-- Brand palette: amber `#F28C28`, warm highlight `#FFB45C`, ink `#17120D`, canvas `#101010`, warm light canvas `#FFF8F1`.
+- Brand palette: orange `#FF8A24`, highlight `#FFB15C`, black canvas `#0B0B0B`, elevated surface `#1A1A1A`, warm-ivory text `#FFF4E8`.
 - Use a consistent icon grid, stroke width, optical alignment, semantic tint and content descriptions. Creating vector assets does not count as integrating them; every icon must be wired to a real control and checked in both themes.
 - Keep primary action labels legible on amber (dark ink foreground). Use orange only for actions, focus and meaningful state; use distinct semantic colors for destructive/error/success states.
 - Test Arabic RTL, English LTR, font scaling 1.0–1.5, narrow screens, display cutouts, keyboard-open layouts, TalkBack focus and contrast.

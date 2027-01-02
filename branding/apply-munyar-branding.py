@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply MUNYAR identity and a safe orange/black/white DayNight skin to PhoneDive."""
 import re
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -303,13 +304,13 @@ main = replace_once(main, old_palette, new_palette, "adaptive MUNYAR UI palette"
 # Rebuild the home hero around the MUNYAR mascot while preserving PhoneDive actions.
 old_header_mark = 'brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })'
 new_header_mark = '''brandRow.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_munyar_foreground)
+            setImageResource(R.drawable.munyar_mascot)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = getString(R.string.app_name)
         }, LinearLayout.LayoutParams(dp(38f), dp(38f)).apply { marginEnd = dp(9f) })'''
 if old_header_mark in main:
     main = main.replace(old_header_mark, new_header_mark, 1)
-elif "setImageResource(R.drawable.ic_munyar_foreground)" not in main:
+elif "setImageResource(R.drawable.munyar_mascot)" not in main:
     raise SystemExit("MUNYAR header mascot anchor not found")
 
 old_hero = '''        heroCloud = DiveCloudView(this)
@@ -321,7 +322,7 @@ new_hero = '''        // Keep the original state view wired for live/fault state
             clipToPadding = false
             addView(heroCloud, android.widget.FrameLayout.LayoutParams(-1, -1))
             addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_munyar_foreground)
+                setImageResource(R.drawable.munyar_mascot)
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 contentDescription = getString(R.string.app_name)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -442,10 +443,10 @@ for icon_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
         # so repeated CI runs remain safe and idempotent.
         for previous_foreground in (
             '@drawable/ic_launcher_foreground',
-            '@drawable/ic_munyar_foreground',
+            '@drawable/munyar_mascot',
         ):
-            icon_xml = icon_xml.replace(previous_foreground, '@drawable/ic_munyar_foreground')
-        if '@drawable/ic_munyar_foreground' not in icon_xml:
+            icon_xml = icon_xml.replace(previous_foreground, '@drawable/munyar_mascot')
+        if '@drawable/munyar_mascot' not in icon_xml:
             raise SystemExit(f"Could not wire MUNYAR mascot into {icon_path}")
         icon_path.write_text(icon_xml, encoding="utf-8")
 
@@ -519,6 +520,13 @@ if failed:
 
 # MUNYAR icon system: consistent 24dp rounded-line vector assets, tinted by the UI.
 ICON_DIR = APP / "res" / "drawable"
+# Use the actual uploaded MUNYAR mascot artwork, not a hand-redrawn placeholder.
+MUNYAR_IMAGE_SOURCE = ROOT / "branding" / "assets" / "munyar-mascot.png"
+MUNYAR_IMAGE_DIR = APP / "res" / "drawable-nodpi"
+MUNYAR_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+if not MUNYAR_IMAGE_SOURCE.is_file():
+    raise SystemExit(f"Original MUNYAR mascot artwork is missing: {MUNYAR_IMAGE_SOURCE}")
+shutil.copyfile(MUNYAR_IMAGE_SOURCE, MUNYAR_IMAGE_DIR / "munyar_mascot.png")
 ICON_PATHS = {
     "ic_munyar_brain": "M9 4a4 4 0 0 0-4 4 4 4 0 0 0 1 2.6A4.5 4.5 0 0 0 7 19h10a4 4 0 0 0 1-7.8A4.5 4.5 0 0 0 10 4H9z M12 5v14 M8 9h2 M14 9h2 M8 15h2 M14 15h2",
     "ic_munyar_screen": "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M8 22h8 M12 19v3 M8 10h8 M8 14h5",
@@ -883,7 +891,7 @@ class MunyarPerformancePolicyTest {
 checks.update({
     "custom MUNYAR launcher foreground": (ICON_DIR / "ic_munyar_foreground.xml").is_file(),
     "MUNYAR creator follow banner": "@mniar_zaour" in (APP / "res" / "values-ar" / "strings.xml").read_text(encoding="utf-8"),
-    "adaptive launcher uses MUNYAR mark": "@drawable/ic_munyar_foreground" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
+    "adaptive launcher uses MUNYAR mark": "@drawable/munyar_mascot" in (APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text(encoding="utf-8"),
     "complete MUNYAR icon family": all((ICON_DIR / f"{name}.xml").is_file() for name in ICON_PATHS),
     "bubble-inspired launcher silhouette": "M53,25 C69,25 82,37 82,53" in (ICON_DIR / "ic_munyar_foreground.xml").read_text(encoding="utf-8"),
     "smooth MUNYAR bubble silhouette": "cx + side * 0.64f" in DIVE_THEME.read_text(encoding="utf-8"),
@@ -995,7 +1003,7 @@ main = replace_once(
     main,
     "brandRow.addView(DiveGliderView(this), LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { marginEnd = dp(8f) })",
     """brandRow.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_munyar_foreground)
+            setImageResource(R.drawable.munyar_mascot)
             contentDescription = getString(R.string.app_name)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }, LinearLayout.LayoutParams(dp(32f), dp(32f)).apply { marginEnd = dp(8f) })""",
@@ -1087,7 +1095,7 @@ class UpdatesTest {
 ''', encoding="utf-8")
 
 checks.update({
-    "MUNYAR header mark integrated": "setImageResource(R.drawable.ic_munyar_foreground)" in MAIN.read_text(encoding="utf-8"),
+    "MUNYAR header mark integrated": "setImageResource(R.drawable.munyar_mascot)" in MAIN.read_text(encoding="utf-8"),
     "MUNYAR settings icon integrated": "iconView(R.drawable.ic_munyar_settings" in MAIN.read_text(encoding="utf-8"),
     "clickable in-app privacy entry": "setOnClickListener { showPrivacyInfo() }" in MAIN.read_text(encoding="utf-8"),
     "in-app privacy details dialog": "private fun showPrivacyInfo()" in MAIN.read_text(encoding="utf-8"),
